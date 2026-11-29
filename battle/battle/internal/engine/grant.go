@@ -66,6 +66,7 @@ func (b *Battle) updateGrantLoadout(actor *unit, config *UnitConfig) error {
 	missing := next.MaxHP - actor.HP
 	next.MaxHP, next.Attack, next.Defense, next.Speed = config.MaxHP, config.Attack, config.Defense, config.Speed
 	next.ActiveSkills = config.ActiveSkills
+	next.CarriedItems = config.CarriedItems
 	setup := b.setup
 	setup.Units = slices.Clone(setup.Units)
 	for i, unit := range setup.Units {

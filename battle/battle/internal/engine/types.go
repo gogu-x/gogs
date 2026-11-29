@@ -68,6 +68,7 @@ type UnitConfig struct {
 	Speed           int64
 	BasicSkill      SkillConfig
 	ActiveSkills    []SkillConfig
+	CarriedItems    []*pb.BattleCarriedItem
 	InitialStatus   []StatusConfig
 	PassiveCharges  []ChargeEffectConfig // 该角色装备魂玉提供的积攒效果。
 }

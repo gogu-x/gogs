@@ -30,6 +30,7 @@ func (b *Battle) control(actor *unit) *pb.BattleControl {
 		UnitId: config.InstanceID, BasicSkill: config.BasicSkill.ID,
 		Attack: b.unitAttack(actor), Defense: b.unitDefense(actor),
 		Speed: b.unitSpeed(actor), ActionIntervalMs: b.attackInterval(actor),
+		CarriedItems: config.CarriedItems,
 	}
 	if state := b.inputs[config.InstanceID]; state != nil {
 		control.NextReadyMs = state.ready
@@ -37,6 +38,12 @@ func (b *Battle) control(actor *unit) *pb.BattleControl {
 	}
 	for _, skill := range config.ActiveSkills {
 		control.ActiveSkills = append(control.ActiveSkills, skill.ID)
+		if remaining := actor.Cooldowns[skill.ID] - 1; remaining > 0 {
+			if control.SkillWaitActions == nil {
+				control.SkillWaitActions = make(map[string]int32)
+			}
+			control.SkillWaitActions[skill.ID] = int32(remaining)
+		}
 	}
 	return control
 }
