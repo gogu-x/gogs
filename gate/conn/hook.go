@@ -4,28 +4,19 @@ import (
 	"encoding/binary"
 	"reflect"
 
-	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
-	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	"github.com/gogu-x/tree/codec"
 	"google.golang.org/protobuf/proto"
 )
 
-// 业务钩子触发特殊逻辑
-func initHook(c *Conn) {
-	c.RegHookHandle((*pb_gateway.LoginReq)(nil), c.onLogin)
-	c.RegHookHandle((*pb_gateway.RegisterReq)(nil), c.onRegister)
-	c.RegHookHandle((*pb_gateway.GetServerListReq)(nil), c.onGetServerList)
-
-	c.RegHookHandle((*pb_auth.LoginGameAck)(nil), c.LoginAck)
+// RegHookHandle 注册来自客户端的请求处理方法。
+func (c *Conn) RegHookHandle(msg proto.Message, handler hookHandler) {
+	c.hook[reflect.TypeOf(msg)] = handler
 }
 
-// RegHookHandle 注册需要网关自身处理的消息，同时记录其消息编号，
-// 让游戏服下行消息只读消息头就能判断是否命中钩子。
-func (c *Conn) RegHookHandle(msg proto.Message, handler hookHandler) {
-	msgType := reflect.TypeOf(msg)
-	c.hook[msgType] = handler
-	if id, ok := protoMsgID(msgType); ok {
-		c.hookIDs[id] = struct{}{}
+// registerGameHook 仅在来自 Game 的下行协议帧上调用指定方法。
+func (c *Conn) registerGameHook(msg proto.Message, handler hookHandler) {
+	if id, ok := protoMsgID(reflect.TypeOf(msg)); ok {
+		c.gameHooks[id] = handler
 	}
 }
 

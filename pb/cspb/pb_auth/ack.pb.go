@@ -28,7 +28,9 @@ type LoginGameAck struct {
 	// 请求处理结果
 	Code pb_common.ErrCode `protobuf:"varint,1,opt,name=code,proto3,enum=ErrCode" json:"code,omitempty"`
 	// 登录成功后的玩家编号
-	Uid           uint64 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	Uid uint64 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	// 登录成功后返回当前区服游戏时间。
+	ServerTime    *pb_common.ServerTime `protobuf:"bytes,3,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -77,14 +79,23 @@ func (x *LoginGameAck) GetUid() uint64 {
 	return 0
 }
 
+func (x *LoginGameAck) GetServerTime() *pb_common.ServerTime {
+	if x != nil {
+		return x.ServerTime
+	}
+	return nil
+}
+
 var File_cspb_auth_ack_proto protoreflect.FileDescriptor
 
 const file_cspb_auth_ack_proto_rawDesc = "" +
 	"\n" +
-	"\x13cspb/auth/ack.proto\x1a\x17cspb/common/error.proto\">\n" +
+	"\x13cspb/auth/ack.proto\x1a\x17cspb/common/error.proto\x1a\x1dcspb/common/server_time.proto\"l\n" +
 	"\fLoginGameAck\x12\x1c\n" +
 	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\x12\x10\n" +
-	"\x03uid\x18\x02 \x01(\x04R\x03uidB(Z&github.com/gogu-x/gogs/pb/cspb/pb_authb\x06proto3"
+	"\x03uid\x18\x02 \x01(\x04R\x03uid\x12,\n" +
+	"\vserver_time\x18\x03 \x01(\v2\v.ServerTimeR\n" +
+	"serverTimeB(Z&github.com/gogu-x/gogs/pb/cspb/pb_authb\x06proto3"
 
 var (
 	file_cspb_auth_ack_proto_rawDescOnce sync.Once
@@ -100,16 +111,18 @@ func file_cspb_auth_ack_proto_rawDescGZIP() []byte {
 
 var file_cspb_auth_ack_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_cspb_auth_ack_proto_goTypes = []any{
-	(*LoginGameAck)(nil),   // 0: LoginGameAck
-	(pb_common.ErrCode)(0), // 1: ErrCode
+	(*LoginGameAck)(nil),         // 0: LoginGameAck
+	(pb_common.ErrCode)(0),       // 1: ErrCode
+	(*pb_common.ServerTime)(nil), // 2: ServerTime
 }
 var file_cspb_auth_ack_proto_depIdxs = []int32{
 	1, // 0: LoginGameAck.code:type_name -> ErrCode
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 1: LoginGameAck.server_time:type_name -> ServerTime
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_cspb_auth_ack_proto_init() }

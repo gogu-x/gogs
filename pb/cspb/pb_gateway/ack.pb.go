@@ -26,7 +26,9 @@ const (
 type LoginAck struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 请求处理结果
-	Code          pb_common.ErrCode `protobuf:"varint,1,opt,name=code,proto3,enum=ErrCode" json:"code,omitempty"`
+	Code pb_common.ErrCode `protobuf:"varint,1,opt,name=code,proto3,enum=ErrCode" json:"code,omitempty"`
+	// 登录成功后返回当前区服游戏时间。
+	ServerTime    *pb_common.ServerTime `protobuf:"bytes,2,opt,name=server_time,json=serverTime,proto3" json:"server_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -66,6 +68,13 @@ func (x *LoginAck) GetCode() pb_common.ErrCode {
 		return x.Code
 	}
 	return pb_common.ErrCode(0)
+}
+
+func (x *LoginAck) GetServerTime() *pb_common.ServerTime {
+	if x != nil {
+		return x.ServerTime
+	}
+	return nil
 }
 
 // 网关注册响应
@@ -173,9 +182,11 @@ var File_cspb_gateway_ack_proto protoreflect.FileDescriptor
 
 const file_cspb_gateway_ack_proto_rawDesc = "" +
 	"\n" +
-	"\x16cspb/gateway/ack.proto\x1a\x17cspb/common/error.proto\x1a\x19cspb/gateway/struct.proto\"(\n" +
+	"\x16cspb/gateway/ack.proto\x1a\x17cspb/common/error.proto\x1a\x1dcspb/common/server_time.proto\x1a\x19cspb/gateway/struct.proto\"V\n" +
 	"\bLoginAck\x12\x1c\n" +
-	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\"+\n" +
+	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\x12,\n" +
+	"\vserver_time\x18\x02 \x01(\v2\v.ServerTimeR\n" +
+	"serverTime\"+\n" +
 	"\vRegisterAck\x12\x1c\n" +
 	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\"Y\n" +
 	"\rServerListAck\x12\x1c\n" +
@@ -196,22 +207,24 @@ func file_cspb_gateway_ack_proto_rawDescGZIP() []byte {
 
 var file_cspb_gateway_ack_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_cspb_gateway_ack_proto_goTypes = []any{
-	(*LoginAck)(nil),       // 0: LoginAck
-	(*RegisterAck)(nil),    // 1: RegisterAck
-	(*ServerListAck)(nil),  // 2: ServerListAck
-	(pb_common.ErrCode)(0), // 3: ErrCode
-	(*ServerAccount)(nil),  // 4: ServerAccount
+	(*LoginAck)(nil),             // 0: LoginAck
+	(*RegisterAck)(nil),          // 1: RegisterAck
+	(*ServerListAck)(nil),        // 2: ServerListAck
+	(pb_common.ErrCode)(0),       // 3: ErrCode
+	(*pb_common.ServerTime)(nil), // 4: ServerTime
+	(*ServerAccount)(nil),        // 5: ServerAccount
 }
 var file_cspb_gateway_ack_proto_depIdxs = []int32{
 	3, // 0: LoginAck.code:type_name -> ErrCode
-	3, // 1: RegisterAck.code:type_name -> ErrCode
-	3, // 2: ServerListAck.code:type_name -> ErrCode
-	4, // 3: ServerListAck.accounts:type_name -> ServerAccount
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4, // 1: LoginAck.server_time:type_name -> ServerTime
+	3, // 2: RegisterAck.code:type_name -> ErrCode
+	3, // 3: ServerListAck.code:type_name -> ErrCode
+	5, // 4: ServerListAck.accounts:type_name -> ServerAccount
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_cspb_gateway_ack_proto_init() }

@@ -12,8 +12,10 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
+	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	"github.com/gogu-x/gogs/pb/cspb/pb_guild"
 	"github.com/gogu-x/tree"
+	"github.com/gogu-x/tree/comm"
 	"github.com/gogu-x/tree/db/mongorpc"
 )
 
@@ -255,4 +257,38 @@ func TestShutdownDrainsRoutedRequests(t *testing.T) {
 	if _, err := stop.AwaitTimeout(time.Second); err != nil {
 		t.Fatalf("关服失败 %v", err)
 	}
+}
+
+// TestLoginAndHeartbeatUseGameTime 验证登录和心跳都读取当前区服偏移，包括向后调时。
+func TestLoginAndHeartbeatUseGameTime(t *testing.T) {
+	agent := newRecorder(def.SessionAgentName(testUID))
+	spawnRecorder(t, agent)
+	player := spawnPlayerActor(t, playinternal.InitRoutes)
+	tree.Send(player, &ipb.PlayerSessionOpened{UID: testUID, Generation: 7})
+	before, err := comm.SetTimeOffset(86400)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = comm.SetTimeOffset(before) })
+
+	check := func(request interface{}, sample func(interface{}) *pb_common.ServerTime) {
+		t.Helper()
+		start := comm.NowUnixMilli()
+		tree.Send(player, &ipb.PlayerInbound{UID: testUID, Generation: 7, Message: request})
+		reply := receive[*ipb.PushToMsg](t, agent)
+		now := sample(reply.Msg)
+		_, offset := comm.Now().Zone()
+		if now.GetUnixMs() < start || now.GetUnixMs() > comm.NowUnixMilli() || now.GetUtcOffsetMinutes() != int32(offset/60) {
+			t.Fatalf("区服游戏时间错误: %v", now)
+		}
+	}
+	check(&pb_auth.LoginGameReq{UID: testUID}, func(msg interface{}) *pb_common.ServerTime {
+		return msg.(*pb_auth.LoginGameAck).GetServerTime()
+	})
+	if _, err := comm.SetTimeOffset(-3600); err != nil {
+		t.Fatal(err)
+	}
+	check(&pb_gateway.HeartbeatReq{UID: testUID}, func(msg interface{}) *pb_common.ServerTime {
+		return msg.(*pb_gateway.HeartbeatAck).GetServerTime()
+	})
 }

@@ -69,6 +69,8 @@ func init() {
 		&pb_gateway.LoginAck{},
 		&pb_gateway.RegisterAck{},
 		&pb_gateway.ServerListAck{},
+		&pb_gateway.HeartbeatReq{},
+		&pb_gateway.HeartbeatAck{},
 		&pb_gateway.LoginReq{},
 		&pb_gateway.RegisterReq{},
 		&pb_gateway.LogoutReq{},

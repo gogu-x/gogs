@@ -57,16 +57,14 @@ func (c *Conn) onFrame(ctx tree.Context, msg interface{}) {
 	if !ok {
 		return
 	}
-	if _, hooked := c.hookIDs[id]; hooked {
+	if handler, hooked := c.gameHooks[id]; hooked {
 		inner, err := codec.ProtoCodec.Unmarshal(frame.GetPayload())
 		if err != nil {
 			tlog.Log.Info("ConnActor[%d]: decode game payload: %v", c.connID, err)
 			return
 		}
-		if hookHandler, exists := c.hook[reflect.TypeOf(inner)]; exists {
-			hookHandler(ctx, inner)
-			return
-		}
+		handler(ctx, inner)
+		return
 	}
 
 	//写入ws消息流

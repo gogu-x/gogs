@@ -37,13 +37,25 @@ func (c *Conn) sendGameSteam(ctx tree.Context, inner interface{}) {
 	}
 }
 
+// WriteWsMsg 发送网关回包，心跳只记录失败以免刷屏。
 func (c *Conn) WriteWsMsg(msg proto.Message) {
-	tlog.Log.Info("WriteWsMsg msg=%v", msg)
+	if _, heartbeat := msg.(*pb_gateway.HeartbeatAck); !heartbeat {
+		tlog.Log.Info("WriteWsMsg msg=%v", msg)
+	}
 	data, err := c.codec.Marshal(msg)
 	if err != nil {
+		tlog.Error(
+			"[conn/WriteWsMsg] 回包编码失败, conn=%v, msg=%T, err=%v",
+			c.Name(), msg, err,
+		)
 		return
 	}
-	_ = c.conn.WriteMessage(websocket.BinaryMessage, data)
+	if err := c.conn.WriteMessage(websocket.BinaryMessage, data); err != nil {
+		tlog.Error(
+			"[conn/WriteWsMsg] 写入连接失败, conn=%v, msg=%T, err=%v",
+			c.Name(), msg, err,
+		)
+	}
 }
 
 func (c *Conn) onNodeFailover(_ tree.Context, _ interface{}) {}

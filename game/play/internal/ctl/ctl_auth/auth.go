@@ -4,6 +4,7 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/core"
 	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
+	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	"github.com/gogu-x/tree/comm"
 	"github.com/gogu-x/tree/tlog"
 )
@@ -27,10 +28,25 @@ func AutoLogin(ctx *core.Context, req *pb_auth.LoginGameReq) {
 	arg := comm.NewArg()
 	arg.Set("playerId", uid)
 	ctx.Emit(core.PlayerOnLogin, arg)
-	if !ctx.CastPlayerMsg(uid, &pb_auth.LoginGameAck{Code: pb_common.ErrCode_OK, Uid: uid}) {
+	if !ctx.CastPlayerMsg(uid, &pb_auth.LoginGameAck{Code: pb_common.ErrCode_OK, Uid: uid, ServerTime: serverTime()}) {
 		tlog.Log.Error("[ctl_auth/AutoLogin] 登录响应未能投递到网关, pid=%v", uid)
 	}
 	tlog.Log.Info("[ctl_auth/AutoLogin] 玩家登录完成, pid=%v", uid)
+}
+
+// serverTime 采样当前区服游戏时间和时区，供登录和心跳回包共用。
+func serverTime() *pb_common.ServerTime {
+	now := comm.Now()
+	_, offset := now.Zone()
+	return &pb_common.ServerTime{UnixMs: now.UnixMilli(), UtcOffsetMinutes: int32(offset / 60)}
+}
+
+// OnHeartbeat 将玩家所在区服的最新游戏时间送回当前会话。
+func OnHeartbeat(ctx *core.Context, _ *pb_gateway.HeartbeatReq) {
+	uid := ctx.PlayerID()
+	if !ctx.CastPlayerMsg(uid, &pb_gateway.HeartbeatAck{ServerTime: serverTime()}) {
+		tlog.Error("[ctl_auth/OnHeartbeat] 心跳响应投递失败, pid=%v", uid)
+	}
 }
 
 // OnLogout 处理当前玩家角色的会话退出事件。

@@ -16,6 +16,7 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/gogs/pb/cspb/pb_equipment"
+	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	"github.com/gogu-x/gogs/pb/cspb/pb_guild"
 	"github.com/gogu-x/gogs/pb/cspb/pb_souljade"
 	"github.com/gogu-x/gogs/pb/cspb/pb_talent"
@@ -32,6 +33,7 @@ func InitRoutes(actor *core.PlayerActor) {
 	core.ForwardPlayerMsg(actor, (*pb_actv.BuyActvShopReq)(nil), def.ActorActv)
 
 	core.ForwardPlayerMsg(actor, (*pb_actv.GetSevenDayLoginReq)(nil), def.ActorActv)
+	core.RegisterPlayerMsg(actor, (*pb_gateway.HeartbeatReq)(nil), ctl_auth.OnHeartbeat)
 	core.RegisterSysMsg(actor, (*pb_auth.LoginGameReq)(nil), ctl_auth.AutoLogin)
 	core.ForwardPlayerMsg(actor, (*pb_actv.GetActvListReq)(nil), def.ActorActv)
 	core.ForwardPlayerMsg(actor, (*pb_actv.GetProgressReq)(nil), def.ActorActv)

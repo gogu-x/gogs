@@ -73,7 +73,7 @@ func (c *Conn) LoginAck(_ tree.Context, msg interface{}) {
 	c.state = StateAuthed
 	c.uid = req.GetUid()
 	tlog.Log.Info("LoginAck succeeded: uid=%d", c.uid)
-	c.WriteWsMsg(&pb_gateway.LoginAck{Code: pb_common.ErrCode_OK})
+	c.WriteWsMsg(&pb_gateway.LoginAck{Code: pb_common.ErrCode_OK, ServerTime: req.GetServerTime()})
 }
 
 func (c *Conn) onRegister(ctx tree.Context, msg interface{}) {
