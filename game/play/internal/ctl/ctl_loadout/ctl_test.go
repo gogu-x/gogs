@@ -128,7 +128,7 @@ func TestNewPlayerEmptyLoadoutSnapshotsAndTalentOperation(t *testing.T) {
 	}
 	GetTalent(ctx, &pb_talent.GetRoleTalentReq{RequestId: 21})
 	talents := gate.reply(t).(*pb_talent.GetRoleTalentAck)
-	if talents.GetCode() != pb_common.ErrCode_OK || talents.GetData() == nil || talents.GetData().GetRoleId() != "role-42" || len(talents.GetData().GetNodes()) == 0 {
+	if talents.GetCode() != pb_common.ErrCode_OK || talents.GetData() == nil || talents.GetData().GetRoleId() != "role-42" || len(talents.GetData().GetNodes()) != 0 {
 		t.Fatalf("invalid initial talent snapshot: %v", talents)
 	}
 	LearnTalent(ctx, &pb_talent.LearnRoleTalentReq{RequestId: 22, NodeId: 1})

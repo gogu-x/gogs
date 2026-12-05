@@ -59,7 +59,7 @@ func ChangeRoleEquipment(
 	return pb_common.ErrCode_OK
 }
 
-// BuildRoleEquipmentData joins owned instances with the current configuration catalog.
+// BuildRoleEquipmentData 返回角色装备实例、穿戴状态及服务端计算的实际属性。
 func BuildRoleEquipmentData(
 	roleMgr *role.Mgr,
 	equipmentMgr *Mgr,
@@ -73,17 +73,11 @@ func BuildRoleEquipmentData(
 		equipped[equipmentID] = struct{}{}
 	}
 	items := equipmentMgr.GetItems()
-	slots := make([]*pb_equipment.EquipmentSlotDefinition, 0)
-	for _, slot := range glconf.GetOrderedEquipmentSlots() {
-		slots = append(slots, &pb_equipment.EquipmentSlotDefinition{
-			Slot: pb_equipment.EquipSlot(slot.GetCfgID()), Name: slot.GetName(), IconKey: slot.GetIconKey(),
-		})
-	}
-	if len(slots) == 0 {
+	if len(glconf.GetOrderedEquipmentSlots()) == 0 {
 		return nil, pb_common.ErrCode_INTERNAL
 	}
 	data := &pb_equipment.RoleEquipmentData{
-		RoleId: character.GetID(), RoleLevel: character.GetLevel(), Slots: slots,
+		RoleId: character.GetID(), RoleLevel: character.GetLevel(),
 	}
 	entries := make([]*pb_equipment.EquipmentItem, 0, len(items))
 	for _, item := range items {
@@ -94,14 +88,11 @@ func BuildRoleEquipmentData(
 		}
 		itemID := item.GetID()
 		entry := &pb_equipment.EquipmentItem{
-			InstanceId:  itemID,
-			ConfigId:    configID,
-			Slot:        pb_equipment.EquipSlot(config.GetSlot()),
+			InstanceId: itemID,
+			ConfigId:   configID,
+
 			Level:       item.GetLevel(),
 			RefineLevel: item.GetRefineLevel(),
-			DisplayName: config.GetName(),
-			Rarity:      config.GetRarity(),
-			IconKey:     config.GetIconKey(),
 		}
 		_, entry.Equipped = equipped[itemID]
 		modifiers := glconf.GetBattleEquipAttributes(config)
@@ -116,8 +107,8 @@ func BuildRoleEquipmentData(
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		left, right := entries[i], entries[j]
-		if left.GetSlot() != right.GetSlot() {
-			return left.GetSlot() < right.GetSlot()
+		if left.GetConfigId() == right.GetConfigId() {
+			return left.GetInstanceId() < right.GetInstanceId()
 		}
 		return left.GetConfigId() < right.GetConfigId()
 	})

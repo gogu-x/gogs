@@ -82,7 +82,7 @@ def load_table(root: Path, name: str) -> dict[int, dict]:
         require(len(set(headers[index])) == width and all(headers[index]),
                 f"{path}:{index+1}: empty or duplicate field name")
     for column, declared in enumerate(headers[2]):
-        require(headers[1][column] == "s", f"{path}: unexpected field domain")
+        require(headers[1][column] in ("s", "cs", "sc", "c"), f"{path}: unexpected field domain")
         prefix = "ARR" if declared.endswith("[]") else {"int": "INT", "long": "LONG", "string": "STR", "bool": "BOL"}.get(declared)
         require(prefix is not None and headers[0][column].split("_", 2)[1] == prefix,
                 f"{path}: type tag mismatch at column {column+1}")

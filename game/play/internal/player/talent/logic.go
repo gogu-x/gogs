@@ -142,22 +142,18 @@ func (mgr *Mgr) resetBranch(branch int32) {
 	}
 }
 
-func nodeDefinition(node *glconf.TalentNodeCfg) *pb_talent.TalentNodeDefinition {
-	return &pb_talent.TalentNodeDefinition{NodeId: node.GetCfgID(), ParentId: node.GetParentID(), Name: node.GetName(), Effect: node.GetEffect(), BranchId: node.GetBranchID(), UiIndex: node.GetUIIndex(), PointCost: node.GetPointCost(), IsRoot: node.GetIsRoot(), IconKey: node.GetIconKey(), Bonuses: &pb_common.GrowthBonuses{MaxHpPermille: node.GetMaxHpPermille(), AttackPermille: node.GetAttackPermille(), DefensePermille: node.GetDefensePermille(), SpeedPermille: node.GetSpeedPermille()}}
-}
-
-// Bonuses aggregates battle modifiers declared by the learned definitions.
+// Bonuses 汇总已学节点配置的战斗加成。
 func Bonuses(mgr *Mgr) *pb_common.GrowthBonuses {
 	result := &pb_common.GrowthBonuses{}
 	for nodeID, learned := range mgr.GetLearned() {
 		if node := glconf.GetTalentNodeCfgNoErr(nodeID); learned && node != nil {
-			growth.Add(result, nodeDefinition(node).GetBonuses())
+			growth.Add(result, &pb_common.GrowthBonuses{MaxHpPermille: node.GetMaxHpPermille(), AttackPermille: node.GetAttackPermille(), DefensePermille: node.GetDefensePermille(), SpeedPermille: node.GetSpeedPermille()})
 		}
 	}
 	return result
 }
 
-// View publishes authoritative rules and presentation metadata from configuration.
+// View 返回已学节点、点数和实际加成。
 func View(mgr *Mgr, roleID string, earned int32) *pb_talent.RoleTalentData {
 	catalog := glconf.GetTalentCatalog()
 	if mgr == nil || catalog == nil || glconf.GetValidTalentRule() == nil {
@@ -169,19 +165,12 @@ func View(mgr *Mgr, roleID string, earned int32) *pb_talent.RoleTalentData {
 		available = 0
 	}
 	definitions := catalog.GetNodes()
-	nodes := make([]*pb_talent.TalentNodeDefinition, 0, len(definitions))
 	owned := make([]int32, 0, len(mgr.GetLearned()))
 	learned := mgr.GetLearned()
 	for _, definition := range definitions {
-		nodes = append(nodes, nodeDefinition(definition))
 		if learned[definition.GetCfgID()] {
 			owned = append(owned, definition.GetCfgID())
 		}
 	}
-	branchConfigs := catalog.GetBranches()
-	branches := make([]*pb_talent.TalentBranchDefinition, 0, len(branchConfigs))
-	for _, branch := range branchConfigs {
-		branches = append(branches, &pb_talent.TalentBranchDefinition{BranchId: branch.GetCfgID(), Name: branch.GetName(), IconKey: branch.GetIconKey()})
-	}
-	return &pb_talent.RoleTalentData{Revision: mgr.GetRevision(), EarnedPoints: earned, SpentPoints: spent, AvailablePoints: available, LearnedNodeIds: owned, Nodes: nodes, Bonuses: Bonuses(mgr), RoleId: roleID, Branches: branches}
+	return &pb_talent.RoleTalentData{Revision: mgr.GetRevision(), EarnedPoints: earned, SpentPoints: spent, AvailablePoints: available, LearnedNodeIds: owned, Bonuses: Bonuses(mgr), RoleId: roleID}
 }

@@ -22,6 +22,7 @@ type ActvTaskCfg struct {
 	ResetType     int32   `bson:"reset_type"`      // 重置类型：0=本期累计；1=服务器本地每日00点
 	RewardGroupID int32   `bson:"reward_group_id"` // 关联 ActvRewardCfg.group_id，手动领取且每个任务周期只能领取一次
 	Sort          int32   `bson:"sort"`            // 展示顺序
+	Description   string  `bson:"description"`     // 任务说明
 }
 
 // GetCfgID returns the configured field value.
@@ -103,6 +104,15 @@ func (cfg *ActvTaskCfg) GetSort() int32 {
 		return zero
 	}
 	return cfg.Sort
+}
+
+// GetDescription returns the configured field value.
+func (cfg *ActvTaskCfg) GetDescription() string {
+	if cfg == nil {
+		var zero string
+		return zero
+	}
+	return cfg.Description
 }
 
 func loadActvTaskCfg(dbURI, dbName, confName string) (*CsvConf, error) {

@@ -18,7 +18,7 @@ import (
 func newTestBehavior() *Behavior {
 	tlog.NewLog("", 0)
 	meta := &service.ActvMeta{ActvID: 100, OwnerID: 7, OwnerScope: service.ScopePlayer}
-	b := (&Behavior{}).Create(&service.Actv{Meta: meta}, conf.ActvConfig{}).(*Behavior)
+	b := (&Behavior{}).Create(&service.Actv{Meta: meta}, conf.ActvConfig{Target: 7}).(*Behavior)
 	b.OnInit()
 	return b
 }

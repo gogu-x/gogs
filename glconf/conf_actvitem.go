@@ -18,6 +18,7 @@ type ActvItemCfg struct {
 	Name         string `bson:"name"`          // 道具名称
 	Scope        int32  `bson:"scope"`         // 道具归属：1=主活动实例期次，不跨期继承
 	ExpirePolicy int32  `bson:"expire_policy"` // 过期策略：1=主活动及关联商店全部关闭后清除
+	IconKey      string `bson:"icon_key"`      // 道具图标
 }
 
 // GetCfgID returns the configured field value.
@@ -63,6 +64,15 @@ func (cfg *ActvItemCfg) GetExpirePolicy() int32 {
 		return zero
 	}
 	return cfg.ExpirePolicy
+}
+
+// GetIconKey returns the configured field value.
+func (cfg *ActvItemCfg) GetIconKey() string {
+	if cfg == nil {
+		var zero string
+		return zero
+	}
+	return cfg.IconKey
 }
 
 func loadActvItemCfg(dbURI, dbName, confName string) (*CsvConf, error) {

@@ -8,6 +8,7 @@ func (in *Player) DeepCopy() *Player {
 		return nil
 	}
 	out := *in
+	out.Journey = in.Journey.DeepCopy()
 	out.AssetMgr = in.AssetMgr.DeepCopy()
 	out.BagMgr = in.BagMgr.DeepCopy()
 	out.CardGroupMgr = in.CardGroupMgr.DeepCopy()

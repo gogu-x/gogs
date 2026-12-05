@@ -258,7 +258,7 @@ func Bonuses(mgr *Mgr) *pb_common.GrowthBonuses {
 	return result
 }
 
-// View publishes configured names, icons, costs, slots and battle modifiers.
+// View 返回实例、实际词条、槽位和角色加成。
 func View(mgr *Mgr, roleID string) *pb_souljade.RoleSoulJadeData {
 	config := glconf.GetSoulJadeInit()
 	if mgr == nil || config == nil {
@@ -276,12 +276,11 @@ func View(mgr *Mgr, roleID string) *pb_souljade.RoleSoulJadeData {
 		if !validItem(item) {
 			continue
 		}
-		definition := glconf.GetSoulJadeCfgNoErr(item.GetConfigID())
 		affixes := make([]*pb_souljade.SoulJadeAffix, 0, len(item.GetAffixes()))
 		for _, affix := range item.GetAffixes() {
 			affixes = append(affixes, &pb_souljade.SoulJadeAffix{Attribute: affix.GetAttribute(), Permille: affix.GetPermille()})
 		}
-		viewItems = append(viewItems, &pb_souljade.SoulJadeItem{InstanceId: key, ConfigId: item.GetConfigID(), Name: definition.GetName(), Rarity: definition.GetRarity(), IconKey: definition.GetIconKey(), Level: item.GetLevel(), MaxLevel: glconf.GetMaxSoulJadeLevel(), Affixes: affixes, UpgradeCost: UpgradeCost(item), RefineCost: RefineCost(item)})
+		viewItems = append(viewItems, &pb_souljade.SoulJadeItem{InstanceId: key, ConfigId: item.GetConfigID(), Level: item.GetLevel(), Affixes: affixes})
 	}
 	slots := mgr.GetSlots()
 	viewSlots := make([]*pb_souljade.SoulJadeSlot, 0, config.GetSoulJadeSlotCount())

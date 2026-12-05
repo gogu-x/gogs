@@ -32,6 +32,10 @@ type ActvOnlineCfg struct {
 	SpecialVal          string  `bson:"special_val"`           // 特殊条件值
 	LevelCondition      int32   `bson:"level_condition"`       // 等级条件
 	LevelVal            int32   `bson:"level_val"`             // 等级条件值
+	CardResource        string  `bson:"card_resource"`         // 活动卡片图片（Resources 相对路径，不含扩展名）
+	DisplayName         string  `bson:"display_name"`          // 活动名称
+	DetailSkin          string  `bson:"detail_skin"`           // 详情背景
+	SignDays            int32   `bson:"sign_days"`             // 签到展示天数
 }
 
 // GetID returns the configured field value.
@@ -203,6 +207,42 @@ func (cfg *ActvOnlineCfg) GetLevelVal() int32 {
 		return zero
 	}
 	return cfg.LevelVal
+}
+
+// GetCardResource returns the configured field value.
+func (cfg *ActvOnlineCfg) GetCardResource() string {
+	if cfg == nil {
+		var zero string
+		return zero
+	}
+	return cfg.CardResource
+}
+
+// GetDisplayName returns the configured field value.
+func (cfg *ActvOnlineCfg) GetDisplayName() string {
+	if cfg == nil {
+		var zero string
+		return zero
+	}
+	return cfg.DisplayName
+}
+
+// GetDetailSkin returns the configured field value.
+func (cfg *ActvOnlineCfg) GetDetailSkin() string {
+	if cfg == nil {
+		var zero string
+		return zero
+	}
+	return cfg.DetailSkin
+}
+
+// GetSignDays returns the configured field value.
+func (cfg *ActvOnlineCfg) GetSignDays() int32 {
+	if cfg == nil {
+		var zero int32
+		return zero
+	}
+	return cfg.SignDays
 }
 
 func loadActvOnlineCfg(dbURI, dbName, confName string) (*CsvConf, error) {

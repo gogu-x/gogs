@@ -13,6 +13,7 @@ func NewActvConfig(row *glconf.ActvOnlineCfg, meta *ActvMeta) actvconf.ActvConfi
 		ID:        uint64(row.GetID()),
 		Type:      int32(meta.GetTemplateType()),
 		ConfigRow: row,
+		Target:    row.GetSignDays(),
 		Scope:     int32(meta.GetOwnerScope()),
 		StartTime: meta.GetStartTs(),
 		EndTime:   meta.GetEndTs(),

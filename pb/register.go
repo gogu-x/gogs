@@ -12,6 +12,7 @@ import (
 	pb_equipment "github.com/gogu-x/gogs/pb/cspb/pb_equipment"
 	pb_gateway "github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	pb_guild "github.com/gogu-x/gogs/pb/cspb/pb_guild"
+	pb_journey "github.com/gogu-x/gogs/pb/cspb/pb_journey"
 	pb_souljade "github.com/gogu-x/gogs/pb/cspb/pb_souljade"
 	pb_talent "github.com/gogu-x/gogs/pb/cspb/pb_talent"
 	pb_pf "github.com/gogu-x/gogs/pb/pfpb/pb_pf"
@@ -83,6 +84,8 @@ func init() {
 		&pb_guild.JoinGuildReq{},
 		&pb_guild.LeaveGuildReq{},
 		&pb_guild.GetGuildReq{},
+		&pb_journey.JourneyReq{},
+		&pb_journey.JourneyAck{},
 		&pb_souljade.GetRoleSoulJadeAck{},
 		&pb_souljade.ChangeRoleSoulJadeAck{},
 		&pb_souljade.UpgradeRoleSoulJadeAck{},

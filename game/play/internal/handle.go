@@ -18,6 +18,7 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_equipment"
 	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	"github.com/gogu-x/gogs/pb/cspb/pb_guild"
+	"github.com/gogu-x/gogs/pb/cspb/pb_journey"
 	"github.com/gogu-x/gogs/pb/cspb/pb_souljade"
 	"github.com/gogu-x/gogs/pb/cspb/pb_talent"
 )
@@ -48,6 +49,7 @@ func InitRoutes(actor *core.PlayerActor) {
 	core.RegisterPlayerMsg(actor, (*pb_souljade.ChangeRoleSoulJadeReq)(nil), ctl_loadout.ChangeSoulJade)
 	core.RegisterPlayerMsg(actor, (*pb_souljade.UpgradeRoleSoulJadeReq)(nil), ctl_loadout.UpgradeSoulJade)
 	core.RegisterPlayerMsg(actor, (*pb_souljade.RefineRoleSoulJadeReq)(nil), ctl_loadout.RefineSoulJade)
+	core.RegisterPlayerMsg(actor, (*pb_journey.JourneyReq)(nil), ctl_loadout.Journey)
 	core.RegisterPlayerMsg(actor, (*pb_talent.GetRoleTalentReq)(nil), ctl_loadout.GetTalent)
 	core.RegisterPlayerMsg(actor, (*pb_talent.LearnRoleTalentReq)(nil), ctl_loadout.LearnTalent)
 	core.RegisterPlayerMsg(actor, (*pb_talent.ResetRoleTalentReq)(nil), ctl_loadout.ResetTalent)

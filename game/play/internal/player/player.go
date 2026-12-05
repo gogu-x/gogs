@@ -4,6 +4,7 @@ package player
 
 import (
 	"fmt"
+	"github.com/gogu-x/gogs/game/play/internal/player/journey"
 
 	"github.com/gogu-x/gogs/game/play/internal/player/asset"
 	"github.com/gogu-x/gogs/game/play/internal/player/bag"
@@ -27,6 +28,7 @@ type Player struct {
 	State   int    `bson:"state"`    // 玩家状态。
 	GuildID uint64 `bson:"guild_id"` // 所属联盟编号，0 表示无联盟。
 
+	Journey      *journey.State `bson:"journey"`    // 修炼、丹药和仙途任务存档。
 	AssetMgr     *asset.Mgr     `bson:"asset"`      // 资产模块数据。
 	BagMgr       *bag.Mgr       `bson:"bag"`        // 背包模块数据。
 	CardGroupMgr *cardgroup.Mgr `bson:"card_group"` // 卡组模块数据。
@@ -177,3 +179,9 @@ func (p *Player) GetAssetMgr() *asset.Mgr {
 
 // SetAssetMgr 更新玩家普通资源模块。
 func (p *Player) SetAssetMgr(mgr *asset.Mgr) { p.AssetMgr = mgr }
+
+// GetJourney 获取当前玩家的修炼存档。
+func (p *Player) GetJourney() *journey.State { return p.Journey }
+
+// SetJourney 设置首次初始化的修炼存档。
+func (p *Player) SetJourney(state *journey.State) { p.Journey = state }

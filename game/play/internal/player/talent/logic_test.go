@@ -86,12 +86,8 @@ func TestTalentCatalogAndPointRulesAreConfigurable(t *testing.T) {
 		t.Fatal("configured point cost was not enforced")
 	}
 	view := View(mgr, "role", 4)
-	if len(view.GetNodes()) != 3 || len(view.GetBranches()) != 1 || view.GetBranches()[0].GetBranchId() != 9 {
-		t.Fatal("configured catalog was not published")
-	}
-	node := view.GetNodes()[1]
-	if node.GetUiIndex() != 5 || node.GetPointCost() != 3 || node.GetIconKey() != "node-icon" || node.GetEffect() != "configured-effect" {
-		t.Fatal("configured node metadata was ignored")
+	if len(view.GetNodes()) != 0 || len(view.GetBranches()) != 0 || view.GetSpentPoints() != 3 {
+		t.Fatal("天赋快照应只下发玩家进度")
 	}
 	if code := Reset(mgr, 9); code != pb_common.ErrCode_OK {
 		t.Fatal(code)
@@ -118,18 +114,18 @@ func TestServerProgressionAndNodeCatalog(t *testing.T) {
 		t.Fatal("incorrect authoritative point calculation")
 	}
 	view := View(New(), "role-100", 6)
-	nodes := view.GetNodes()
+	nodes := glconf.GetTalentCatalog().GetNodes()
 	if len(nodes) != 96 || view.GetAvailablePoints() != 6 {
 		t.Fatal("incorrect catalog or initial points")
 	}
 	for id, node := range nodes {
-		if node.GetNodeId() != int32(id) || node.GetName() == "" || node.GetEffect() == "" {
+		if node.GetCfgID() != int32(id) || node.GetName() == "" || node.GetEffect() == "" {
 			t.Fatal("catalog entry missing")
 		}
-		if id%24 == 0 && node.GetParentId() != -1 {
+		if id%24 == 0 && node.GetParentID() != -1 {
 			t.Fatal("root has a prerequisite")
 		}
-		if id%24 != 0 && (node.GetParentId()/24 != int32(id)/24 || node.GetParentId() >= int32(id)) {
+		if id%24 != 0 && (node.GetParentID()/24 != int32(id)/24 || node.GetParentID() >= int32(id)) {
 			t.Fatal("prerequisite has an invalid branch or cycle")
 		}
 	}

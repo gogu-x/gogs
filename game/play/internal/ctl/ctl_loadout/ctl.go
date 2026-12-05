@@ -2,11 +2,14 @@ package ctl_loadout
 
 import (
 	"github.com/gogu-x/gogs/game/play/internal/core"
+	"github.com/gogu-x/gogs/game/play/internal/player/journey"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/game/play/internal/player/talent"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
+	"github.com/gogu-x/gogs/pb/cspb/pb_journey"
 	"github.com/gogu-x/gogs/pb/cspb/pb_souljade"
 	"github.com/gogu-x/gogs/pb/cspb/pb_talent"
+	"github.com/gogu-x/tree/comm"
 	"github.com/gogu-x/tree/tlog"
 	"google.golang.org/protobuf/proto"
 )
@@ -63,4 +66,14 @@ func ResetTalent(ctx *core.Context, req *pb_talent.ResetRoleTalentReq) {
 	ack := &pb_talent.ResetRoleTalentAck{RequestId: req.GetRequestId()}
 	ack.Data, ack.Code = talent.ResetTalent(ctx.GetPlayer(), req)
 	reply(ctx, "ResetTalent", ack.GetRequestId(), ack.GetCode(), ack)
+}
+
+// Journey 处理仙途修炼和任务请求，向当前玩家返回最新快照。
+func Journey(ctx *core.Context, req *pb_journey.JourneyReq) {
+	current := ctx.GetPlayer()
+	ack := journey.Apply(current, req, comm.Now())
+	if role, ok := current.GetRoleMgr().GetCharacter(); ok {
+		ack.RoleLevel = role.GetLevel()
+	}
+	reply(ctx, "Journey", ack.GetRequestId(), pb_common.ErrCode(ack.GetCode()), ack)
 }

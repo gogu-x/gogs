@@ -23,6 +23,7 @@ type BattleEquipCfg struct {
 	InitialLevel       int32            `bson:"initial_level"`        // 首次发放等级
 	InitialRefineLevel int32            `bson:"initial_refine_level"` // 首次发放精炼等级
 	ActiveSkillID      int32            `bson:"active_skill_id"`      // 装备赋予的主动法宝技能，零表示无
+	ActivityIcon       string           `bson:"activity_icon"`        // 活动图标资源
 }
 
 // GetCfgID returns the configured field value.
@@ -104,6 +105,15 @@ func (cfg *BattleEquipCfg) GetActiveSkillID() int32 {
 		return zero
 	}
 	return cfg.ActiveSkillID
+}
+
+// GetActivityIcon returns the configured field value.
+func (cfg *BattleEquipCfg) GetActivityIcon() string {
+	if cfg == nil {
+		var zero string
+		return zero
+	}
+	return cfg.ActivityIcon
 }
 
 func loadBattleEquipCfg(dbURI, dbName, confName string) (*CsvConf, error) {

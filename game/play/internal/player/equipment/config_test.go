@@ -76,11 +76,11 @@ func TestEquipmentRulesAndPresentationUseConfiguration(t *testing.T) {
 		t.Fatal("configured slot outside the old fixed range was rejected")
 	}
 	data, code := BuildRoleEquipmentData(roles, inventory)
-	if code != pb_common.ErrCode_OK || len(data.GetItems()) != 1 || len(data.GetSlots()) != 2 {
+	if code != pb_common.ErrCode_OK || len(data.GetItems()) != 1 || len(data.GetSlots()) != 0 {
 		t.Fatal("configured catalog is missing from the snapshot")
 	}
 	item := data.GetItems()[0]
-	if item.GetDisplayName() != "Configured armor" || item.GetRarity() != "Rare" || item.GetIconKey() != "robe" || int32(item.GetSlot()) != 17 {
+	if item.GetDisplayName() != "" || item.GetRarity() != "" || item.GetIconKey() != "" || item.GetConfigId() == 0 {
 		t.Fatal("equipment presentation does not match configuration")
 	}
 	if item.GetLevel() != 9 || data.GetMaxHp() != 25 || data.GetAttack() != 7 {

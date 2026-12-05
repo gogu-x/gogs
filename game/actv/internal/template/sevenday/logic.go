@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	compLogin  = int32(1) // 登录进度组件编号，发布后不可更改。
-	targetDays = int32(7) // 累计登录目标天数。
+	compLogin = int32(1) // 登录进度组件编号，发布后不可更改。
+
 )
 
 // Behavior 每个玩家、每份配置独立保存七日登录进度。
@@ -84,7 +84,7 @@ func (b *Behavior) advance(now time.Time, online bool) bool {
 	if online && data.GetDailyCount() == 0 {
 		data.SetDailyCount(1)
 		before := data.GetLoginDays()
-		if before < targetDays {
+		if before < b.ActvCfg.GetTarget() {
 			data.SetLoginDays(before + 1)
 		}
 		changed = true
@@ -111,7 +111,7 @@ func (b *Behavior) packState() *pb_actv.SevenDayLoginData {
 	return &pb_actv.SevenDayLoginData{
 		ActvId: uint64(b.Meta().GetActvID()), LoginDays: data.GetLoginDays(),
 		TodayLoginCount: data.GetDailyCount(), NextResetTime: b.nextReset,
-		Completed: data.GetLoginDays() >= targetDays,
+		Completed: b.ActvCfg.GetTarget() > 0 && data.GetLoginDays() >= b.ActvCfg.GetTarget(),
 	}
 }
 
@@ -129,7 +129,7 @@ func (b *Behavior) OnPack() *pb_actv.ActvInfo {
 	if info == nil {
 		return nil
 	}
-	info.Completed = b.GetLoginData().GetLoginDays() >= targetDays
+	info.Completed = b.ActvCfg.GetTarget() > 0 && b.GetLoginData().GetLoginDays() >= b.ActvCfg.GetTarget()
 	if info.GetCompleted() {
 		info.Status = pb_actv.ActvStatus_ENDED
 	}

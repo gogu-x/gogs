@@ -22,6 +22,7 @@ type ActvShopGoodsCfg struct {
 	Limit          int32  `bson:"limit"`            // 每玩家限购份数，0表示不限购
 	LimitResetType int32  `bson:"limit_reset_type"` // 限购周期：0=本期；1=服务器本地每日00点；不限购时填0
 	Sort           int32  `bson:"sort"`             // 展示顺序
+	PurchaseCount  int32  `bson:"purchase_count"`   // 按钮每次兑换的份数
 }
 
 // GetCfgID returns the configured field value.
@@ -103,6 +104,15 @@ func (cfg *ActvShopGoodsCfg) GetSort() int32 {
 		return zero
 	}
 	return cfg.Sort
+}
+
+// GetPurchaseCount returns the configured field value.
+func (cfg *ActvShopGoodsCfg) GetPurchaseCount() int32 {
+	if cfg == nil {
+		var zero int32
+		return zero
+	}
+	return cfg.PurchaseCount
 }
 
 func loadActvShopGoodsCfg(dbURI, dbName, confName string) (*CsvConf, error) {
