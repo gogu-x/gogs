@@ -16,7 +16,7 @@ func TestLoadoutMessagesAreRegisteredAndPreserveRequestIDs(t *testing.T) {
 		&pb_souljade.ChangeRoleSoulJadeAck{RequestId: 2},
 		&pb_souljade.UpgradeRoleSoulJadeReq{RequestId: 3, ExpectedRevision: 2, InstanceId: "jade-1"},
 		&pb_souljade.UpgradeRoleSoulJadeAck{RequestId: 3},
-		&pb_souljade.RefineRoleSoulJadeReq{RequestId: 4, ExpectedRevision: 3, InstanceId: "jade-1"},
+		&pb_souljade.RefineRoleSoulJadeReq{RequestId: 4, ExpectedRevision: 3, TargetInstanceId: "jade-1", MaterialInstanceId: "jade-2", Attribute: 1},
 		&pb_souljade.RefineRoleSoulJadeAck{RequestId: 4},
 		&pb_talent.GetRoleTalentReq{RequestId: 5},
 		&pb_talent.GetRoleTalentAck{RequestId: 5},

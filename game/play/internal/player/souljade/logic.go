@@ -141,14 +141,6 @@ func UpgradeCost(item *Item) int64 {
 	return level.GetUpgradeCost()
 }
 
-// RefineCost returns the current configured reroll cost.
-func RefineCost(item *Item) int64 {
-	if level := glconf.GetValidSoulJadeLevel(item.GetLevel()); level != nil {
-		return level.GetRefineCost()
-	}
-	return 0
-}
-
 // Upgrade stages all changes before spending materials or updating inventory.
 func Upgrade(mgr *Mgr, instanceID string) pb_common.ErrCode {
 	if mgr == nil {
@@ -194,38 +186,51 @@ func Upgrade(mgr *Mgr, instanceID string) pb_common.ErrCode {
 	return pb_common.ErrCode_OK
 }
 
-// Refine selects distinct configured attributes and values on the server.
-func Refine(mgr *Mgr, instanceID string) pb_common.ErrCode {
+// Refine consumes one unequipped instance and replaces only the requested attribute.
+func Refine(mgr *Mgr, target, material string, attribute int32) pb_common.ErrCode {
 	if mgr == nil {
 		return pb_common.ErrCode_LOADOUT_UNAVAILABLE
 	}
-	item := mgr.GetItems()[instanceID]
-	if item == nil {
+	items := mgr.GetItems()
+	item := items[target]
+	if item == nil || items[material] == nil {
 		return pb_common.ErrCode_ITEM_NOT_OWNED
 	}
-	if !validItem(item) {
+	if target == material || !validItem(item) || !validItem(items[material]) {
 		return pb_common.ErrCode_INVALID_ITEM_STATE
 	}
-	level := glconf.GetValidSoulJadeLevel(item.GetLevel())
-	cost := level.GetRefineCost()
-	if mgr.GetEssence() < cost {
-		return pb_common.ErrCode_INSUFFICIENT_ESSENCE
+	for _, id := range mgr.GetSlots() {
+		if id == material {
+			return pb_common.ErrCode_INVALID_ITEM_STATE
+		}
 	}
-	pool := glconf.GetSoulJadeRefinePool(item.GetLevel())
+	index := -1
+	retained := make(map[int32]bool)
+	for i, affix := range item.GetAffixes() {
+		if affix.GetAttribute() == attribute {
+			index = i
+		} else {
+			retained[affix.GetAttribute()] = true
+		}
+	}
+	if index < 0 {
+		return pb_common.ErrCode_INVALID_ITEM_STATE
+	}
+	pool := slices.DeleteFunc(slices.Clone(glconf.GetSoulJadeRefinePool(item.GetLevel())), func(c glconf.SoulJadeRefineCandidate) bool { return retained[c.GetID()] })
 	if len(pool) == 0 {
 		return pb_common.ErrCode_CONFIG_UNAVAILABLE
 	}
-	affixes, err := rollRefineAffixes(pool, level, rand.Reader)
+	replacement, err := rollRefineAffix(pool, glconf.GetValidSoulJadeLevel(item.GetLevel()), rand.Reader)
 	if err != nil {
 		return pb_common.ErrCode_AFFIX_GENERATION_FAILED
 	}
 	updated := item.DeepCopy()
-	updated.SetAffixes(affixes)
+	updated.GetAffixes()[index] = replacement
 	if !validItem(updated) {
 		return pb_common.ErrCode_CONFIG_UNAVAILABLE
 	}
-	item.SetAffixes(affixes)
-	mgr.SetEssence(mgr.GetEssence() - cost)
+	item.SetAffixes(updated.GetAffixes())
+	delete(items, material)
 	mgr.SetRevision(mgr.GetRevision() + 1)
 	return pb_common.ErrCode_OK
 }
@@ -280,7 +285,11 @@ func View(mgr *Mgr, roleID string) *pb_souljade.RoleSoulJadeData {
 		for _, affix := range item.GetAffixes() {
 			affixes = append(affixes, &pb_souljade.SoulJadeAffix{Attribute: affix.GetAttribute(), Permille: affix.GetPermille()})
 		}
-		viewItems = append(viewItems, &pb_souljade.SoulJadeItem{InstanceId: key, ConfigId: item.GetConfigID(), Level: item.GetLevel(), Affixes: affixes})
+		var candidates []int32
+		for _, candidate := range glconf.GetSoulJadeRefinePool(item.GetLevel()) {
+			candidates = append(candidates, candidate.GetID())
+		}
+		viewItems = append(viewItems, &pb_souljade.SoulJadeItem{InstanceId: key, ConfigId: item.GetConfigID(), Level: item.GetLevel(), Affixes: affixes, RefineAttributes: candidates})
 	}
 	slots := mgr.GetSlots()
 	viewSlots := make([]*pb_souljade.SoulJadeSlot, 0, config.GetSoulJadeSlotCount())

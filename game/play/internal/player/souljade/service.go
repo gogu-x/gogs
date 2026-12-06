@@ -48,6 +48,9 @@ func UpgradeSoulJade(p Player, req *pb_souljade.UpgradeRoleSoulJadeReq) (*pb_sou
 // RefineSoulJade 洗练指定魂玉的词条。
 func RefineSoulJade(p Player, req *pb_souljade.RefineRoleSoulJadeReq) (*pb_souljade.RoleSoulJadeData, pb_common.ErrCode) {
 	return apply(p, func(mgr *Mgr) pb_common.ErrCode {
-		return Refine(mgr, req.GetInstanceId())
+		if mgr != nil && mgr.GetRevision() != req.GetExpectedRevision() {
+			return pb_common.ErrCode_STALE_REVISION
+		}
+		return Refine(mgr, req.GetTargetInstanceId(), req.GetMaterialInstanceId(), req.GetAttribute())
 	})
 }
