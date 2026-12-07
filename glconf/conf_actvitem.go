@@ -13,9 +13,19 @@ var csvActvItemCfg atomic.Value
 
 // ActvItemCfg 表示 ActvItemCfg 配置记录。
 type ActvItemCfg struct {
+	CfgID        int32 `bson:"id"`            // 配置编号，表内唯一且大于零
 	GroupID      int32 `bson:"group_id"`      // 归属活动道具组，同一期主活动及关联商店共用余额
 	Scope        int32 `bson:"scope"`         // 道具归属：1=主活动实例期次，不跨期继承
 	ExpirePolicy int32 `bson:"expire_policy"` // 过期策略：1=主活动及关联商店全部关闭后清除
+}
+
+// GetCfgID returns the configured field value.
+func (cfg *ActvItemCfg) GetCfgID() int32 {
+	if cfg == nil {
+		var zero int32
+		return zero
+	}
+	return cfg.CfgID
 }
 
 // GetGroupID returns the configured field value.
