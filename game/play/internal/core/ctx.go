@@ -65,11 +65,6 @@ func (ctx *Context) Cast(name string, msg interface{}) bool {
 	return ctx.TreeCtx.Send(pid, msg)
 }
 
-// CastPID 向指定进程编号投递普通消息。
-func (ctx *Context) CastPID(pid tree.PID, msg interface{}) bool {
-	return ctx != nil && ctx.TreeCtx != nil && ctx.TreeCtx.Send(pid, msg)
-}
-
 // CastCall 投递带异步回调的请求，回调在当前玩家角色所属协程中执行。
 func (ctx *Context) CastCall(
 	name string,
@@ -103,11 +98,4 @@ func (ctx *Context) Emit(name comm.EventName, arg *comm.Arg) int {
 		return 0
 	}
 	return ctx.Actor.Emit(name, arg)
-}
-
-// MarkDirty 标记当前玩家数据需要存盘。
-func (ctx *Context) MarkDirty() {
-	if currentPlayer := ctx.GetPlayer(); currentPlayer != nil {
-		currentPlayer.MarkDirty()
-	}
 }

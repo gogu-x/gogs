@@ -43,14 +43,24 @@ class LoadoutConfigTests(unittest.TestCase):
         self.assertEqual(set(counts), set(VALIDATOR.TABLES))
         self.assertTrue(all(count > 0 for count in counts.values()))
 
-    def test_missing_equipment_reference(self):
-        self.change("PlayerInitRoleCfg", 1, "equipment_config_ids", "[99999]")
-        with self.assertRaisesRegex(VALIDATOR.ConfigError, "inventory references"):
+    def test_equipment_missing_in_item_table(self):
+        self.change("BattleEquipCfg", 4001, "id", "9999")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "missing equipment entry in ItemCfg"):
             self.validate()
 
-    def test_duplicate_jade_in_two_slots(self):
-        self.change("LoadoutInitCfg", 1, "equipped_soul_jade_config_ids", "[1,1,3,4,5,6]")
-        with self.assertRaisesRegex(VALIDATOR.ConfigError, "repeated or missing equipped jade"):
+    def test_essence_must_be_normal_resource(self):
+        self.change("LoadoutInitCfg", 1, "essence_item_id", "5001")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "essence_item_id must be a normal resource"):
+            self.validate()
+
+    def test_unknown_buff_reference(self):
+        self.change("TalentNodeCfg", 1, "buffs", '[{"typ":"buff","id":999,"val":8,"pro":0}]')
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "missing in BuffCfg"):
+            self.validate()
+
+    def test_soul_jade_pool_requires_permille_buff(self):
+        self.change("SoulJadeLevelCfg", 1, "allowed_attributes", "[201,302]")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "permille BuffCfg"):
             self.validate()
 
     def test_talent_cycle(self):
@@ -64,12 +74,12 @@ class LoadoutConfigTests(unittest.TestCase):
             self.validate()
 
     def test_array_boolean_is_not_an_integer(self):
-        self.change("SoulJadeLevelCfg", 1, "allowed_attributes", "[true,2,3,4]")
+        self.change("SoulJadeLevelCfg", 1, "allowed_attributes", "[true,202,302,402]")
         with self.assertRaisesRegex(VALIDATOR.ConfigError, "expected int32"):
             self.validate()
 
     def test_int32_overflow(self):
-        self.change("TalentNodeCfg", 1, "attack_permille", "2147483648")
+        self.change("SoulJadeCfg", 5001, "initial_permille", "2147483648")
         with self.assertRaisesRegex(VALIDATOR.ConfigError, "int32 overflow"):
             self.validate()
 

@@ -17,7 +17,7 @@ func EffectAffixIDs(mgr *Mgr) []int32 {
 	var ids []int32
 	for slot := int32(1); slot <= config.GetSoulJadeSlotCount(); slot++ {
 		item := items[slots[slot]]
-		if !validItem(item) || seenItems[item.GetConfigID()] {
+		if !ValidItem(item) || seenItems[item.GetConfigID()] {
 			continue
 		}
 		seenItems[item.GetConfigID()] = true

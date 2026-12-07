@@ -13,12 +13,9 @@ var csvLoadoutInitCfg atomic.Value
 
 // LoadoutInitCfg 表示 LoadoutInitCfg 配置记录。
 type LoadoutInitCfg struct {
-	CfgID                     int32   `bson:"id"`                            // 初始化方案ID
-	SoulJadeConfigIDs         []int32 `bson:"soul_jade_config_ids"`          // 初始魂玉库存定义ID列表
-	EquippedSoulJadeConfigIDs []int32 `bson:"equipped_soul_jade_config_ids"` // 按槽位顺序排列的初始魂玉定义ID，0为空
-	SoulJadeLevel             int32   `bson:"soul_jade_level"`               // 初始魂玉等级
-	SoulJadeEssence           int64   `bson:"soul_jade_essence"`             // 首次发放玉髓数量
-	SoulJadeSlotCount         int32   `bson:"soul_jade_slot_count"`          // 通用魂玉槽位数
+	CfgID             int32 `bson:"id"`                   // 初始化方案ID
+	EssenceItemID     int32 `bson:"essence_item_id"`      // 玉髓资源编号，对应 ItemCfg.id
+	SoulJadeSlotCount int32 `bson:"soul_jade_slot_count"` // 通用魂玉槽位数
 }
 
 // GetCfgID returns the configured field value.
@@ -30,40 +27,13 @@ func (cfg *LoadoutInitCfg) GetCfgID() int32 {
 	return cfg.CfgID
 }
 
-// GetSoulJadeConfigIDs returns the configured field value.
-func (cfg *LoadoutInitCfg) GetSoulJadeConfigIDs() []int32 {
-	if cfg == nil {
-		var zero []int32
-		return zero
-	}
-	return cfg.SoulJadeConfigIDs
-}
-
-// GetEquippedSoulJadeConfigIDs returns the configured field value.
-func (cfg *LoadoutInitCfg) GetEquippedSoulJadeConfigIDs() []int32 {
-	if cfg == nil {
-		var zero []int32
-		return zero
-	}
-	return cfg.EquippedSoulJadeConfigIDs
-}
-
-// GetSoulJadeLevel returns the configured field value.
-func (cfg *LoadoutInitCfg) GetSoulJadeLevel() int32 {
+// GetEssenceItemID returns the configured field value.
+func (cfg *LoadoutInitCfg) GetEssenceItemID() int32 {
 	if cfg == nil {
 		var zero int32
 		return zero
 	}
-	return cfg.SoulJadeLevel
-}
-
-// GetSoulJadeEssence returns the configured field value.
-func (cfg *LoadoutInitCfg) GetSoulJadeEssence() int64 {
-	if cfg == nil {
-		var zero int64
-		return zero
-	}
-	return cfg.SoulJadeEssence
+	return cfg.EssenceItemID
 }
 
 // GetSoulJadeSlotCount returns the configured field value.

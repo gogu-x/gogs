@@ -8,7 +8,8 @@ func (in *Player) DeepCopy() *Player {
 		return nil
 	}
 	out := *in
-	out.Journey = in.Journey.DeepCopy()
+	out.CultivationMgr = in.CultivationMgr.DeepCopy()
+	out.TaskMgr = in.TaskMgr.DeepCopy()
 	out.AssetMgr = in.AssetMgr.DeepCopy()
 	out.BagMgr = in.BagMgr.DeepCopy()
 	out.CardGroupMgr = in.CardGroupMgr.DeepCopy()
@@ -26,5 +27,6 @@ func (in *Player) DeepCopy() *Player {
 			out.TestMsgMap[key1] = cloned3
 		}
 	}
+	out.AttrMgr = nil
 	return &out
 }

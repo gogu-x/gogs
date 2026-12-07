@@ -72,8 +72,7 @@ func buildTalentCatalog(nodes, branches *CsvConf) *TalentCatalog {
 	for index := range nodes.NumRecord() {
 		node := nodes.Record(index).(*TalentNodeCfg)
 		if node.GetCfgID() < 0 || branches.Get(node.GetBranchID()) == nil || node.GetPointCost() < 0 ||
-			node.GetMaxHpPermille() < 0 || node.GetAttackPermille() < 0 ||
-			node.GetDefensePermille() < 0 || node.GetSpeedPermille() < 0 || !validTalentPath(node, nodes) {
+			!validConfigBuffs(node.GetBuffs()) || !validTalentPath(node, nodes) {
 			return nil
 		}
 		nodeRows = append(nodeRows, node)

@@ -13,21 +13,9 @@ var csvActvItemCfg atomic.Value
 
 // ActvItemCfg 表示 ActvItemCfg 配置记录。
 type ActvItemCfg struct {
-	CfgID        int32  `bson:"id"`            // 配置编号，表内唯一且大于零
-	GroupID      int32  `bson:"group_id"`      // 归属活动道具组，同一期主活动及关联商店共用余额
-	Name         string `bson:"name"`          // 道具名称
-	Scope        int32  `bson:"scope"`         // 道具归属：1=主活动实例期次，不跨期继承
-	ExpirePolicy int32  `bson:"expire_policy"` // 过期策略：1=主活动及关联商店全部关闭后清除
-	IconKey      string `bson:"icon_key"`      // 道具图标
-}
-
-// GetCfgID returns the configured field value.
-func (cfg *ActvItemCfg) GetCfgID() int32 {
-	if cfg == nil {
-		var zero int32
-		return zero
-	}
-	return cfg.CfgID
+	GroupID      int32 `bson:"group_id"`      // 归属活动道具组，同一期主活动及关联商店共用余额
+	Scope        int32 `bson:"scope"`         // 道具归属：1=主活动实例期次，不跨期继承
+	ExpirePolicy int32 `bson:"expire_policy"` // 过期策略：1=主活动及关联商店全部关闭后清除
 }
 
 // GetGroupID returns the configured field value.
@@ -37,15 +25,6 @@ func (cfg *ActvItemCfg) GetGroupID() int32 {
 		return zero
 	}
 	return cfg.GroupID
-}
-
-// GetName returns the configured field value.
-func (cfg *ActvItemCfg) GetName() string {
-	if cfg == nil {
-		var zero string
-		return zero
-	}
-	return cfg.Name
 }
 
 // GetScope returns the configured field value.
@@ -64,15 +43,6 @@ func (cfg *ActvItemCfg) GetExpirePolicy() int32 {
 		return zero
 	}
 	return cfg.ExpirePolicy
-}
-
-// GetIconKey returns the configured field value.
-func (cfg *ActvItemCfg) GetIconKey() string {
-	if cfg == nil {
-		var zero string
-		return zero
-	}
-	return cfg.IconKey
 }
 
 func loadActvItemCfg(dbURI, dbName, confName string) (*CsvConf, error) {

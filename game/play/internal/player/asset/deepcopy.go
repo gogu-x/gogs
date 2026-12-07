@@ -16,5 +16,6 @@ func (in *Mgr) DeepCopy() *Mgr {
 			out.Assets[key1] = cloned3
 		}
 	}
+	out.changed = nil
 	return &out
 }

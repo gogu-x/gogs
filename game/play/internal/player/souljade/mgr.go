@@ -1,9 +1,20 @@
 package souljade
 
 import (
-	"fmt"
-	"github.com/gogu-x/gogs/glconf"
+	"github.com/gogu-x/gogs/game/play/internal/player/asset"
+	"github.com/gogu-x/gogs/game/play/internal/player/attr"
+	"github.com/gogu-x/gogs/game/play/internal/player/role"
 )
+
+// Player 提供魂玉模块需要的玩家内存数据。
+type Player interface {
+	GetUID() uint64
+	GetRoleMgr() *role.Mgr
+	GetSoulJadeMgr() *Mgr
+	GetAssetMgr() *asset.Mgr
+	GetAttrMgr() *attr.Mgr
+	MarkDirty()
+}
 
 // Affix stores a server-generated stat modifier.
 // +deepcopy-gen=true
@@ -33,56 +44,11 @@ func (item *Item) AddAffix(affix *Affix) { item.Affixes = append(item.GetAffixes
 //
 //go:generate accessor-gen
 type Mgr struct {
-	Revision uint64           `bson:"revision"` // Mutation revision used for optimistic concurrency.
-	Essence  int64            `bson:"essence"`  // Available upgrade and reroll materials.
-	Items    map[string]*Item `bson:"items"`    // Owned instances.
-	Slots    map[int32]string `bson:"slots"`    // Slot-to-instance references.
+	Items map[string]*Item `bson:"items"` // Owned instances.
+	Slots map[int32]string `bson:"slots"` // Slot-to-instance references.
 }
 
 // NewEmpty 创建不包含魂玉和材料的初始模块。
 func NewEmpty() *Mgr {
-	return &Mgr{Revision: 1, Items: make(map[string]*Item), Slots: make(map[int32]string)}
-}
-
-// New initializes inventory exclusively from loaded configuration.
-func New(uid uint64) *Mgr {
-	config := glconf.GetSoulJadeInit()
-	if config == nil {
-		return nil
-	}
-	level := glconf.GetValidSoulJadeLevel(config.GetSoulJadeLevel())
-	if level == nil {
-		return nil
-	}
-	items := make(map[string]*Item)
-	instances := make(map[int32]string)
-	for _, configID := range config.GetSoulJadeConfigIDs() {
-		definition := glconf.GetSoulJadeCfgNoErr(configID)
-		if definition == nil || instances[configID] != "" {
-			return nil
-		}
-		id := fmt.Sprintf("%d-jade-%02d", uid, configID)
-		item := &Item{ID: id, ConfigID: configID, Level: level.GetCfgID(), Affixes: []*Affix{{Attribute: definition.GetInitialAttribute(), Permille: definition.GetInitialPermille()}}}
-		if !fillAffixes(item, level) || !validItem(item) {
-			return nil
-		}
-		items[id], instances[configID] = item, id
-	}
-	slots := make(map[int32]string)
-	equipped := config.GetEquippedSoulJadeConfigIDs()
-	if len(equipped) > int(config.GetSoulJadeSlotCount()) {
-		return nil
-	}
-	seen := make(map[int32]bool)
-	for index, configID := range equipped {
-		if configID == 0 {
-			continue
-		}
-		if instances[configID] == "" || seen[configID] {
-			return nil
-		}
-		seen[configID] = true
-		slots[int32(index)+1] = instances[configID]
-	}
-	return &Mgr{Revision: 1, Essence: config.GetSoulJadeEssence(), Items: items, Slots: slots}
+	return &Mgr{Items: make(map[string]*Item), Slots: make(map[int32]string)}
 }

@@ -20,7 +20,7 @@ func TestTaskLotterySettingsFollowConfigLoads(t *testing.T) {
 	previousTiming := actvTimingCatalog.Load()
 	previousRewards, _ := shopRewardGroups.Load().(shopRewardIndex)
 	previousGoods := shopGoodsGroups.Load()
-	previousEquipment := battleEquipAttributes.Load()
+	previousEquipment := battleEquipBuffs.Load()
 	t.Cleanup(func() {
 		for index, table := range tables {
 			table.Store(previous[index])
@@ -29,7 +29,7 @@ func TestTaskLotterySettingsFollowConfigLoads(t *testing.T) {
 		actvTimingCatalog.Store(previousTiming)
 		shopRewardGroups.Store(previousRewards)
 		shopGoodsGroups.Store(previousGoods)
-		battleEquipAttributes.Store(previousEquipment)
+		battleEquipBuffs.Store(previousEquipment)
 	})
 
 	installers := []func() error{
@@ -64,6 +64,18 @@ func TestTaskLotterySettingsFollowConfigLoads(t *testing.T) {
 	if settings == nil || len(settings.GetTasks()) != 1 || len(settings.GetRewards(16)) != 1 ||
 		settings.GetWeight() != 7 || !settings.AllowsDrawCount(5) || settings.AllowsDrawCount(2) {
 		t.Fatalf("unexpected lottery settings: %v", settings)
+	}
+	if err := SetActvTaskCfgForTest([]*ActvTaskCfg{{CfgID: 20, GroupID: 12, GoalType: 999, Target: 1, RewardGroupID: 16}}); err != nil {
+		t.Fatal(err)
+	}
+	if GetTaskLotterySettings(10) != nil {
+		t.Fatal("accepted an undefined task goal type")
+	}
+	if err := SetActvTaskCfgForTest([]*ActvTaskCfg{{CfgID: 20, GroupID: 12, GoalType: 102, GoalParams: []int32{3001}, Target: 1, RewardGroupID: 16}}); err != nil {
+		t.Fatal(err)
+	}
+	if GetTaskLotterySettings(10) == nil {
+		t.Fatal("rejected a gameplay task goal type")
 	}
 	if err := SetBattleEquipCfgForTest(nil); err != nil {
 		t.Fatal(err)

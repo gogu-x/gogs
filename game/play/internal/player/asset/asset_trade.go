@@ -5,7 +5,6 @@ import (
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree/tlog"
-	"math"
 )
 
 // TradePlayer 提供资产交易需要的玩家内存数据，避免资产模块依赖玩家聚合包。
@@ -40,32 +39,19 @@ func ApplyAssetTrade(p TradePlayer, tx *ipb.ActvAssetTrade) (code pb_common.ErrC
 	if !assets.CheckCosts(costs) {
 		return pb_common.ErrCode_PARAM
 	}
-	rewards := make(map[uint64]int64)
-	var items []*equipment.Item
-	mgr := p.GetEquipmentMgr()
+	batch := newRewardBatch()
 	for _, r := range tx.GetRewards() {
-		if r == nil || r.GetID() <= 0 || r.GetCount() <= 0 {
+		if r == nil {
 			return pb_common.ErrCode_PARAM
 		}
-		id, count := r.GetID(), r.GetCount()
-		switch r.GetType() {
-		case 1:
-			if rewards[uint64(id)] > math.MaxInt64-count {
-				return pb_common.ErrCode_PARAM
-			}
-			rewards[uint64(id)] += count
-		case 2:
-			if mgr == nil || count > 10000 || int64(len(items))+count > 10000 {
-				return pb_common.ErrCode_CONFIG_UNAVAILABLE
-			}
-			prepared, code := equipment.PrepareTradeItems(id, count)
-			if code != pb_common.ErrCode_OK {
-				return code
-			}
-			items = append(items, prepared...)
-		default:
-			return pb_common.ErrCode_PARAM
+		if code := batch.collect(r.GetType(), r.GetID(), r.GetCount()); code != pb_common.ErrCode_OK {
+			return code
 		}
+	}
+	rewards, items := batch.normal, batch.items
+	mgr := p.GetEquipmentMgr()
+	if len(items) > 0 && mgr == nil {
+		return pb_common.ErrCode_CONFIG_UNAVAILABLE
 	}
 	if assets == nil {
 		assets = &Mgr{}

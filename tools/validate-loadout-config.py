@@ -13,8 +13,12 @@ from config_source import ConfigError, config_records, read_config
 
 TABLES = (
     "BattleEquipCfg", "PlayerInitRoleCfg", "EquipmentSlotCfg", "LoadoutInitCfg",
-    "SoulJadeCfg", "SoulJadeLevelCfg", "TalentBranchCfg", "TalentNodeCfg", "TalentRuleCfg",
+    "SoulJadeCfg", "SoulJadeLevelCfg", "TalentBranchCfg", "TalentNodeCfg", "TalentRuleCfg", "ItemCfg", "BuffCfg",
 )
+# ItemCfg.type 取值，与服务端 asset 包常量一致。
+ITEM_NORMAL, ITEM_EQUIPMENT, ITEM_SOUL_JADE = 1, 2, 3
+# BuffCfg.value_type 取值，与 glconf 常量一致。
+BUFF_FLAT, BUFF_PERMILLE = 1, 2
 INTEGER = re.compile(r"^[+-]?[0-9]+$")
 
 
@@ -57,11 +61,10 @@ def value_type(raw: str, declared: str, where: str) -> None:
                 continue
             require(isinstance(value, dict), f"{child}: expected TypIDVal object")
             require(set(value) == {"typ", "id", "val", "pro"}, f"{child}: invalid TypIDVal fields")
-            require(value["typ"] == "battle_attribute", f"{child}.typ: unsupported equipment modifier")
+            require(value["typ"] == "buff", f"{child}.typ: modifier must reference BuffCfg")
             integer(value["id"], 32, child + ".id")
             integer(value["val"], 64, child + ".val")
             integer(value["pro"], 32, child + ".pro")
-            require(value["id"] in (1, 2, 3, 4), f"{child}.id: unsupported battle attribute")
     else:
         raise ConfigError(f"{where}: unsupported declared type {declared!r}")
 
@@ -108,25 +111,38 @@ def validate(root: Path) -> dict[str, int]:
     tables = {name: load_table(root, name) for name in TABLES}
     slots, equipment = tables["EquipmentSlotCfg"], tables["BattleEquipCfg"]
     role_ids = {row["id"] for row in config_records(read_config(root / "BattleRoleCfg.tsv"))}
+    items, buffs = tables["ItemCfg"], tables["BuffCfg"]
+    for buff_id, row in buffs.items():
+        require(buff_id > 0 and row["attr"] in (1, 2, 3, 4), f"BuffCfg id={buff_id}: unsupported battle attribute")
+        require(row["value_type"] in (BUFF_FLAT, BUFF_PERMILLE), f"BuffCfg id={buff_id}: invalid value type")
+        require(bool(row["name"]), f"BuffCfg id={buff_id}: missing name")
+
+    def check_buffs(modifiers, where):
+        for modifier in modifiers:
+            require(modifier["id"] in buffs, f"{where}: buff {modifier['id']} missing in BuffCfg")
+            require(modifier["val"] >= 0, f"{where}: negative buff value")
+    permille_buffs = {buff_id for buff_id, row in buffs.items() if row["value_type"] == BUFF_PERMILLE}
+    for item_id, row in items.items():
+        require(item_id > 0 and row["type"] in (ITEM_NORMAL, ITEM_EQUIPMENT, ITEM_SOUL_JADE), f"ItemCfg id={item_id}: invalid type")
+        require(bool(row["name"]) and bool(row["icon_key"]), f"ItemCfg id={item_id}: missing display metadata")
+        require(row["initial_count"] >= 0, f"ItemCfg id={item_id}: negative initial count")
+        require(row["type"] == ITEM_NORMAL or row["initial_count"] == 0, f"ItemCfg id={item_id}: only normal resources have initial count")
     for item_id, row in equipment.items():
         require(row["slot"] in slots, f"BattleEquipCfg id={item_id}: missing slot")
         require(row["initial_level"] > 0 and row["initial_refine_level"] >= 0,
                 f"BattleEquipCfg id={item_id}: invalid initial progression")
-        require(all(row[key] for key in ("name", "rarity", "icon_key")), f"BattleEquipCfg id={item_id}: missing display metadata")
+        require(bool(row["rarity"]), f"BattleEquipCfg id={item_id}: missing rarity")
+        check_buffs(row["modifier"], f"BattleEquipCfg id={item_id}")
+        require(items.get(item_id, {}).get("type") == ITEM_EQUIPMENT, f"BattleEquipCfg id={item_id}: missing equipment entry in ItemCfg")
     for row in tables["PlayerInitRoleCfg"].values():
-        owned, equipped = row["equipment_config_ids"], row["equipped_config_ids"]
         require(row["role_config_id"] in role_ids, "PlayerInitRoleCfg: missing battle role")
-        require(len(owned) == len(set(owned)) and set(owned) <= equipment.keys(), "PlayerInitRoleCfg: invalid inventory references")
-        require(len(equipped) == len(set(equipped)) and set(equipped) <= set(owned), "PlayerInitRoleCfg: invalid equipped references")
-        equipped_slots = [equipment[item]["slot"] for item in equipped]
-        require(len(equipped_slots) == len(set(equipped_slots)), "PlayerInitRoleCfg: duplicate equipped slot")
     levels, jades = tables["SoulJadeLevelCfg"], tables["SoulJadeCfg"]
     previous = None
     for level, row in sorted(levels.items()):
         where = f"SoulJadeLevelCfg id={level}"
         attributes = row["allowed_attributes"]
         require(level > 0, where + ": invalid level")
-        require(len(attributes) == len(set(attributes)) and set(attributes) <= {1, 2, 3, 4}, where + ": invalid attribute pool")
+        require(len(attributes) == len(set(attributes)) and set(attributes) <= permille_buffs, where + ": attribute pool must use permille BuffCfg ids")
         require(1 <= row["affix_count"] <= len(attributes), where + ": affix count exceeds pool")
         require(row["refine_cost"] > 0 and row["upgrade_cost"] >= 0, where + ": invalid material cost")
         require(level == max(levels) or row["upgrade_cost"] > 0, where + ": non-final upgrade is free")
@@ -137,18 +153,13 @@ def validate(root: Path) -> dict[str, int]:
             require(set(previous["allowed_attributes"]) <= set(attributes), where + ": upgrading invalidates existing affixes")
         previous = row
     for item_id, row in jades.items():
-        require(row["initial_attribute"] in (1, 2, 3, 4) and row["initial_permille"] >= 0,
+        require(row["initial_attribute"] in permille_buffs and row["initial_permille"] >= 0,
                 f"SoulJadeCfg id={item_id}: invalid initial affix")
-        require(all(row[key] for key in ("name", "rarity", "icon_key")), f"SoulJadeCfg id={item_id}: missing display metadata")
+        require(bool(row["rarity"]), f"SoulJadeCfg id={item_id}: missing rarity")
+        require(items.get(item_id, {}).get("type") == ITEM_SOUL_JADE, f"SoulJadeCfg id={item_id}: missing soul jade entry in ItemCfg")
     for row in tables["LoadoutInitCfg"].values():
-        owned, equipped = row["soul_jade_config_ids"], row["equipped_soul_jade_config_ids"]
-        require(len(owned) == len(set(owned)) and set(owned) <= jades.keys(), "LoadoutInitCfg: invalid jade inventory")
-        nonempty = [item for item in equipped if item != 0]
-        require(len(nonempty) == len(set(nonempty)) and set(nonempty) <= set(owned), "LoadoutInitCfg: repeated or missing equipped jade")
-        require(0 < row["soul_jade_slot_count"] == len(equipped), "LoadoutInitCfg: slot count mismatch")
-        require(row["soul_jade_level"] in levels and row["soul_jade_essence"] >= 0, "LoadoutInitCfg: invalid initial progression")
-        pool = levels[row["soul_jade_level"]]["allowed_attributes"]
-        require(all(jades[item]["initial_attribute"] in pool for item in owned), "LoadoutInitCfg: initial affix outside level pool")
+        require(row["soul_jade_slot_count"] > 0, "LoadoutInitCfg: invalid slot count")
+        require(items.get(row["essence_item_id"], {}).get("type") == ITEM_NORMAL, "LoadoutInitCfg: essence_item_id must be a normal resource in ItemCfg")
     nodes, branches = tables["TalentNodeCfg"], tables["TalentBranchCfg"]
     positions, roots = set(), {}
     for node_id, row in nodes.items():
@@ -159,7 +170,7 @@ def validate(root: Path) -> dict[str, int]:
         require(row["ui_index"] >= 0 and position not in positions, where + ": invalid or duplicate UI position")
         positions.add(position)
         require(all(row[key] for key in ("name", "effect", "icon_key")), where + ": missing display metadata")
-        require(all(row[key] >= 0 for key in ("max_hp_permille", "attack_permille", "defense_permille", "speed_permille")), where + ": negative growth value")
+        check_buffs(row["buffs"], where)
         if row["is_root"]:
             require(parent == -1 and row["point_cost"] == 0, where + ": root must be free and parentless")
             roots[branch] = roots.get(branch, 0) + 1

@@ -13,11 +13,8 @@ var csvCultivationPillCfg atomic.Value
 
 // CultivationPillCfg 表示 CultivationPillCfg 配置记录。
 type CultivationPillCfg struct {
-	CfgID        int32  `bson:"id"`            // 丹药编号
-	Name         string `bson:"name"`          // 丹药名称
-	IconKey      string `bson:"icon_key"`      // 图标
-	Gain         int32  `bson:"gain"`          // 获得修为
-	InitialCount int32  `bson:"initial_count"` // 初始数量
+	CfgID int32 `bson:"id"`   // 丹药资源编号，对应 ItemCfg.id
+	Gain  int32 `bson:"gain"` // 获得修为
 }
 
 // GetCfgID returns the configured field value.
@@ -29,24 +26,6 @@ func (cfg *CultivationPillCfg) GetCfgID() int32 {
 	return cfg.CfgID
 }
 
-// GetName returns the configured field value.
-func (cfg *CultivationPillCfg) GetName() string {
-	if cfg == nil {
-		var zero string
-		return zero
-	}
-	return cfg.Name
-}
-
-// GetIconKey returns the configured field value.
-func (cfg *CultivationPillCfg) GetIconKey() string {
-	if cfg == nil {
-		var zero string
-		return zero
-	}
-	return cfg.IconKey
-}
-
 // GetGain returns the configured field value.
 func (cfg *CultivationPillCfg) GetGain() int32 {
 	if cfg == nil {
@@ -54,15 +33,6 @@ func (cfg *CultivationPillCfg) GetGain() int32 {
 		return zero
 	}
 	return cfg.Gain
-}
-
-// GetInitialCount returns the configured field value.
-func (cfg *CultivationPillCfg) GetInitialCount() int32 {
-	if cfg == nil {
-		var zero int32
-		return zero
-	}
-	return cfg.InitialCount
 }
 
 func loadCultivationPillCfg(dbURI, dbName, confName string) (*CsvConf, error) {

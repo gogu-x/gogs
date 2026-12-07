@@ -1,10 +1,6 @@
 package asset
 
-import (
-	"math"
-
-	"github.com/gogu-x/gogs/pb/cspb/pb_common"
-)
+import "math"
 
 // CheckCosts 检查全部消耗是否有效且余额充足，不修改资产。
 func (m *Mgr) CheckCosts(costs map[uint64]int64) bool {
@@ -43,18 +39,7 @@ func (m *Mgr) Exchange(costs, rewards map[uint64]int64) bool {
 	}
 	for id, balance := range next {
 		m.Assets[id] = balance
+		m.markChanged(id)
 	}
 	return true
-}
-
-// Message 打包普通资源余额，所有业务统一使用此推送。
-func (m *Mgr) Message() *pb_common.AssetsNtf {
-	message := &pb_common.AssetsNtf{}
-	if m == nil {
-		return message
-	}
-	for id, count := range m.Assets {
-		message.Assets = append(message.Assets, &pb_common.AssetBalance{Id: id, Count: count})
-	}
-	return message
 }

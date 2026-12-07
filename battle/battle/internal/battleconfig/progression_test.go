@@ -10,28 +10,70 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
-// TestGrowthAppliesAfterEquipmentExactlyOnce 验证成长系数在装备加成后仅应用一次。
-func TestGrowthAppliesAfterEquipmentExactlyOnce(t *testing.T) {
+// installTestBuffs 安装四种属性的固定值和千分比词条配置。
+func installTestBuffs(t *testing.T) {
+	t.Helper()
+	var buffs []*glconf.BuffCfg
+	for attr := int32(1); attr <= 4; attr++ {
+		buffs = append(buffs,
+			&glconf.BuffCfg{CfgID: attr*100 + glconf.BuffValueFlat, Attr: attr, ValueType: glconf.BuffValueFlat},
+			&glconf.BuffCfg{CfgID: attr*100 + glconf.BuffValuePermille, Attr: attr, ValueType: glconf.BuffValuePermille})
+	}
+	if err := glconf.SetBuffCfgForTest(buffs); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testBuffs 是测试角色的属性词条：生命 +200、攻击 +20，四项属性分别加成 10%、25%、20%、10%。
+func testBuffs() []*pb_common.BuffValue {
+	return []*pb_common.BuffValue{
+		{BuffId: 101, Value: 200}, {BuffId: 102, Value: 100}, {BuffId: 201, Value: 20}, {BuffId: 202, Value: 250},
+		{BuffId: 302, Value: 200}, {BuffId: 402, Value: 100},
+	}
+}
+
+// TestBuffsApplyFlatBeforePermilleExactlyOnce 验证属性按“(基础 + 固定值) × (1 + 千分比)”计算，装备配置不会被重复叠加。
+func TestBuffsApplyFlatBeforePermilleExactlyOnce(t *testing.T) {
+	installTestBuffs(t)
 	role := &glconf.BattleRoleCfg{MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100}
-	equips := []*glconf.BattleEquipCfg{{Modifier: []*pb_common.TypIDVal{{Typ: "battle_attribute", Id: 1, Val: 200}, {Typ: "battle_attribute", Id: 2, Val: 20}}}}
-	state := &pb.Role{GrowthBonus: &pb_common.GrowthBonuses{MaxHpPermille: 100, AttackPermille: 250, DefensePermille: 200, SpeedPermille: 100}}
-	actual, err := (configuredRoleStatCalculator{}).Calculate(state, role, equips)
+	equips := []*glconf.BattleEquipCfg{{Modifier: []*pb_common.TypIDVal{{Typ: "buff", Id: 101, Val: 200}, {Typ: "buff", Id: 201, Val: 20}}}}
+	actual, err := (configuredRoleStatCalculator{}).Calculate(&pb.Role{Buffs: testBuffs()}, role, equips)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if actual.GetMaxHP() != 1320 || actual.GetAttack() != 150 || actual.GetDefense() != 60 || actual.GetSpeed() != 110 {
-		t.Fatalf("incorrect equipment or growth calculation: %+v", actual)
+		t.Fatalf("incorrect buff calculation: %+v", actual)
 	}
 	base, err := (configuredRoleStatCalculator{}).Calculate(&pb.Role{}, role, equips)
-	if err != nil || base.GetMaxHP() != 1200 || base.GetAttack() != 120 {
-		t.Fatal("zero-growth compatibility was broken")
+	if err != nil || base.GetMaxHP() != 1000 || base.GetAttack() != 100 {
+		t.Fatalf("装备属性应由游戏服计入 Buffs，不应再从装备配置叠加: %+v", base)
+	}
+}
+
+// TestBuffsRejectInvalidValues 验证未配置的词条、负数值和溢出都会被拒绝。
+func TestBuffsRejectInvalidValues(t *testing.T) {
+	installTestBuffs(t)
+	base := [attributeCount]int64{100, 100, 100, 100}
+	for _, buffs := range [][]*pb_common.BuffValue{
+		{{BuffId: 999, Value: 1}},
+		{{BuffId: 202, Value: -1}},
+		{{BuffId: 201, Value: math.MaxInt64}},
+		{{BuffId: 202, Value: math.MaxInt64}},
+	} {
+		if _, err := applyBuffs(base, buffs); err == nil {
+			t.Fatalf("invalid buffs accepted: %v", buffs)
+		}
+	}
+	if actual, err := applyBuffs(base, []*pb_common.BuffValue{{BuffId: 202, Value: 10001}}); err != nil || actual.GetAttack() != 1100 {
+		t.Fatal("configured modifier was limited by an arbitrary gameplay cap")
 	}
 }
 
 // TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations 验证编译完成后的战斗数据独立于原请求和配置。
 func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T) {
+	installTestBuffs(t)
 	roleConfig := &glconf.BattleRoleCfg{CfgID: 1, MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100, DefaultPosition: 1, BasicSkillID: 1}
-	equipConfig := &glconf.BattleEquipCfg{CfgID: 77, Modifier: []*pb_common.TypIDVal{{Typ: "battle_attribute", Id: 1, Val: 200}, {Typ: "battle_attribute", Id: 2, Val: 20}, {Typ: "battle_attribute", Id: 3, Val: 10}, {Typ: "battle_attribute", Id: 4, Val: 5}}}
+	equipConfig := &glconf.BattleEquipCfg{CfgID: 77, Modifier: []*pb_common.TypIDVal{{Typ: "buff", Id: 101, Val: 200}, {Typ: "buff", Id: 201, Val: 20}, {Typ: "buff", Id: 301, Val: 10}, {Typ: "buff", Id: 401, Val: 5}}}
 	if err := glconf.SetBattleConfigsForTest(
 		[]*glconf.BattleRoleCfg{roleConfig},
 		[]*glconf.BattleSkillCfg{{CfgID: 1, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE), Effects: []*pb_common.TypIDVal{{Typ: "battle_damage", Pro: 1000}}}},
@@ -43,7 +85,7 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 		t.Fatal(err)
 	}
 	role := &pb.Role{RoleId: "player", RoleConfigId: 1, Equips: []*pb.RoleEquip{{EquipId: "blade", EquipConfigId: 77}},
-		GrowthBonus: &pb_common.GrowthBonuses{MaxHpPermille: 100, AttackPermille: 250, DefensePermille: 200, SpeedPermille: 100}}
+		Buffs: testBuffs()}
 	request := &pb.StartBattleReq{BattleType: pb.BattleType_BATTLE_TYPE_TOWER, AttackerRoles: []*pb.Role{role}, MonsterGroupConfigId: 1}
 	compiler := NewDefault()
 	emptyLoadout := &pb.StartBattleReq{BattleType: pb.BattleType_BATTLE_TYPE_TOWER, AttackerRoles: []*pb.Role{{RoleId: "new-player", RoleConfigId: 1, Level: 1, Star: 1}}, MonsterGroupConfigId: 1}
@@ -83,7 +125,7 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 		t.Fatal(err)
 	}
 
-	role.GrowthBonus = &pb_common.GrowthBonuses{MaxHpPermille: 5000, AttackPermille: 5000, DefensePermille: 5000, SpeedPermille: 5000}
+	role.Buffs = []*pb_common.BuffValue{{BuffId: 102, Value: 5000}, {BuffId: 202, Value: 5000}, {BuffId: 302, Value: 5000}, {BuffId: 402, Value: 5000}}
 	role.Equips = nil
 	roleConfig.MaxHP = 9999
 	roleConfig.Attack = 9999
@@ -103,19 +145,6 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 	}
 	if next.Units[0].Attack == compiled.Attack {
 		t.Fatal("a new battle did not compile updated input")
-	}
-}
-
-// TestGrowthRejectsInvalidValuesAndOverflow 验证成长属性计算拒绝非法数值与溢出。
-func TestGrowthRejectsInvalidValuesAndOverflow(t *testing.T) {
-	if _, err := scaleGrowth(100, -1); err == nil {
-		t.Fatal("negative modifier accepted")
-	}
-	if value, err := scaleGrowth(100, 10001); err != nil || value != 1100 {
-		t.Fatal("configured modifier was limited by an arbitrary gameplay cap")
-	}
-	if _, err := scaleGrowth(math.MaxInt64, 1); err == nil {
-		t.Fatal("overflow was not rejected")
 	}
 }
 

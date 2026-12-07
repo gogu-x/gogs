@@ -16,8 +16,8 @@ type ActvTaskCfg struct {
 	CfgID         int32   `bson:"id"`              // 配置编号，表内唯一且大于零
 	GroupID       int32   `bson:"group_id"`        // 任务组编号
 	Name          string  `bson:"name"`            // 任务名称
-	GoalType      int32   `bson:"goal_type"`       // 目标类型：1=有效登录天数；2=成功抽奖次数；3=成功兑换份数；待业务注册处理器
-	GoalParams    []int32 `bson:"goal_params"`     // 目标条件：类型1为空；类型2为奖池ID列表；类型3为商品ID列表；空列表表示本主活动范围内全部
+	GoalType      int32   `bson:"goal_type"`       // 任务类型，全服统一编号，见 gogs/def/task_type.go：1=有效登录天数；2=活动抽奖次数；3=活动兑换份数；102=服用丹药；103=境界突破；104=穿戴装备；105=学习天赋；106=魂玉升级；107=魂玉洗练；108=战斗胜利
+	GoalParams    []int32 `bson:"goal_params"`     // 目标条件：类型2为奖池ID列表；类型3为商品ID列表；类型102为丹药资源编号列表；类型108为战斗类型列表；类型1必须为空；空列表表示不限，类型2、3为本主活动范围内全部
 	Target        int64   `bson:"target"`          // 目标值，必须大于零
 	ResetType     int32   `bson:"reset_type"`      // 重置类型：0=本期累计；1=服务器本地每日00点
 	RewardGroupID int32   `bson:"reward_group_id"` // 关联 ActvRewardCfg.group_id，手动领取且每个任务周期只能领取一次

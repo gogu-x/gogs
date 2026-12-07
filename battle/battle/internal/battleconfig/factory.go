@@ -210,7 +210,8 @@ func (c *Compiler) addEquippedSkills(unit *engine.UnitConfig, role *pb.Role) err
 		if equip == nil {
 			return fmt.Errorf("缺少装备配置 %d", equipped.GetEquipConfigId())
 		}
-		item := &pb.BattleCarriedItem{ConfigId: equip.GetCfgID(), Name: equip.GetName(), IconKey: equip.GetIconKey()}
+		display := glconf.GetItemCfgNoErr(equip.GetCfgID())
+		item := &pb.BattleCarriedItem{ConfigId: equip.GetCfgID(), Name: display.GetName(), IconKey: display.GetIconKey()}
 		unit.CarriedItems = append(unit.CarriedItems, item)
 		id := equip.GetActiveSkillID()
 		if id == 0 {

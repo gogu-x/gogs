@@ -16,7 +16,7 @@ func loadSoulJadeInit(table *CsvConf) {
 		return
 	}
 	row := table.Record(0).(*LoadoutInitCfg)
-	if row.GetSoulJadeSlotCount() <= 0 || row.GetSoulJadeEssence() < 0 {
+	if row.GetSoulJadeSlotCount() <= 0 || row.GetEssenceItemID() <= 0 {
 		soulJadeInit.Store(nil)
 		return
 	}
@@ -112,10 +112,10 @@ func validSoulJadeLevel(row *SoulJadeLevelCfg) bool {
 	if minimum <= 0 || maximum < minimum || row.GetNewAffixPermille() <= 0 || row.GetNewAffixPermille() > maximum {
 		return false
 	}
-	var seen [5]bool
+	seen := make(map[int32]bool)
 	attributes := row.GetAllowedAttributes()
 	for _, attribute := range attributes {
-		if attribute < 1 || attribute > 4 || seen[attribute] {
+		if !ValidPermilleBuff(attribute) || seen[attribute] {
 			return false
 		}
 		seen[attribute] = true
@@ -142,17 +142,6 @@ func GetNextSoulJadeLevel(current int32) *SoulJadeLevelCfg {
 		}
 	}
 	return nil
-}
-
-// GetMaxSoulJadeLevel 返回配置的最大等级编号。
-func GetMaxSoulJadeLevel() int32 {
-	if catalog := soulJadeConfig.Load(); catalog != nil {
-		levels := catalog.getLevels()
-		if len(levels) > 0 {
-			return max(0, levels[len(levels)-1].GetCfgID())
-		}
-	}
-	return 0
 }
 
 // GetSoulJadeRefinePool 返回可用于本次抽取的只读候选池。

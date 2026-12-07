@@ -3,6 +3,7 @@ package base
 import (
 	"fmt"
 	"github.com/gogu-x/gogs/game/actv/internal/service"
+	gameevent "github.com/gogu-x/gogs/game/event"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_actv"
 	"github.com/gogu-x/tree/task"
@@ -23,7 +24,7 @@ type TaskComp struct {
 
 // NewTaskComp 创建独立任务组件，类型由每个任务的Goal声明。
 func NewTaskComp(id int32, meta *service.ActvMeta) *TaskComp {
-	goals, err := task.NewGoalsWithDefault(accumulateTask)
+	goals, err := task.NewGoalsWithDefault(gameevent.AccumulateMatchAny)
 	if err != nil {
 		panic(err)
 	}
@@ -88,22 +89,6 @@ func (m *TaskComp) BindSnapshot() *task.Component {
 		return nil
 	}
 	return component
-}
-
-// accumulateTask 按任务配置匹配事件参数，再使用通用累计规则推进进度。
-func accumulateTask(current task.Instance, event task.Event) (int64, bool) {
-	params := current.GetParams()
-	matched := len(params) == 0
-	for _, v := range params {
-		if v == event.GetParam() {
-			matched = true
-			break
-		}
-	}
-	if !matched {
-		return current.GetProgress(), false
-	}
-	return task.Accumulate(current, event)
 }
 
 // taskPushHooks 在任务变化后统一发送当前状态，模板不参与事件转发。

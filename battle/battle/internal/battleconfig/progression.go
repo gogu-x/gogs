@@ -7,6 +7,7 @@ import (
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	"github.com/gogu-x/gogs/glconf"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
+	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
 // RoleAttributes contains compiled battle attributes.
@@ -19,7 +20,7 @@ type RoleAttributes struct {
 	Speed   int64 // Action speed.
 }
 
-// RoleStatCalculator applies equipment and growth once during compilation.
+// RoleStatCalculator 在编译时按角色快照计算一次参战属性。
 type RoleStatCalculator interface {
 	Calculate(*pb.Role, *glconf.BattleRoleCfg, []*glconf.BattleEquipCfg) (RoleAttributes, error)
 }
@@ -52,42 +53,61 @@ func (c *Compiler) CalculateRoleAttributes(role *pb.Role) (RoleAttributes, error
 	return c.applyRoleEquips(role, config)
 }
 
-// Calculate 叠加装备属性后应用角色成长系数。
-func (configuredRoleStatCalculator) Calculate(roleState *pb.Role, role *glconf.BattleRoleCfg, equips []*glconf.BattleEquipCfg) (RoleAttributes, error) {
-	attributes := RoleAttributes{MaxHP: role.MaxHP, Attack: role.Attack, Defense: role.Defense, Speed: role.Speed}
-	for _, equip := range equips {
-		modifiers := glconf.GetBattleEquipAttributes(equip)
-		attributes.MaxHP += modifiers[0]
-		attributes.Attack += modifiers[1]
-		attributes.Defense += modifiers[2]
-		attributes.Speed += modifiers[3]
-	}
-	bonus := roleState.GetGrowthBonus()
-	if bonus == nil {
-		return attributes, nil
-	}
-	var err error
-	if attributes.MaxHP, err = scaleGrowth(attributes.GetMaxHP(), bonus.GetMaxHpPermille()); err != nil {
-		return RoleAttributes{}, err
-	}
-	if attributes.Attack, err = scaleGrowth(attributes.GetAttack(), bonus.GetAttackPermille()); err != nil {
-		return RoleAttributes{}, err
-	}
-	if attributes.Defense, err = scaleGrowth(attributes.GetDefense(), bonus.GetDefensePermille()); err != nil {
-		return RoleAttributes{}, err
-	}
-	if attributes.Speed, err = scaleGrowth(attributes.GetSpeed(), bonus.GetSpeedPermille()); err != nil {
-		return RoleAttributes{}, err
-	}
-	return attributes, nil
+// Calculate 按游戏服汇总的属性词条计算角色属性：先叠加全部固定值，再按全部千分比之和放大。
+// 装备属性已由游戏服计入 Role.Buffs，equips 只用于校验装备配置存在，不再重复叠加。
+func (configuredRoleStatCalculator) Calculate(roleState *pb.Role, role *glconf.BattleRoleCfg, _ []*glconf.BattleEquipCfg) (RoleAttributes, error) {
+	base := [attributeCount]int64{role.MaxHP, role.Attack, role.Defense, role.Speed}
+	return applyBuffs(base, roleState.GetBuffs())
 }
 
-// scaleGrowth 按千分比计算成长属性并检查数值范围。
-func scaleGrowth(base int64, permille int32) (int64, error) {
-	if permille < 0 {
-		return 0, fmt.Errorf("growth modifier out of range: %d", permille)
+// attributeCount 是战斗服支持的角色属性数量，下标 0 到 3 依次为 BuffCfg.attr 的 1 生命、2 攻击、3 防御、4 速度。
+const attributeCount = 4
+
+// applyBuffs 在基础属性上叠加属性词条，词条编号不存在、数值为负或计算溢出时返回错误。
+func applyBuffs(base [attributeCount]int64, buffs []*common.BuffValue) (RoleAttributes, error) {
+	flat, permille := base, [attributeCount]int64{}
+	for _, buff := range buffs {
+		config := glconf.GetBuffCfgNoErr(buff.GetBuffId())
+		index := int(config.GetAttr()) - 1
+		if config == nil || index < 0 || index >= attributeCount {
+			return RoleAttributes{}, fmt.Errorf("unknown buff id=%d", buff.GetBuffId())
+		}
+		value := buff.GetValue()
+		if value < 0 {
+			return RoleAttributes{}, fmt.Errorf("buff id=%d has negative value %d", buff.GetBuffId(), value)
+		}
+		switch config.GetValueType() {
+		case glconf.BuffValueFlat:
+			if flat[index] > math.MaxInt64-value {
+				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows attribute", buff.GetBuffId())
+			}
+			flat[index] += value
+		case glconf.BuffValuePermille:
+			if permille[index] > math.MaxInt64-value {
+				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows modifier", buff.GetBuffId())
+			}
+			permille[index] += value
+		default:
+			return RoleAttributes{}, fmt.Errorf("buff id=%d has invalid value type %d", buff.GetBuffId(), config.GetValueType())
+		}
 	}
-	factor := int64(1000) + int64(permille)
+	var result [attributeCount]int64
+	for index := range result {
+		value, err := scalePermille(flat[index], permille[index])
+		if err != nil {
+			return RoleAttributes{}, err
+		}
+		result[index] = value
+	}
+	return RoleAttributes{MaxHP: result[0], Attack: result[1], Defense: result[2], Speed: result[3]}, nil
+}
+
+// scalePermille 按千分比放大属性并检查数值范围，结果为 base × (1000 + permille) / 1000。
+func scalePermille(base, permille int64) (int64, error) {
+	if permille < 0 || permille > math.MaxInt64-1000 {
+		return 0, fmt.Errorf("permille modifier out of range: %d", permille)
+	}
+	factor := 1000 + permille
 	if base < 0 || base > math.MaxInt64/factor {
 		return 0, fmt.Errorf("battle attribute out of range: %d", base)
 	}

@@ -12,17 +12,17 @@ func TestLoadoutMessagesAreRegisteredAndPreserveRequestIDs(t *testing.T) {
 	messages := []proto.Message{
 		&pb_souljade.GetRoleSoulJadeReq{RequestId: 9007199254740993},
 		&pb_souljade.GetRoleSoulJadeAck{RequestId: 9007199254740993},
-		&pb_souljade.ChangeRoleSoulJadeReq{RequestId: 2, ExpectedRevision: 1, Slot: 6, InstanceId: "jade-1"},
+		&pb_souljade.ChangeRoleSoulJadeReq{RequestId: 2, Slot: 6, InstanceId: "jade-1"},
 		&pb_souljade.ChangeRoleSoulJadeAck{RequestId: 2},
-		&pb_souljade.UpgradeRoleSoulJadeReq{RequestId: 3, ExpectedRevision: 2, InstanceId: "jade-1"},
+		&pb_souljade.UpgradeRoleSoulJadeReq{RequestId: 3, InstanceId: "jade-1"},
 		&pb_souljade.UpgradeRoleSoulJadeAck{RequestId: 3},
-		&pb_souljade.RefineRoleSoulJadeReq{RequestId: 4, ExpectedRevision: 3, TargetInstanceId: "jade-1", MaterialInstanceId: "jade-2", Attribute: 1},
+		&pb_souljade.RefineRoleSoulJadeReq{RequestId: 4, TargetInstanceId: "jade-1", MaterialInstanceId: "jade-2", Attribute: 1},
 		&pb_souljade.RefineRoleSoulJadeAck{RequestId: 4},
 		&pb_talent.GetRoleTalentReq{RequestId: 5},
 		&pb_talent.GetRoleTalentAck{RequestId: 5},
-		&pb_talent.LearnRoleTalentReq{RequestId: 6, ExpectedRevision: 1, NodeId: 25},
+		&pb_talent.LearnRoleTalentReq{RequestId: 6, NodeId: 25},
 		&pb_talent.LearnRoleTalentAck{RequestId: 6},
-		&pb_talent.ResetRoleTalentReq{RequestId: 7, ExpectedRevision: 2, Branch: -1},
+		&pb_talent.ResetRoleTalentReq{RequestId: 7, Branch: -1},
 		&pb_talent.ResetRoleTalentAck{RequestId: 7},
 	}
 	for _, message := range messages {

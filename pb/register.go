@@ -9,12 +9,13 @@ import (
 	pb_battle "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	pb_chat "github.com/gogu-x/gogs/pb/cspb/pb_chat"
 	pb_common "github.com/gogu-x/gogs/pb/cspb/pb_common"
+	pb_cultivation "github.com/gogu-x/gogs/pb/cspb/pb_cultivation"
 	pb_equipment "github.com/gogu-x/gogs/pb/cspb/pb_equipment"
 	pb_gateway "github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	pb_guild "github.com/gogu-x/gogs/pb/cspb/pb_guild"
-	pb_journey "github.com/gogu-x/gogs/pb/cspb/pb_journey"
 	pb_souljade "github.com/gogu-x/gogs/pb/cspb/pb_souljade"
 	pb_talent "github.com/gogu-x/gogs/pb/cspb/pb_talent"
+	pb_task "github.com/gogu-x/gogs/pb/cspb/pb_task"
 	pb_pf "github.com/gogu-x/gogs/pb/pfpb/pb_pf"
 	sspb "github.com/gogu-x/gogs/pb/sspb"
 )
@@ -63,6 +64,12 @@ func init() {
 		&pb_common.ErrorNtf{},
 		&pb_common.GetRoleCombatStatsAck{},
 		&pb_common.GetRoleCombatStatsReq{},
+		&pb_cultivation.GetCultivationAck{},
+		&pb_cultivation.UseCultivationPillAck{},
+		&pb_cultivation.CultivationBreakthroughAck{},
+		&pb_cultivation.GetCultivationReq{},
+		&pb_cultivation.UseCultivationPillReq{},
+		&pb_cultivation.CultivationBreakthroughReq{},
 		&pb_equipment.GetRoleEquipmentAck{},
 		&pb_equipment.ChangeRoleEquipmentAck{},
 		&pb_equipment.GetRoleEquipmentReq{},
@@ -84,8 +91,6 @@ func init() {
 		&pb_guild.JoinGuildReq{},
 		&pb_guild.LeaveGuildReq{},
 		&pb_guild.GetGuildReq{},
-		&pb_journey.JourneyReq{},
-		&pb_journey.JourneyAck{},
 		&pb_souljade.GetRoleSoulJadeAck{},
 		&pb_souljade.ChangeRoleSoulJadeAck{},
 		&pb_souljade.UpgradeRoleSoulJadeAck{},
@@ -100,6 +105,11 @@ func init() {
 		&pb_talent.GetRoleTalentReq{},
 		&pb_talent.LearnRoleTalentReq{},
 		&pb_talent.ResetRoleTalentReq{},
+		&pb_task.GetTaskListAck{},
+		&pb_task.ClaimTaskAck{},
+		&pb_task.TaskNtf{},
+		&pb_task.GetTaskListReq{},
+		&pb_task.ClaimTaskReq{},
 		&pb_pf.AuthAck{},
 		&pb_pf.VerifyAck{},
 		&pb_pf.ServerListAck{},

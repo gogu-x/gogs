@@ -1,6 +1,7 @@
 package shop
 
 import (
+	"github.com/gogu-x/gogs/def"
 	gameevent "github.com/gogu-x/gogs/game/event"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
@@ -90,7 +91,7 @@ func (b *Shop) handleBuy(uid uint64, request *pb_actv.BuyActvShopReq) {
 			for _, reward := range rewards {
 				ack.Rewards = append(ack.GetRewards(), &pb_actv.ActvRewardItem{RewardType: reward.GetType(), RewardId: reward.GetID(), Count: reward.GetCount()})
 			}
-			b.Actv.GetService().HandleEvent(gameevent.NewTask(uid, task.Event{Goal: 3, Count: count, Param: int64(id)}))
+			b.Actv.GetService().HandleEvent(gameevent.NewTask(uid, task.Event{Goal: def.TaskActvExchange, Count: count, Param: int64(id)}))
 		}
 		b.data.MarkDirty()
 		ack.Data = b.state(uid)

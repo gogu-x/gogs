@@ -9,8 +9,8 @@ import (
 	"github.com/gogu-x/gogs/glconf"
 )
 
-// rollRefineAffix chooses one weighted candidate and rolls its configured value.
-func rollRefineAffix(candidates []glconf.SoulJadeRefineCandidate, level *glconf.SoulJadeLevelCfg, source io.Reader) (*Affix, error) {
+// RollRefineAffix 按权重从候选项中抽取一个词条，并在等级配置范围内随机数值。
+func RollRefineAffix(candidates []glconf.SoulJadeRefineCandidate, level *glconf.SoulJadeLevelCfg, source io.Reader) (*Affix, error) {
 	var total int64
 	for _, candidate := range candidates {
 		total += candidate.GetWeight()

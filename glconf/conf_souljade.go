@@ -13,11 +13,9 @@ var csvSoulJadeCfg atomic.Value
 
 // SoulJadeCfg 表示 SoulJadeCfg 配置记录。
 type SoulJadeCfg struct {
-	CfgID            int32  `bson:"id"`                // 魂玉定义ID
-	Name             string `bson:"name"`              // 魂玉名称
+	CfgID            int32  `bson:"id"`                // 魂玉定义ID，对应 ItemCfg.id
 	Rarity           string `bson:"rarity"`            // 魂玉品质显示
-	IconKey          string `bson:"icon_key"`          // 魂玉图集中的图标键
-	InitialAttribute int32  `bson:"initial_attribute"` // 首次发放主词条属性，1生命2攻击3防御4速度
+	InitialAttribute int32  `bson:"initial_attribute"` // 首次发放主词条，填千分比类型的 BuffCfg.id
 	InitialPermille  int32  `bson:"initial_permille"`  // 首次发放主词条千分比数值
 }
 
@@ -30,15 +28,6 @@ func (cfg *SoulJadeCfg) GetCfgID() int32 {
 	return cfg.CfgID
 }
 
-// GetName returns the configured field value.
-func (cfg *SoulJadeCfg) GetName() string {
-	if cfg == nil {
-		var zero string
-		return zero
-	}
-	return cfg.Name
-}
-
 // GetRarity returns the configured field value.
 func (cfg *SoulJadeCfg) GetRarity() string {
 	if cfg == nil {
@@ -46,15 +35,6 @@ func (cfg *SoulJadeCfg) GetRarity() string {
 		return zero
 	}
 	return cfg.Rarity
-}
-
-// GetIconKey returns the configured field value.
-func (cfg *SoulJadeCfg) GetIconKey() string {
-	if cfg == nil {
-		var zero string
-		return zero
-	}
-	return cfg.IconKey
 }
 
 // GetInitialAttribute returns the configured field value.

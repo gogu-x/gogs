@@ -15,8 +15,8 @@ var csvActvRewardCfg atomic.Value
 type ActvRewardCfg struct {
 	CfgID      int32 `bson:"id"`          // 配置编号，表内唯一且大于零
 	GroupID    int32 `bson:"group_id"`    // 奖励组编号，领取时发放组内全部条目
-	RewardType int32 `bson:"reward_type"` // 奖励类型：1=ActvItemCfg 活动道具；2=BattleEquipCfg 装备
-	RewardID   int32 `bson:"reward_id"`   // 奖励配置编号，由 RewardType 决定引用表
+	RewardType int32 `bson:"reward_type"` // 奖励类型：1=普通资源；2=装备，与 ItemCfg.type 一致
+	RewardID   int32 `bson:"reward_id"`   // 奖励资源编号，对应 ItemCfg.id
 	Count      int64 `bson:"count"`       // 奖励数量，必须大于零
 }
 

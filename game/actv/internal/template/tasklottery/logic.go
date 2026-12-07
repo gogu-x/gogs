@@ -2,6 +2,7 @@
 package tasklottery
 
 import (
+	"github.com/gogu-x/gogs/def"
 	"github.com/gogu-x/gogs/game/actv/internal/conf"
 	"github.com/gogu-x/gogs/game/actv/internal/service"
 	"github.com/gogu-x/gogs/game/actv/internal/template/base"
@@ -98,7 +99,7 @@ func (b *Behavior) refresh(uid uint64, now time.Time, login bool) {
 			}
 		}
 		if login && d.GetLoginDay() < day {
-			c.Publish(task.Event{Goal: 1, Count: 1}, now.Unix())
+			c.Publish(task.Event{Goal: def.TaskLogin, Count: 1}, now.Unix())
 			d.LoginDay = day
 			changed = true
 		}

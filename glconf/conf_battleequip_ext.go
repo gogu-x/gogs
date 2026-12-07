@@ -8,11 +8,11 @@ import (
 )
 
 type equipmentSlots []*EquipmentSlotCfg
-type equipmentAttributes map[*BattleEquipCfg][4]int64
+type equipmentBuffs map[*BattleEquipCfg]map[int32]int64
 type statusAttributes map[*BattleStatusCfg][4]int64
 
 var orderedEquipmentSlots atomic.Pointer[equipmentSlots]
-var battleEquipAttributes atomic.Pointer[equipmentAttributes]
+var battleEquipBuffs atomic.Pointer[equipmentBuffs]
 var battleStatusAttributes atomic.Pointer[statusAttributes]
 
 func loadEquipmentSlots(table *CsvConf) {
@@ -24,13 +24,14 @@ func loadEquipmentSlots(table *CsvConf) {
 	orderedEquipmentSlots.Store(&slots)
 }
 
-func loadBattleEquipAttributes(table *CsvConf) {
-	result := make(equipmentAttributes, table.NumRecord())
+// loadBattleEquipBuffs 预先汇总每件装备配置的属性词条。
+func loadBattleEquipBuffs(table *CsvConf) {
+	result := make(equipmentBuffs, table.NumRecord())
 	for index := range table.NumRecord() {
 		row := table.Record(index).(*BattleEquipCfg)
-		result[row] = sumBattleAttributes(row.GetModifier())
+		result[row] = ConfigBuffs(row.GetModifier())
 	}
-	battleEquipAttributes.Store(&result)
+	battleEquipBuffs.Store(&result)
 }
 
 func loadBattleStatusAttributes(table *CsvConf) {
@@ -57,14 +58,14 @@ func GetOrderedEquipmentSlots() []*EquipmentSlotCfg {
 	return nil
 }
 
-// GetBattleEquipAttributes 返回装备加成，顺序为生命、攻击、防御、速度。
-func GetBattleEquipAttributes(row *BattleEquipCfg) [4]int64 {
-	if attributes := battleEquipAttributes.Load(); attributes != nil {
-		if values, ok := (*attributes)[row]; ok {
+// GetBattleEquipBuffs 返回装备配置的属性词条汇总，键为 BuffCfg.id，返回的 map 只读。
+func GetBattleEquipBuffs(row *BattleEquipCfg) map[int32]int64 {
+	if buffs := battleEquipBuffs.Load(); buffs != nil {
+		if values, ok := (*buffs)[row]; ok {
 			return values
 		}
 	}
-	return sumBattleAttributes(row.GetModifier())
+	return ConfigBuffs(row.GetModifier())
 }
 
 // GetBattleStatusAttributes 返回状态加成，顺序为生命、攻击、防御、速度。

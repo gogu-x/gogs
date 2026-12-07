@@ -27,14 +27,24 @@ type recorderActor struct {
 	received chan interface{}
 }
 
+// newRecorder 创建按指定名称注册的记录 Actor。
 func newRecorder(name string) *recorderActor {
 	return &recorderActor{name: name, mailbox: 16, received: make(chan interface{}, 16)}
 }
 
-func (r *recorderActor) Name() string        { return r.name }
-func (r *recorderActor) MailboxSize() int    { return r.mailbox }
+// Name 返回记录 Actor 的注册名称。
+func (r *recorderActor) Name() string { return r.name }
+
+// MailboxSize 返回记录 Actor 的邮箱容量。
+func (r *recorderActor) MailboxSize() int { return r.mailbox }
+
+// OnInit 记录 Actor 启动时不做处理。
 func (r *recorderActor) OnInit(tree.Context) {}
+
+// OnStop 记录 Actor 停止时不做处理。
 func (r *recorderActor) OnStop(tree.Context) {}
+
+// HandleMessage 把收到的消息写入通道，供测试读取。
 func (r *recorderActor) HandleMessage(ctx tree.Context, m interface{}) {
 	if r.block != nil {
 		<-r.block
@@ -80,6 +90,7 @@ func spawnPushingPlayer(t *testing.T) tree.PID {
 	})
 }
 
+// requestPush 请求玩家 Actor 推送一次登录响应并返回是否投递成功。
 func requestPush(t *testing.T, playerPID tree.PID) bool {
 	t.Helper()
 	got, err := tree.Request(playerPID, &pushReq{}).AwaitTimeout(time.Second)
@@ -89,6 +100,7 @@ func requestPush(t *testing.T, playerPID tree.PID) bool {
 	return got == true
 }
 
+// receive 在 1 秒内读取记录 Actor 收到的下一条消息并断言其类型。
 func receive[T any](t *testing.T, recorder *recorderActor) T {
 	t.Helper()
 	select {
@@ -285,6 +297,9 @@ func TestLoginAndHeartbeatUseGameTime(t *testing.T) {
 	check(&pb_auth.LoginGameReq{UID: testUID}, func(msg interface{}) *pb_common.ServerTime {
 		return msg.(*pb_auth.LoginGameAck).GetServerTime()
 	})
+	if _, ok := receive[*ipb.PushToMsg](t, agent).Msg.(*pb_common.AssetsNtf); !ok {
+		t.Fatal("登录后未推送全量资源")
+	}
 	if _, err := comm.SetTimeOffset(-3600); err != nil {
 		t.Fatal(err)
 	}

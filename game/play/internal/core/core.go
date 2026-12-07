@@ -97,6 +97,8 @@ func (actor *PlayerActor) OnInit(ctx tree.Context) {
 		return
 	}
 	if actor.Player != nil {
+		actor.Player.RebuildAttrs()
+		actor.Player.OpenTasks()
 		actor.model = player.NewPersistenceModel(actor.Player)
 		actor.ready = true
 		actor.scheduleAutoSave()
@@ -202,6 +204,8 @@ func (actor *PlayerActor) onPlayerLoaded(ctx tree.Context, value interface{}, er
 		loaded = player.NewPlayerData(uid)
 		tlog.Log.Info("[play/PlayerActor.onPlayerLoaded] 新玩家数据已初始化, pid=%v", uid)
 	}
+	loaded.RebuildAttrs()
+	loaded.OpenTasks()
 	actor.Player = loaded
 	actor.model.SetPlayer(loaded)
 	actor.ready = true

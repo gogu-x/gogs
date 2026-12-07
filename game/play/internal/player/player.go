@@ -4,16 +4,18 @@ package player
 
 import (
 	"fmt"
-	"github.com/gogu-x/gogs/game/play/internal/player/journey"
 
 	"github.com/gogu-x/gogs/game/play/internal/player/asset"
+	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/game/play/internal/player/bag"
 	"github.com/gogu-x/gogs/game/play/internal/player/cardgroup"
+	"github.com/gogu-x/gogs/game/play/internal/player/cultivation"
 	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
 	"github.com/gogu-x/gogs/game/play/internal/player/role"
 	"github.com/gogu-x/gogs/game/play/internal/player/shop"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/game/play/internal/player/talent"
+	"github.com/gogu-x/gogs/game/play/internal/player/task"
 	"github.com/gogu-x/gogs/game/play/internal/player/tower"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/tree/tlog"
@@ -28,17 +30,20 @@ type Player struct {
 	State   int    `bson:"state"`    // 玩家状态。
 	GuildID uint64 `bson:"guild_id"` // 所属联盟编号，0 表示无联盟。
 
-	Journey      *journey.State `bson:"journey"`    // 修炼、丹药和仙途任务存档。
-	AssetMgr     *asset.Mgr     `bson:"asset"`      // 资产模块数据。
-	BagMgr       *bag.Mgr       `bson:"bag"`        // 背包模块数据。
-	CardGroupMgr *cardgroup.Mgr `bson:"card_group"` // 卡组模块数据。
-	RoleMgr      *role.Mgr      `bson:"role"`       // 角色模块数据。
-	EquipmentMgr *equipment.Mgr `bson:"equipment"`  // 装备模块数据。
-	SoulJadeMgr  *souljade.Mgr  `bson:"soul_jade"`  // Owned soul jades and slot assignments.
-	TalentMgr    *talent.Mgr    `bson:"talent"`     // Learned talent state.
-	ShopMgr      *shop.Mgr      `bson:"shop"`       // 商店模块数据。
-	TowerMgr     *tower.Mgr     `bson:"tower"`      // 塔模块数据。
-	TestMsgMap   map[int]int32  `bson:"-"`          // 测试期间使用的临时消息数据。
+	CultivationMgr *cultivation.Mgr `bson:"cultivation"` // 修炼模块数据，首次修炼请求时初始化。
+	TaskMgr        *task.Mgr        `bson:"task"`        // 任务模块数据，加载后由 OpenTasks 绑定。
+	AssetMgr       *asset.Mgr       `bson:"asset"`       // 资产模块数据。
+	BagMgr         *bag.Mgr         `bson:"bag"`         // 背包模块数据。
+	CardGroupMgr   *cardgroup.Mgr   `bson:"card_group"`  // 卡组模块数据。
+	RoleMgr        *role.Mgr        `bson:"role"`        // 角色模块数据。
+	EquipmentMgr   *equipment.Mgr   `bson:"equipment"`   // 装备模块数据。
+	SoulJadeMgr    *souljade.Mgr    `bson:"soul_jade"`   // Owned soul jades and slot assignments.
+	TalentMgr      *talent.Mgr      `bson:"talent"`      // Learned talent state.
+	ShopMgr        *shop.Mgr        `bson:"shop"`        // 商店模块数据。
+	TowerMgr       *tower.Mgr       `bson:"tower"`       // 塔模块数据。
+	TestMsgMap     map[int]int32    `bson:"-"`           // 测试期间使用的临时消息数据。
+	// +deepcopy-gen:reset
+	AttrMgr *attr.Mgr `bson:"-"` // AttrMgr 按来源保存当前生效的属性词条，不存盘，加载时由 RebuildAttrs 重建，存盘快照中置空。
 
 	Dirty    bool   // 玩家数据是否需要存盘。
 	revision uint64 // 内存版本号，不写入玩家文档。
@@ -48,7 +53,7 @@ type Player struct {
 func NewPlayerData(uid uint64) *Player {
 	player := &Player{
 		UID:          uid,
-		AssetMgr:     &asset.Mgr{},
+		AssetMgr:     asset.New(),
 		BagMgr:       &bag.Mgr{},
 		CardGroupMgr: cardgroup.New(),
 		RoleMgr:      role.New(),
@@ -67,8 +72,30 @@ func NewPlayerData(uid uint64) *Player {
 	} else {
 		tlog.Log.Error("[player/NewPlayerData] 初始角色配置不可用, pid=%v", uid)
 	}
+	player.RebuildAttrs()
 	player.MarkDirty()
 	return player
+}
+
+// RebuildAttrs 按装备、魂玉、天赋的当前数据重建属性词条管理器，玩家数据加载后调用。
+func (p *Player) RebuildAttrs() {
+	p.AttrMgr = attr.New()
+	equipment.RebuildAttrs(p)
+	souljade.RebuildAttrs(p)
+	talent.RebuildAttrs(p)
+}
+
+// OpenTasks 绑定玩家的主线、每日、每周任务组件，玩家数据加载后调用，不修改存档。
+func (p *Player) OpenTasks() {
+	task.Open(p)
+}
+
+// GetAttrMgr 返回玩家属性词条管理器。
+func (p *Player) GetAttrMgr() *attr.Mgr {
+	if p == nil {
+		return nil
+	}
+	return p.AttrMgr
 }
 
 // MarkDirty 标记玩家数据已修改，并递增内存版本号。
@@ -180,8 +207,24 @@ func (p *Player) GetAssetMgr() *asset.Mgr {
 // SetAssetMgr 更新玩家普通资源模块。
 func (p *Player) SetAssetMgr(mgr *asset.Mgr) { p.AssetMgr = mgr }
 
-// GetJourney 获取当前玩家的修炼存档。
-func (p *Player) GetJourney() *journey.State { return p.Journey }
+// GetCultivationMgr 返回玩家修炼模块，未初始化时返回 nil。
+func (p *Player) GetCultivationMgr() *cultivation.Mgr {
+	if p == nil {
+		return nil
+	}
+	return p.CultivationMgr
+}
 
-// SetJourney 设置首次初始化的修炼存档。
-func (p *Player) SetJourney(state *journey.State) { p.Journey = state }
+// SetCultivationMgr 设置首次初始化的修炼模块。
+func (p *Player) SetCultivationMgr(mgr *cultivation.Mgr) { p.CultivationMgr = mgr }
+
+// GetTaskMgr 返回玩家任务模块，未初始化时返回 nil。
+func (p *Player) GetTaskMgr() *task.Mgr {
+	if p == nil {
+		return nil
+	}
+	return p.TaskMgr
+}
+
+// SetTaskMgr 设置首次初始化的任务模块。
+func (p *Player) SetTaskMgr(mgr *task.Mgr) { p.TaskMgr = mgr }

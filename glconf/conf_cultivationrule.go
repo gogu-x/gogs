@@ -16,7 +16,6 @@ type CultivationRuleCfg struct {
 	CfgID          int32 `bson:"id"`              // 规则编号
 	InitialRealm   int32 `bson:"initial_realm"`   // 初始境界
 	OfflineSeconds int32 `bson:"offline_seconds"` // 最大结算秒数
-	CooldownMS     int32 `bson:"cooldown_ms"`     // 操作间隔毫秒
 }
 
 // GetCfgID returns the configured field value.
@@ -44,15 +43,6 @@ func (cfg *CultivationRuleCfg) GetOfflineSeconds() int32 {
 		return zero
 	}
 	return cfg.OfflineSeconds
-}
-
-// GetCooldownMS returns the configured field value.
-func (cfg *CultivationRuleCfg) GetCooldownMS() int32 {
-	if cfg == nil {
-		var zero int32
-		return zero
-	}
-	return cfg.CooldownMS
 }
 
 func loadCultivationRuleCfg(dbURI, dbName, confName string) (*CsvConf, error) {

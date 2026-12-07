@@ -3,6 +3,7 @@
 package glconf
 
 import (
+	cspb "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"sync/atomic"
 )
 
@@ -13,19 +14,16 @@ var csvTalentNodeCfg atomic.Value
 
 // TalentNodeCfg 表示 TalentNodeCfg 配置记录。
 type TalentNodeCfg struct {
-	CfgID           int32  `bson:"id"`               // 天赋节点ID
-	BranchID        int32  `bson:"branch_id"`        // 所属流派ID
-	UIIndex         int32  `bson:"ui_index"`         // 流派内布局序号
-	ParentID        int32  `bson:"parent_id"`        // 前置节点ID，-1无前置
-	PointCost       int32  `bson:"point_cost"`       // 学习消耗天赋点数
-	IsRoot          bool   `bson:"is_root"`          // 是否免费根节点
-	Name            string `bson:"name"`             // 天赋名称
-	Effect          string `bson:"effect"`           // 天赋实际效果描述
-	IconKey         string `bson:"icon_key"`         // 天赋图标键
-	MaxHpPermille   int32  `bson:"max_hp_permille"`  // 生命千分比增幅
-	AttackPermille  int32  `bson:"attack_permille"`  // 攻击千分比增幅
-	DefensePermille int32  `bson:"defense_permille"` // 防御千分比增幅
-	SpeedPermille   int32  `bson:"speed_permille"`   // 速度千分比增幅
+	CfgID     int32            `bson:"id"`         // 天赋节点ID
+	BranchID  int32            `bson:"branch_id"`  // 所属流派ID
+	UIIndex   int32            `bson:"ui_index"`   // 流派内布局序号
+	ParentID  int32            `bson:"parent_id"`  // 前置节点ID，-1无前置
+	PointCost int32            `bson:"point_cost"` // 学习消耗天赋点数
+	IsRoot    bool             `bson:"is_root"`    // 是否免费根节点
+	Name      string           `bson:"name"`       // 天赋名称
+	Effect    string           `bson:"effect"`     // 天赋实际效果描述
+	IconKey   string           `bson:"icon_key"`   // 天赋图标键
+	Buffs     []*cspb.TypIDVal `bson:"buffs"`      // 属性词条列表 (Typ=buff; Id=BuffCfg.id; Val=数值)
 }
 
 // GetCfgID returns the configured field value.
@@ -109,40 +107,13 @@ func (cfg *TalentNodeCfg) GetIconKey() string {
 	return cfg.IconKey
 }
 
-// GetMaxHpPermille returns the configured field value.
-func (cfg *TalentNodeCfg) GetMaxHpPermille() int32 {
+// GetBuffs returns the configured field value.
+func (cfg *TalentNodeCfg) GetBuffs() []*cspb.TypIDVal {
 	if cfg == nil {
-		var zero int32
+		var zero []*cspb.TypIDVal
 		return zero
 	}
-	return cfg.MaxHpPermille
-}
-
-// GetAttackPermille returns the configured field value.
-func (cfg *TalentNodeCfg) GetAttackPermille() int32 {
-	if cfg == nil {
-		var zero int32
-		return zero
-	}
-	return cfg.AttackPermille
-}
-
-// GetDefensePermille returns the configured field value.
-func (cfg *TalentNodeCfg) GetDefensePermille() int32 {
-	if cfg == nil {
-		var zero int32
-		return zero
-	}
-	return cfg.DefensePermille
-}
-
-// GetSpeedPermille returns the configured field value.
-func (cfg *TalentNodeCfg) GetSpeedPermille() int32 {
-	if cfg == nil {
-		var zero int32
-		return zero
-	}
-	return cfg.SpeedPermille
+	return cfg.Buffs
 }
 
 func loadTalentNodeCfg(dbURI, dbName, confName string) (*CsvConf, error) {

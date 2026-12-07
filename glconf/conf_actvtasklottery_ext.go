@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync/atomic"
 
+	"github.com/gogu-x/gogs/def"
 	"github.com/gogu-x/gogs/ipb"
 )
 
@@ -140,14 +141,14 @@ func buildTaskLotterySettings(
 		drawCounts[count] = true
 	}
 	for _, row := range tasks {
-		goal := row.GetGoalType()
+		goal := uint32(row.GetGoalType())
 		params := row.GetGoalParams()
-		if row.GetCfgID() <= 0 || goal < 1 || row.GetTarget() <= 0 || row.GetResetType() < 0 ||
-			row.GetResetType() > 1 || len(rewards[row.GetRewardGroupID()]) == 0 || (goal == 1 && len(params) != 0) {
+		if row.GetCfgID() <= 0 || row.GetGoalType() <= 0 || !def.IsTaskType(goal) || row.GetTarget() <= 0 || row.GetResetType() < 0 ||
+			row.GetResetType() > 1 || len(rewards[row.GetRewardGroupID()]) == 0 || (goal == def.TaskLogin && len(params) != 0) {
 			return nil
 		}
 		for _, param := range params {
-			if (goal == 2 && param != pool.GetCfgID()) || (goal == 3 && goods.Get(param) == nil) {
+			if (goal == def.TaskActvDraw && param != pool.GetCfgID()) || (goal == def.TaskActvExchange && goods.Get(param) == nil) {
 				return nil
 			}
 		}

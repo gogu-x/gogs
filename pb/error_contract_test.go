@@ -81,7 +81,7 @@ func TestStatusFieldsPreserveNumericCodes(t *testing.T) {
 		if field == nil || field.HasPresence() {
 			t.Fatalf("%T must use a non-optional status", message)
 		}
-		for _, code := range []pb_common.ErrCode{pb_common.ErrCode_OK, pb_common.ErrCode_STALE_REVISION, pb_common.ErrCode(-987654)} {
+		for _, code := range []pb_common.ErrCode{pb_common.ErrCode_OK, pb_common.ErrCode_ITEM_NOT_OWNED, pb_common.ErrCode(-987654)} {
 			reflection.Set(field, protoreflect.ValueOfEnum(protoreflect.EnumNumber(code)))
 			encoded, err := proto.Marshal(message)
 			if err != nil {

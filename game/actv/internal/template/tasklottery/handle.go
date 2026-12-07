@@ -2,6 +2,7 @@ package tasklottery
 
 import (
 	"crypto/rand"
+	"github.com/gogu-x/gogs/def"
 	gameevent "github.com/gogu-x/gogs/game/event"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_actv"
@@ -157,7 +158,7 @@ func (b *Behavior) handleDraw(uid uint64, request *pb_actv.DrawActvReq) {
 		d.Sequence = tx.GetSequence()
 		b.refresh(uid, comm.Now(), false)
 		if code == pb_common.ErrCode_OK {
-			b.Actv.GetService().HandleEvent(gameevent.NewTask(uid, task.Event{Goal: 2, Count: drawCount, Param: poolID}))
+			b.Actv.GetService().HandleEvent(gameevent.NewTask(uid, task.Event{Goal: def.TaskActvDraw, Count: drawCount, Param: poolID}))
 
 			for _, reward := range tx.GetRewards() {
 				ack.Rewards = append(ack.GetRewards(), &pb_actv.ActvRewardItem{RewardType: reward.GetType(), RewardId: reward.GetID(), Count: reward.GetCount()})

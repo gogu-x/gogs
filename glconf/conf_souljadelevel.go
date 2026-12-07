@@ -21,7 +21,7 @@ type SoulJadeLevelCfg struct {
 	NewAffixPermille  int32   `bson:"new_affix_permille"`  // 本等级新解锁词条初始数值
 	RefineMinPermille int32   `bson:"refine_min_permille"` // 洗练随机数值下限，含边界
 	RefineMaxPermille int32   `bson:"refine_max_permille"` // 洗练随机数值上限，含边界
-	AllowedAttributes []int32 `bson:"allowed_attributes"`  // 本等级可生成属性池，不重复抽取
+	AllowedAttributes []int32 `bson:"allowed_attributes"`  // 本等级可生成的属性词条池，填千分比类型的 BuffCfg.id，不重复抽取
 }
 
 // GetCfgID returns the configured field value.
