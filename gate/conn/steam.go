@@ -6,6 +6,7 @@ import (
 
 	"github.com/gogu-x/gogs/gate/constant"
 	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
+	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
 	"github.com/gogu-x/tree"
 	"github.com/gogu-x/tree/tlog"
@@ -27,11 +28,20 @@ func (c *Conn) OpenSteam(tctx tree.Context, msg *pb_auth.LoginGameReq) error {
 		ServerId: c.serverID,
 	}
 	tree.RequestCallback(pid, req, tctx.Self(), func(ctx tree.Context, i interface{}, err error) {
-		if err != nil {
+		ack, valid := i.(*constant.GetServerGrpcClientAck)
+		if err != nil || !valid || ack == nil || ack.Grpc == nil {
+			c.state = StateAnon
+			tlog.Log.Warn("ConnActor[%d]: uid=%d open stream rejected, server=%d unavailable: %v", c.connID, c.uid, c.serverID, err)
+			c.WriteWsMsg(&pb_gateway.LoginAck{Code: pb_common.ErrCode_SERVER_NOT_FOUND})
 			return
 		}
-		ack := i.(*constant.GetServerGrpcClientAck)
 		stream, err := pb_gateway.NewGatewayClient(ack.Grpc).Stream(context.Background())
+		if err != nil {
+			c.state = StateAnon
+			tlog.Log.Warn("ConnActor[%d]: uid=%d create game stream failed, server=%d: %v", c.connID, c.uid, c.serverID, err)
+			c.WriteWsMsg(&pb_gateway.LoginAck{Code: pb_common.ErrCode_INTERNAL})
+			return
+		}
 
 		c.stream = stream
 

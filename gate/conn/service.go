@@ -2,6 +2,7 @@ package conn
 
 import (
 	"github.com/gogu-x/gogs/def"
+	"github.com/gogu-x/gogs/gate/constant"
 	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/gogs/pb/cspb/pb_gateway"
@@ -88,21 +89,41 @@ func (c *Conn) LoginAck(_ tree.Context, msg interface{}) {
 
 func (c *Conn) onRegister(ctx tree.Context, msg interface{}) {
 	req := msg.(*pb_gateway.RegisterReq)
-	c.state = StateRegIng
-	platformPID, available := ctx.Lookup(def.PF)
-	if !available {
+	if req.ServerId == 0 {
 		c.state = StateAnon
-		c.WriteWsMsg(&pb_gateway.RegisterAck{Code: pb_common.ErrCode_INTERNAL})
+		c.WriteWsMsg(&pb_gateway.RegisterAck{Code: pb_common.ErrCode_PARAM})
 		return
 	}
-	plReq := &platformrpc.RegisterReq{
-		Channel: req.GetClientInfo().GetChannel(), Code: req.AuthCode,
-		ClientInfo: clientInfo(req.ClientInfo),
-		Account:    req.Account,
-		Password:   req.Password,
-		ServerID:   req.ServerId,
+	c.state = StateRegIng
+	gatePID, ok := tree.Lookup(constant.ActorGateServer)
+	if !ok {
+		c.state = StateAnon
+		c.WriteWsMsg(&pb_gateway.RegisterAck{Code: pb_common.ErrCode_SERVER_NOT_FOUND})
+		return
 	}
-	ctx.RequestCallback(platformPID, plReq, c.regCb)
+	tree.RequestCallback(gatePID, &constant.GetServerGrpcClientReq{ServerId: req.ServerId}, ctx.Self(), func(cbCtx tree.Context, ret interface{}, err error) {
+		ack, valid := ret.(*constant.GetServerGrpcClientAck)
+		if err != nil || !valid || ack == nil || ack.Grpc == nil {
+			c.state = StateAnon
+			tlog.Log.Warn("ConnActor[%d]: register rejected, server=%d unavailable: %v", c.connID, req.ServerId, err)
+			c.WriteWsMsg(&pb_gateway.RegisterAck{Code: pb_common.ErrCode_SERVER_NOT_FOUND})
+			return
+		}
+		platformPID, available := cbCtx.Lookup(def.PF)
+		if !available {
+			c.state = StateAnon
+			c.WriteWsMsg(&pb_gateway.RegisterAck{Code: pb_common.ErrCode_INTERNAL})
+			return
+		}
+		plReq := &platformrpc.RegisterReq{
+			Channel: req.GetClientInfo().GetChannel(), Code: req.AuthCode,
+			ClientInfo: clientInfo(req.ClientInfo),
+			Account:    req.Account,
+			Password:   req.Password,
+			ServerID:   req.ServerId,
+		}
+		cbCtx.RequestCallback(platformPID, plReq, c.regCb)
+	})
 }
 
 func (c *Conn) regCb(ctx tree.Context, ret interface{}, err error) {
