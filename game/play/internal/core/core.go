@@ -179,6 +179,27 @@ func (actor *PlayerActor) MarkOnline() {
 	actor.cancelIdleEviction()
 }
 
+// rejectMissingGM 账号存在但角色未创建时，管理指令不能触发建角。
+func (actor *PlayerActor) rejectMissingGM() bool {
+	pending := actor.pending[:0]
+	rejected, other := false, false
+	for _, msg := range actor.pending {
+		if delivery, ok := msg.(*ipb.DeliveryWithReply); ok {
+			if _, gm := delivery.GetPayload().(*sspb.GMCommand); gm {
+				delivery.Reply(&sspb.GMExecuteAck{Code: "player_not_found"}, nil)
+				rejected = true
+				continue
+			}
+		}
+		if event, ok := msg.(*sspb.Event); !ok || !gameevent.IsServerOpened(event) {
+			other = true
+		}
+		pending = append(pending, msg)
+	}
+	actor.pending = pending
+	return rejected && !other
+}
+
 // onPlayerLoaded 校验已加载的数据，为新玩家初始化数据，并处理排队中的消息。
 func (actor *PlayerActor) onPlayerLoaded(ctx tree.Context, value interface{}, err error) {
 	uid := actor.UID
@@ -201,6 +222,10 @@ func (actor *PlayerActor) onPlayerLoaded(ctx tree.Context, value interface{}, er
 		}
 	}
 	if loaded == nil {
+		if actor.rejectMissingGM() {
+			actor.failLoad(ctx, mongo.ErrNoDocuments)
+			return
+		}
 		loaded = player.NewPlayerData(uid)
 		tlog.Log.Info("[play/PlayerActor.onPlayerLoaded] 新玩家数据已初始化, pid=%v", uid)
 	}

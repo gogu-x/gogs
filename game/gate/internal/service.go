@@ -65,6 +65,7 @@ type GateActor struct {
 	nextGen           uint64
 	playerRetryWheel  *timer.TimeWheel
 	playerRetryTimer  *timer.WheelTimer
+	maintenance       bool // GMT 下发的维护状态。
 	serverOpened      bool
 	serverOpenedEvent *sspb.Event
 	shuttingDown      bool
@@ -91,6 +92,7 @@ func (g *GateActor) MailboxSize() int { return 8 * 1024 }
 
 // OnInit 注册网关消息处理方法并初始化会话目录。
 func (g *GateActor) OnInit(ctx tree.Context) {
+	g.registerGM()
 	g.router.Register(&openSession{}, g.onOpenSession)
 	g.router.Register(&closeSession{}, g.onCloseSession)
 	g.router.Register(&ipb.CloseSession{}, g.onPlayerCloseSession)
@@ -237,8 +239,8 @@ func (g *GateActor) onOpenSession(ctx tree.Context, msg interface{}) {
 		ctx.Response(nil, fmt.Errorf("game gateway is shutting down"))
 		return
 	}
-	if !g.serverOpened {
-		ctx.Response(nil, fmt.Errorf("game gateway has not completed startup"))
+	if g.maintenance || !g.serverOpened {
+		ctx.Response(nil, fmt.Errorf("game gateway is not open"))
 		return
 	}
 	open, ok := msg.(*openSession)
@@ -292,6 +294,9 @@ func (g *GateActor) onOpenSession(ctx tree.Context, msg interface{}) {
 
 // createSession 绑定玩家 Actor、创建网关代理并启动玩家会话。
 func (g *GateActor) createSession(ctx tree.Context, open *openSession) (*openedSession, error) {
+	if g.maintenance {
+		return nil, fmt.Errorf("game gateway is under maintenance")
+	}
 	if openSessionCanceled(open) {
 		return nil, fmt.Errorf("gateway stream is already closed")
 	}

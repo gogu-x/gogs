@@ -16,7 +16,6 @@ import (
 	pb_souljade "github.com/gogu-x/gogs/pb/cspb/pb_souljade"
 	pb_talent "github.com/gogu-x/gogs/pb/cspb/pb_talent"
 	pb_task "github.com/gogu-x/gogs/pb/cspb/pb_task"
-	pb_pf "github.com/gogu-x/gogs/pb/pfpb/pb_pf"
 	sspb "github.com/gogu-x/gogs/pb/sspb"
 )
 
@@ -110,20 +109,16 @@ func init() {
 		&pb_task.TaskNtf{},
 		&pb_task.GetTaskListReq{},
 		&pb_task.ClaimTaskReq{},
-		&pb_pf.AuthAck{},
-		&pb_pf.VerifyAck{},
-		&pb_pf.ServerListAck{},
-		&pb_pf.OrderAck{},
-		&pb_pf.RegisterReq{},
-		&pb_pf.AuthLoginReq{},
-		&pb_pf.VerifyTokenReq{},
-		&pb_pf.GetServerListReq{},
-		&pb_pf.CreateOrderReq{},
-		&pb_pf.QueryOrderReq{},
 		&sspb.NatsMsgAck{},
 		&sspb.NatsMsgNtf{},
 		&sspb.ApplyBattleGrantReq{},
 		&sspb.ApplyBattleGrantAck{},
+		&sspb.GMPresenceReq{},
+		&sspb.GMPresenceAck{},
+		&sspb.GMLocateReq{},
+		&sspb.GMLocateAck{},
+		&sspb.GMExecuteReq{},
+		&sspb.GMExecuteAck{},
 		&sspb.NatsMsgReq{},
 	)
 }

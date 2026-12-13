@@ -41,7 +41,16 @@ const (
 	BattleActorPrefix = "BATTLE_ACTOR_"
 
 	Web = "Web"
+
+	// PlatformRegistry 平台多项目 Actor 注册中心。
+	PlatformRegistry = "PF_REGISTRY"
+
+	// GMT 游戏服公共 GMT Actor 名称。
+	GMT = "GMT"
 )
+
+// PlatformProjectActorName 返回单个项目的隔离 Actor 注册名。
+func PlatformProjectActorName(projectID string) string { return "PF_PROJECT_" + projectID }
 
 // BattleActorName 返回某场战斗的 per-battle battle 注册名（跨进程 NATS 寻址目标）。
 func BattleActorName(battleID string) string { return BattleActorPrefix + battleID }

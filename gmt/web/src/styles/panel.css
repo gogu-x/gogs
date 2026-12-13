@@ -1,0 +1,62 @@
+.gp-drawer {
+  --gp-pad: 24px;
+  --gp-tint: color-mix(in srgb, var(--accent) 7%, white);
+  --gp-surface: #f7f8fa;
+  --gp-text: #475467;
+  --gp-danger: #bd3c38;
+  font-variant-numeric: tabular-nums;
+}
+.gp-drawer .ant-drawer-body {padding:0; overflow:hidden; min-height:0}
+.gp-drawer .ant-drawer-header {padding:20px var(--gp-pad); border-bottom:1px solid var(--line)}
+.gp-drawer .gp-heading {display:flex; align-items:center; gap:12px; min-width:0}
+.gp-heading .gp-icon {flex:none; display:grid; place-items:center; width:42px; height:42px; color:var(--accent); background:var(--gp-tint); border-radius:10px; font-size:20px}
+.gp-drawer .gp-heading div>span:not(.anticon) {display:block; font-weight:400; color:var(--muted); font-size:12px; line-height:18px; overflow-wrap:anywhere}
+.gp-drawer .gp-heading h2 {color:var(--ink); margin:1px 0 0; line-height:25px; font-size:18px; font-weight:650}
+.gp-drawer form.sheet {display:flex; flex-direction:column; margin:0; width:100%; height:100%; max-height:none; min-height:0; color:var(--ink); font-size:14px}
+.gp-scroll {padding:0 var(--gp-pad); min-height:0; overflow-y:auto; flex:1; overscroll-behavior:contain}
+.gp-group {display:flex; flex-direction:column; gap:14px; padding:20px 0}
+.gp-group+.gp-group {border-top:1px solid var(--line)}
+.gp-group-title {display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+.gp-group-title h3 {font-size:15px; color:var(--ink); line-height:22px; font-weight:600; margin:0}
+.gp-group-title>span {font-size:12px; color:var(--muted)}
+.gp-group>label {display:flex; flex-direction:column; font-weight:500; font-size:13px; gap:6px; min-width:0; color:var(--gp-text)}
+.gp-group .ant-input-number,.gp-group .ant-select {width:100%; font-weight:400}
+.gp-group .ant-input {font-weight:400}
+.gp-group:last-child:has(textarea) {padding-bottom:34px}
+.gp-caption {font-size:13px; line-height:1.6; color:var(--muted)}
+.gp-note {display:flex; align-items:flex-start; gap:9px; font-size:13px; line-height:1.65; background:var(--gp-surface); color:var(--gp-text); padding:11px 13px; border-radius:8px}
+.gp-note>.anticon {font-size:15px; margin-top:3px; flex:none; color:var(--accent)}
+.gp-scroll>.gp-note {margin:20px 0}
+.gp-note.gp-warning {background:#fff7ea; color:#92520d}
+.gp-warning>.anticon {color:#b87517}
+.gp-drawer .gp-positive {color:#128361}
+.gp-profile {margin:20px 0 0; padding:15px 16px; border-radius:8px; background:var(--gp-surface)}
+.gp-profile>div {display:flex; flex-wrap:wrap; align-items:center; gap:10px}
+.gp-profile b {font-size:18px; overflow-wrap:anywhere}
+.gp-profile>span {display:block; margin-top:4px; font-size:13px; color:var(--muted)}
+.gp-profile .gp-status {display:inline-flex; align-items:center; color:var(--muted); gap:6px; font-size:12px}
+.gp-status:before {content:''; width:6px; height:6px; background:currentColor; border-radius:50%}
+.gp-profile .gp-online {color:#128361}
+.gp-data {margin:0; display:grid; grid-template-columns:auto 1fr; gap:11px 18px; font-size:13px}
+.gp-data dt {color:var(--muted)}
+.gp-data dd {text-align:right; margin:0; color:var(--ink); font-weight:500; overflow-wrap:anywhere; white-space:pre-wrap}
+.gp-drawer .gp-table {overflow:auto; max-height:38dvh; border:1px solid var(--line); border-radius:8px}
+.gp-drawer .gp-table table {width:100%; border-collapse:separate; border-spacing:0; font-size:13px; white-space:nowrap}
+.gp-drawer .gp-table th,.gp-drawer .gp-table td {text-align:right; vertical-align:middle; padding:10px 12px; line-height:19px}
+.gp-drawer .gp-table th:first-child,.gp-drawer .gp-table td:first-child {text-align:left}
+.gp-drawer .gp-table th {position:sticky; top:0; background:var(--gp-surface); color:var(--muted); font-size:12px; font-weight:500}
+.gp-drawer .gp-table td {border-top:1px solid var(--line); font-weight:500}
+.gp-drawer .gp-table td>span {display:block; color:var(--muted); font-size:12px; font-weight:400}
+.gp-drawer .gp-table td:first-child {white-space:normal; overflow-wrap:anywhere}
+.gp-drawer .gp-table tbody tr:hover {background:var(--gp-surface)}
+.gp-drawer .sheetEnd {flex:none; display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:16px var(--gp-pad) calc(16px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:white}
+.gp-drawer .sheetEnd .ant-btn {min-width:84px}
+.gp-drawer .gp-error {display:flex; align-items:center; gap:8px; padding:10px var(--gp-pad); color:var(--gp-danger); background:#fff2f0; font-size:13px}
+@media(max-width:520px) {
+  .gp-drawer {--gp-pad:16px}
+  .gp-drawer .ant-drawer-header {padding-block:14px}
+  .gp-group {padding:16px 0; gap:12px}
+  .gp-drawer .gp-table td,.gp-drawer .gp-table th {padding:9px 7px}
+  .gp-drawer .sheetEnd {gap:8px}
+  .gp-drawer .sheetEnd .ant-btn {min-width:0}
+}

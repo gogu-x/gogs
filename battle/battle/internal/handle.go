@@ -19,6 +19,7 @@ func (a *BattleActor) registerMessages() {
 	tree.RegisterFunc(&a.router, (*robot.Command)(nil), a.onRobotCommand)
 	tree.RegisterFunc(&a.router, (*pb.BattleInputReq)(nil), a.onPlayerInput)
 	tree.RegisterFunc(&a.router, (*statusWake)(nil), a.onStatusWake)
+	tree.RegisterFunc(&a.router, (*watchdogTick)(nil), a.onWatchdog)
 	tree.RegisterFunc(&a.router, (*pb.StartBattleReq)(nil), a.onJoin)
 	tree.RegisterFunc(&a.router, (*beginBattle)(nil), a.onBegin)
 	tree.RegisterFunc(&a.router, (*pb.BattleResultConfirmedNtf)(nil), a.onConfirm)
@@ -44,6 +45,18 @@ func (a *BattleActor) onPlayerInput(ctx tree.Context, msg *pb.BattleInputReq) {
 
 // onStatusWake 推进已经到期的战斗状态。
 func (a *BattleActor) onStatusWake(ctx tree.Context, _ *statusWake) { a.liveStatus(ctx) }
+
+// onWatchdog 推进战斗时间后检查双方是否长时间没有有效出手，并安排下一次检查。
+func (a *BattleActor) onWatchdog(ctx tree.Context, _ *watchdogTick) {
+	if a.live == nil || a.p.Battle == nil {
+		return
+	}
+	if !a.advanceLive(ctx) {
+		return
+	}
+	a.checkLiveIdle()
+	a.scheduleWatchdog()
+}
 
 // onJoin 处理发往已有战斗实例的加入请求。
 func (a *BattleActor) onJoin(ctx tree.Context, msg *pb.StartBattleReq) { a.join(ctx, msg) }

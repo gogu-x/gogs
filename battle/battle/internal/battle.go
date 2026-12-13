@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
@@ -38,6 +39,8 @@ type BattleActor struct {
 	timer     *timer.TimeWheel
 	released  bool
 	self      tree.PID
+
+	lastMessageAt time.Time // 最近一条普通消息开始处理的时刻，用于识别消息断流。
 }
 
 // NewBattleActor 按创建参数构造单场战斗的 Actor。
@@ -63,9 +66,12 @@ func (a *BattleActor) OnInit(ctx tree.Context) {
 // OnStop 停止当前 Actor 的调度资源。
 func (a *BattleActor) OnStop(_ tree.Context) { a.stopRobots(); a.stopTimer() }
 
-// HandleMessage 将邮箱消息交给已注册的路由。
+// HandleMessage 将邮箱消息交给已注册的路由，并记录断流与慢处理诊断。
 func (a *BattleActor) HandleMessage(ctx tree.Context, msg interface{}) {
+	started := time.Now()
+	a.noteMessageStart(started, msg)
 	a.router.Route(ctx, msg)
+	a.noteSlowMessage(started, msg)
 }
 
 // begin 创建即时战斗，或重投已有战报。

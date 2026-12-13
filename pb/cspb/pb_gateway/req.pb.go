@@ -21,6 +21,51 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// 渠道决定鉴权方式。vx 每次请求都需新的微信临时凭证。
+type ClientInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Channel       string                 `protobuf:"bytes,1,opt,name=channel,proto3" json:"channel,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientInfo) Reset() {
+	*x = ClientInfo{}
+	mi := &file_cspb_gateway_req_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientInfo) ProtoMessage() {}
+
+func (x *ClientInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_cspb_gateway_req_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientInfo.ProtoReflect.Descriptor instead.
+func (*ClientInfo) Descriptor() ([]byte, []int) {
+	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ClientInfo) GetChannel() string {
+	if x != nil {
+		return x.Channel
+	}
+	return ""
+}
+
 // 网关登录请求
 type LoginReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -31,14 +76,16 @@ type LoginReq struct {
 	// 密码
 	Password string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	// 目标服务器编号
-	ServerId      uint32 `protobuf:"varint,3,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	ServerId      uint32      `protobuf:"varint,3,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	ClientInfo    *ClientInfo `protobuf:"bytes,4,opt,name=client_info,json=clientInfo,proto3" json:"client_info,omitempty"`
+	AuthCode      string      `protobuf:"bytes,5,opt,name=auth_code,json=authCode,proto3" json:"auth_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LoginReq) Reset() {
 	*x = LoginReq{}
-	mi := &file_cspb_gateway_req_proto_msgTypes[0]
+	mi := &file_cspb_gateway_req_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -50,7 +97,7 @@ func (x *LoginReq) String() string {
 func (*LoginReq) ProtoMessage() {}
 
 func (x *LoginReq) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_gateway_req_proto_msgTypes[0]
+	mi := &file_cspb_gateway_req_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -63,7 +110,7 @@ func (x *LoginReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginReq.ProtoReflect.Descriptor instead.
 func (*LoginReq) Descriptor() ([]byte, []int) {
-	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{0}
+	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *LoginReq) GetUID() uint64 {
@@ -101,6 +148,20 @@ func (x *LoginReq) GetServerId() uint32 {
 	return 0
 }
 
+func (x *LoginReq) GetClientInfo() *ClientInfo {
+	if x != nil {
+		return x.ClientInfo
+	}
+	return nil
+}
+
+func (x *LoginReq) GetAuthCode() string {
+	if x != nil {
+		return x.AuthCode
+	}
+	return ""
+}
+
 // 网关注册请求
 type RegisterReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -111,14 +172,16 @@ type RegisterReq struct {
 	// 密码
 	Password string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	// 目标服务器编号
-	ServerId      uint32 `protobuf:"varint,3,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	ServerId      uint32      `protobuf:"varint,3,opt,name=server_id,json=serverId,proto3" json:"server_id,omitempty"`
+	ClientInfo    *ClientInfo `protobuf:"bytes,4,opt,name=client_info,json=clientInfo,proto3" json:"client_info,omitempty"`
+	AuthCode      string      `protobuf:"bytes,5,opt,name=auth_code,json=authCode,proto3" json:"auth_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegisterReq) Reset() {
 	*x = RegisterReq{}
-	mi := &file_cspb_gateway_req_proto_msgTypes[1]
+	mi := &file_cspb_gateway_req_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -130,7 +193,7 @@ func (x *RegisterReq) String() string {
 func (*RegisterReq) ProtoMessage() {}
 
 func (x *RegisterReq) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_gateway_req_proto_msgTypes[1]
+	mi := &file_cspb_gateway_req_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -143,7 +206,7 @@ func (x *RegisterReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterReq.ProtoReflect.Descriptor instead.
 func (*RegisterReq) Descriptor() ([]byte, []int) {
-	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{1}
+	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RegisterReq) GetUID() uint64 {
@@ -181,6 +244,20 @@ func (x *RegisterReq) GetServerId() uint32 {
 	return 0
 }
 
+func (x *RegisterReq) GetClientInfo() *ClientInfo {
+	if x != nil {
+		return x.ClientInfo
+	}
+	return nil
+}
+
+func (x *RegisterReq) GetAuthCode() string {
+	if x != nil {
+		return x.AuthCode
+	}
+	return ""
+}
+
 // 网关登出请求
 type LogoutReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -193,7 +270,7 @@ type LogoutReq struct {
 
 func (x *LogoutReq) Reset() {
 	*x = LogoutReq{}
-	mi := &file_cspb_gateway_req_proto_msgTypes[2]
+	mi := &file_cspb_gateway_req_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -205,7 +282,7 @@ func (x *LogoutReq) String() string {
 func (*LogoutReq) ProtoMessage() {}
 
 func (x *LogoutReq) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_gateway_req_proto_msgTypes[2]
+	mi := &file_cspb_gateway_req_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -218,7 +295,7 @@ func (x *LogoutReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogoutReq.ProtoReflect.Descriptor instead.
 func (*LogoutReq) Descriptor() ([]byte, []int) {
-	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{2}
+	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *LogoutReq) GetUID() uint64 {
@@ -246,17 +323,19 @@ func (x *LogoutReq) GetSessionID() string {
 type GetServerListReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 目标账号名
-	UID           uint64 `protobuf:"varint,101,opt,name=uID,proto3" json:"uID,omitempty"`
-	ServerID      uint32 `protobuf:"varint,102,opt,name=serverID,proto3" json:"serverID,omitempty"`
-	SessionID     string `protobuf:"bytes,103,opt,name=sessionID,proto3" json:"sessionID,omitempty"`
-	Account       string `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
+	UID           uint64      `protobuf:"varint,101,opt,name=uID,proto3" json:"uID,omitempty"`
+	ServerID      uint32      `protobuf:"varint,102,opt,name=serverID,proto3" json:"serverID,omitempty"`
+	SessionID     string      `protobuf:"bytes,103,opt,name=sessionID,proto3" json:"sessionID,omitempty"`
+	Account       string      `protobuf:"bytes,1,opt,name=account,proto3" json:"account,omitempty"`
+	ClientInfo    *ClientInfo `protobuf:"bytes,2,opt,name=client_info,json=clientInfo,proto3" json:"client_info,omitempty"`
+	AuthCode      string      `protobuf:"bytes,3,opt,name=auth_code,json=authCode,proto3" json:"auth_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetServerListReq) Reset() {
 	*x = GetServerListReq{}
-	mi := &file_cspb_gateway_req_proto_msgTypes[3]
+	mi := &file_cspb_gateway_req_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -268,7 +347,7 @@ func (x *GetServerListReq) String() string {
 func (*GetServerListReq) ProtoMessage() {}
 
 func (x *GetServerListReq) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_gateway_req_proto_msgTypes[3]
+	mi := &file_cspb_gateway_req_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -281,7 +360,7 @@ func (x *GetServerListReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServerListReq.ProtoReflect.Descriptor instead.
 func (*GetServerListReq) Descriptor() ([]byte, []int) {
-	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{3}
+	return file_cspb_gateway_req_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetServerListReq) GetUID() uint64 {
@@ -312,32 +391,58 @@ func (x *GetServerListReq) GetAccount() string {
 	return ""
 }
 
+func (x *GetServerListReq) GetClientInfo() *ClientInfo {
+	if x != nil {
+		return x.ClientInfo
+	}
+	return nil
+}
+
+func (x *GetServerListReq) GetAuthCode() string {
+	if x != nil {
+		return x.AuthCode
+	}
+	return ""
+}
+
 var File_cspb_gateway_req_proto protoreflect.FileDescriptor
 
 const file_cspb_gateway_req_proto_rawDesc = "" +
 	"\n" +
-	"\x16cspb/gateway/req.proto\"\x8d\x01\n" +
+	"\x16cspb/gateway/req.proto\"&\n" +
+	"\n" +
+	"ClientInfo\x12\x18\n" +
+	"\achannel\x18\x01 \x01(\tR\achannel\"\xd8\x01\n" +
 	"\bLoginReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1c\n" +
 	"\tsessionID\x18g \x01(\tR\tsessionID\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
-	"\tserver_id\x18\x03 \x01(\rR\bserverId\"\x90\x01\n" +
+	"\tserver_id\x18\x03 \x01(\rR\bserverId\x12,\n" +
+	"\vclient_info\x18\x04 \x01(\v2\v.ClientInfoR\n" +
+	"clientInfo\x12\x1b\n" +
+	"\tauth_code\x18\x05 \x01(\tR\bauthCode\"\xdb\x01\n" +
 	"\vRegisterReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1c\n" +
 	"\tsessionID\x18g \x01(\tR\tsessionID\x12\x18\n" +
 	"\aaccount\x18\x01 \x01(\tR\aaccount\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
-	"\tserver_id\x18\x03 \x01(\rR\bserverId\"W\n" +
+	"\tserver_id\x18\x03 \x01(\rR\bserverId\x12,\n" +
+	"\vclient_info\x18\x04 \x01(\v2\v.ClientInfoR\n" +
+	"clientInfo\x12\x1b\n" +
+	"\tauth_code\x18\x05 \x01(\tR\bauthCode\"W\n" +
 	"\tLogoutReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
-	"\tsessionID\x18g \x01(\tR\tsessionID\"x\n" +
+	"\tsessionID\x18g \x01(\tR\tsessionID\"\xc3\x01\n" +
 	"\x10GetServerListReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
 	"\tsessionID\x18g \x01(\tR\tsessionID\x12\x18\n" +
-	"\aaccount\x18\x01 \x01(\tR\aaccountB+Z)github.com/gogu-x/gogs/pb/cspb/pb_gatewayb\x06proto3"
+	"\aaccount\x18\x01 \x01(\tR\aaccount\x12,\n" +
+	"\vclient_info\x18\x02 \x01(\v2\v.ClientInfoR\n" +
+	"clientInfo\x12\x1b\n" +
+	"\tauth_code\x18\x03 \x01(\tR\bauthCodeB+Z)github.com/gogu-x/gogs/pb/cspb/pb_gatewayb\x06proto3"
 
 var (
 	file_cspb_gateway_req_proto_rawDescOnce sync.Once
@@ -351,19 +456,23 @@ func file_cspb_gateway_req_proto_rawDescGZIP() []byte {
 	return file_cspb_gateway_req_proto_rawDescData
 }
 
-var file_cspb_gateway_req_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_cspb_gateway_req_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_cspb_gateway_req_proto_goTypes = []any{
-	(*LoginReq)(nil),         // 0: LoginReq
-	(*RegisterReq)(nil),      // 1: RegisterReq
-	(*LogoutReq)(nil),        // 2: LogoutReq
-	(*GetServerListReq)(nil), // 3: GetServerListReq
+	(*ClientInfo)(nil),       // 0: ClientInfo
+	(*LoginReq)(nil),         // 1: LoginReq
+	(*RegisterReq)(nil),      // 2: RegisterReq
+	(*LogoutReq)(nil),        // 3: LogoutReq
+	(*GetServerListReq)(nil), // 4: GetServerListReq
 }
 var file_cspb_gateway_req_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0, // 0: LoginReq.client_info:type_name -> ClientInfo
+	0, // 1: RegisterReq.client_info:type_name -> ClientInfo
+	0, // 2: GetServerListReq.client_info:type_name -> ClientInfo
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_cspb_gateway_req_proto_init() }
@@ -377,7 +486,7 @@ func file_cspb_gateway_req_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cspb_gateway_req_proto_rawDesc), len(file_cspb_gateway_req_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1,0 +1,204 @@
+.dl-workspace {
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  background:white;
+  border:1px solid var(--line);
+  border-radius:16px;
+  box-shadow:0 1px 2px rgba(15,31,51,.04),0 8px 24px -14px rgba(15,31,51,.14);
+  font-variant-numeric:tabular-nums;
+  container-type:inline-size;
+}
+
+.dl-toolbar, .dl-footer, .dl-bulk, .dl-filters, .dl-views, .dl-actions {
+  display:flex;
+  align-items:center;
+}
+.dl-toolbar, .dl-footer {
+  gap:12px;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  padding-inline:20px;
+}
+.dl-toolbar {
+  min-height:68px;
+  padding-block:14px;
+}
+.dl-views {
+  gap:2px;
+  padding:3px;
+  border-radius:11px;
+  background:#f1f4f8;
+  max-width:100%;
+  overflow:auto;
+  scrollbar-width:thin;
+}
+.dl-views button {
+  flex:none;
+  display:inline-flex;
+  gap:7px;
+  align-items:center;
+  color:var(--muted);
+  font:inherit;
+  font-size:14px;
+  border:0;
+  cursor:pointer;
+  background:transparent;
+  padding:6px 12px;
+  border-radius:8px;
+  transition:background .15s,color .15s;
+  position:relative;
+  white-space:nowrap;
+  outline-offset:-2px;
+}
+.dl-views button span {
+  font-size:12px;
+  padding:1px 6px;
+  font-weight:500;
+  border-radius:999px;
+  line-height:18px;
+  color:var(--muted);
+  background:rgba(15,31,51,.06);
+}
+.dl-views button[aria-pressed=true], .dl-views button:hover {
+  color:var(--accent);
+}
+.dl-views button[aria-pressed=true] {font-weight:600;background:#fff;box-shadow:0 1px 3px rgba(15,31,51,.12)}
+.dl-views button[aria-pressed=true]::after {
+  content:none;
+}
+.dl-views button[aria-pressed=true] span {
+  background:color-mix(in srgb,var(--accent) 9%,white);
+  color:var(--accent);
+}
+.dl-filters.filters {
+  gap:9px;
+  max-width:100%;
+  flex-wrap:wrap;
+}
+.dl-filters.filters .search {width:260px;font-size:13px;background:#f5f7fa;border-color:transparent}
+.dl-filters.filters .search:hover,.dl-filters.filters .search.ant-input-affix-wrapper-focused {background:#fff;border-color:var(--accent)}
+.dl-filters.filters .ant-input-prefix {color:var(--muted);margin-inline-end:7px}
+.dl-filters.filters .zone, .dl-filters.filters .dl-type {width:150px;font-size:13px}
+.dl-filters .ant-btn {color:var(--muted);flex:none}
+.dl-workspace .dl-bulk {
+  background:color-mix(in srgb,var(--accent) 5%,white);
+  border-top:1px solid var(--line);
+  padding:10px 20px;
+  gap:9px;
+  flex-wrap:wrap;
+  font-size:13px;
+  color:var(--ink);
+}
+.dl-bulk b {color:var(--accent)}
+.dl-bulk>span:first-child {margin-inline-end:8px}
+.dl-bulk .ant-btn {font-size:13px;padding-inline:10px;height:28px}
+.dl-table.scroll {max-width:100%;overflow:hidden}
+.dl-table .ant-table-wrapper .ant-table-thead>tr>th.ant-table-cell {
+  border-radius:0;
+  padding-block:10px;
+  color:var(--muted);
+  font-weight:500;
+  font-size:13px;
+  background:#f8fafc;
+  border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);
+}
+.dl-table .ant-table-wrapper .ant-table .ant-table-cell {
+  white-space:nowrap;
+  padding-inline:12px;
+  font-size:13px;
+}
+.dl-table .ant-table-wrapper .ant-table .ant-table-row>td.ant-table-cell {
+  height:58px;
+  padding-block:7px;
+  color:var(--ink);
+}
+.dl-table .ant-table-wrapper .ant-table .ant-table-cell.ant-table-selection-column {padding-inline:0}
+.dl-table .ant-table-wrapper .ant-table tr>.ant-table-cell:first-child:not(.ant-table-selection-column) {padding-inline-start:20px}
+.dl-table .ant-table-wrapper .ant-table tr>.ant-table-cell:last-child {padding-inline-end:20px}
+.dl-table .ant-table-wrapper .ant-table .ant-table-cell.ant-table-selection-column + .ant-table-cell {padding-inline-start:4px}
+.dl-table time {color:var(--muted);font-size:12px;letter-spacing:.1px}
+.dl-table .ant-table-cell .ant-btn-link {font-size:13px;padding-inline:0}
+.dl-actions {gap:10px;justify-content:flex-end}
+.dl-actions .ant-btn-link:first-child {color:var(--muted)}
+.dl-actions .ant-btn-link:first-child:hover {color:var(--accent)}
+.dl-actions .ant-btn-link + .ant-btn-link {position:relative;padding-inline-start:11px}
+.dl-actions .ant-btn-link + .ant-btn-link::before {
+  content:"";
+  position:absolute;
+  left:0;
+  top:5px;
+  height:12px;
+  width:1px;
+  background:var(--line);
+}
+.dl-status, .dl-identity>div {
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.dl-identity {line-height:19px}
+.dl-identity button, .dl-clip {
+  display:block;
+  max-width:100%;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.dl-identity button {
+  background:none;
+  border:0;
+  padding:0;
+  color:var(--ink);
+  font:inherit;
+  font-weight:600;
+  text-align:left;
+  cursor:pointer;
+}
+.dl-identity button:hover {color:var(--accent)}
+.dl-identity>span {color:var(--muted);font-size:12px}
+.dl-table .dl-status {
+  display:inline-flex;
+  width:fit-content;
+  border-radius:6px;
+  padding:2px 8px;
+  background:#edf8f3;
+  color:#117553;
+  font-size:12px;
+  font-weight:500;
+  line-height:18px;
+}
+.dl-status::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.dl-status.off {background:#f1f3f6;color:#71788a}
+.dl-status.warn {background:#fff3e2;color:#a35b10}
+.dl-status.bad {background:#fff0ef;color:#bd3b39}
+.dl-number {font-weight:550}
+.dl-positive {color:#117553}
+.dl-negative {color:#bd3b39}
+.dl-footer {padding-block:14px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);background:#fbfcfd}
+.dl-footer .ant-pagination {max-width:100%;flex-wrap:wrap;row-gap:8px}
+.dl-footer .ant-pagination-item {font-size:13px}
+
+@container (max-width: 810px) {
+  .dl-toolbar {padding:12px 15px;gap:10px}
+  .dl-filters.filters {width:100%}
+  .dl-filters.filters .search {flex:1;min-width:140px}
+  .dl-views {gap:16px}
+  .dl-views button {font-size:13px}
+  .dl-workspace .dl-bulk {gap:7px;padding:10px 12px}
+}
+@container (max-width: 520px) {
+  .dl-toolbar {padding:9px 10px 12px}
+  .dl-views {gap:13px}
+  .dl-views button {gap:5px}
+  .dl-views button span {padding-inline:4px}
+  .dl-filters.filters {gap:6px}
+  .dl-filters.filters .zone, .dl-filters.filters .dl-type {width:116px}
+  .dl-filters.filters .search {min-width:115px}
+  .dl-table .ant-table-wrapper .ant-table tr>.ant-table-cell:last-child {padding-inline-end:10px}
+  .dl-footer {padding:10px 12px}
+}
+
+.dl-filters.filters {flex-wrap:wrap}
+.dl-filters.filters .ant-btn-primary {color:#fff}

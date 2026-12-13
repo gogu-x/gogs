@@ -49,16 +49,18 @@ services:
       start_period: 5s
     restart: unless-stopped
 
-  platform:
+  gmt:
+    image: gotree/gogs-all:${APP_IMAGE_TAG:-local}-${GOTREE_ENV:-dev}
     build:
       context: .
-      dockerfile: platform.Dockerfile
-    image: gotree/platform:${APP_IMAGE_TAG:-local}
+      dockerfile: all.Dockerfile
+      args:
+        PF_ENV: "${GOTREE_ENV:-dev}"
     command:
-      - --server-id
-      - "1"
-      - --node-id
-      - "1"
+      - --service-type
+      - gmt
+      - --addr
+      - "0.0.0.0:7100"
       - --mongo-url
       - mongodb://mongodb:27017
       - --mongo-username
@@ -67,14 +69,8 @@ services:
       - ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
       - --nats-url
       - nats://nats:4222
-      - --platform-addr
-      - :7000
-      - --platform-webhook-addr
-      - :7001
-      - --jwt-secret
-      - ${JWT_SECRET:?set JWT_SECRET in .env}
     ports:
-      - "${PLATFORM_WEBHOOK_PORT:-7001}:7001"
+      - "127.0.0.1:${GMT_PORT:-7100}:7100"
     depends_on:
       mongodb:
         condition: service_healthy
@@ -83,11 +79,10 @@ services:
     restart: unless-stopped
 
   gate:
-    build:
-      context: .
-      dockerfile: gate.Dockerfile
-    image: gotree/gate:${APP_IMAGE_TAG:-local}
+    image: gotree/gogs-all:${APP_IMAGE_TAG:-local}-${GOTREE_ENV:-dev}
     command:
+      - --service-type
+      - gate
       - --gate-id
       - "1"
       - --node-id
@@ -98,8 +93,6 @@ services:
       - etcd:2379
       - --nats-url
       - nats://nats:4222
-      - --platform-grpc-addr
-      - platform:7000
     ports:
       - "${GATE_PORT:-8081}:8081"
     depends_on:
@@ -107,16 +100,13 @@ services:
         condition: service_healthy
       nats:
         condition: service_healthy
-      platform:
-        condition: service_started
     restart: unless-stopped
 
   game-1:
-    build:
-      context: .
-      dockerfile: game.Dockerfile
-    image: gotree/game:${APP_IMAGE_TAG:-local}
+    image: gotree/gogs-all:${APP_IMAGE_TAG:-local}-${GOTREE_ENV:-dev}
     command:
+      - --service-type
+      - game
       - --server-id
       - "1"
       - --node-id
@@ -139,8 +129,6 @@ services:
       - ${GCONF_DB:-gs_conf_dev}
       - --nats-url
       - nats://nats:4222
-      - --platform-grpc-addr
-      - platform:7000
     depends_on:
       mongodb:
         condition: service_healthy
@@ -148,16 +136,13 @@ services:
         condition: service_healthy
       nats:
         condition: service_healthy
-      platform:
-        condition: service_started
     restart: unless-stopped
 
   battle-1:
-    build:
-      context: .
-      dockerfile: battle.Dockerfile
-    image: gotree/battle:${APP_IMAGE_TAG:-local}
+    image: gotree/gogs-all:${APP_IMAGE_TAG:-local}-${GOTREE_ENV:-dev}
     command:
+      - --service-type
+      - battle
       - --server-id
       - "1"
       - --node-id

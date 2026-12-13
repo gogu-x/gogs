@@ -1,4 +1,6 @@
+ifneq ($(MAKECMDGOALS),gmt)
 include config.mk
+endif
 
 #SHELL := cmd.exe
 
@@ -38,3 +40,9 @@ build: c proto register deepcopy
 # 将本仓库生成器安装到已在 PATH 中的用户目录。
 install-generators:
 	bash tools/install-generators.sh
+
+.PHONY: gmt
+gmt:
+	npm --prefix gmt/web ci --prefer-offline --no-audit --no-fund
+	npm --prefix gmt/web run build
+	go build -o ./bin/ ./gmt

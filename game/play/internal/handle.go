@@ -8,6 +8,7 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_battle"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_cultivation"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_equipment"
+	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_gm"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_guild"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_souljade"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_talent"
@@ -18,6 +19,7 @@ import (
 func InitRoutes(actor *core.PlayerActor) {
 	ctl_auth.Register(actor)
 	ctl_assets.Register(actor)
+	ctl_gm.Register(actor)
 	ctl_battle.Register(actor)
 	ctl_equipment.Register(actor)
 	ctl_souljade.Register(actor)

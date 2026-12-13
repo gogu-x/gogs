@@ -113,7 +113,9 @@ func (ns *Nats) MsgHandle(ctx tree.Context, m interface{}) {
 		tlog.Log.Info("natsrpc: publish ack to %s: %v", subject, err)
 		return
 	}
-	tlog.Log.Debug("natsrpc: publish %T to %s", ack, subject)
+	if _, heartbeat := m.(*sspb.GMPresenceAck); !heartbeat {
+		tlog.Log.Debug("natsrpc: publish %T to %s", ack, subject)
+	}
 }
 
 // catsMsg sends a fire-and-forget message wrapped in NatsMsgNtf. The wrapper
@@ -214,7 +216,9 @@ func (ns *Nats) sendCall(m *NatsMsg, env *tree.Envelope) {
 			ns.requestTimers[sessionID] = h
 		}
 	}
-	tlog.Log.Debug("natsrpc: call %T to %s", m.Msg, subject)
+	if _, heartbeat := m.Msg.(*sspb.GMPresenceReq); !heartbeat {
+		tlog.Log.Debug("natsrpc: call %T to %s", m.Msg, subject)
+	}
 }
 
 func (ns *Nats) timeoutRequest(sessionID int64) {

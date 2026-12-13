@@ -1,0 +1,85 @@
+package conf
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/urfave/cli/v3"
+)
+
+// TestGMTStartupFlags 验证 Game、GMT 复用相同配置文件和命令行覆盖规则。
+func TestGMTStartupFlags(t *testing.T) {
+	prev, project, env, test := GMT, PlatformProjectID, Env, GameIsTest
+	t.Cleanup(func() { GMT, PlatformProjectID, Env, GameIsTest = prev, project, env, test })
+	file := filepath.Join(t.TempDir(), "pf.yaml")
+	secret := strings.Repeat("c", 32)
+	data := fmt.Sprintf("platform:\n  project_id: g1\ngmt:\n  is_test: true\n  addr: 127.0.0.1:7109\n  rpc_secret: %s\n", secret)
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(name string, args ...string) {
+		t.Helper()
+		cmd := &cli.Command{Name: name, Flags: ConnectionFlags(), Action: func(_ context.Context, c *cli.Command) error { return LoadAndApply(c) }}
+		if err := cmd.Run(context.Background(), append([]string{name, "--pf-config", file}, args...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("game")
+	if !GameIsTest || GMT.Project != "G1" || GMT.Secret != secret || GMT.Addr != "127.0.0.1:7109" {
+		t.Fatal("game configuration mismatch")
+	}
+	run("gmt", "--platform-project-id", "G2", "--addr", "127.0.0.1:7111")
+	if GMT.Project != "G2" || GMT.Addr != "127.0.0.1:7111" || GMT.Secret != secret {
+		t.Fatal("GMT override mismatch")
+	}
+	if err := GMT.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("platform:\n  project_id: g3\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("game")
+	if GMT.Secret != "" || GMT.Validate() == nil {
+		t.Fatal("unexpected credential reuse")
+	}
+}
+
+// TestGMTEnvironmentFile 验证容器工作目录下按环境选择配置，显式环境缺失时必须报错。
+func TestGMTEnvironmentFile(t *testing.T) {
+	prev, project, env, test := GMT, PlatformProjectID, Env, GameIsTest
+	t.Cleanup(func() { GMT, PlatformProjectID, Env, GameIsTest = prev, project, env, test })
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("conf", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"dev", "beta", "prod"} {
+		if err := os.WriteFile(filepath.Join("conf", "pf."+name+".yaml"), []byte("platform:\n  project_id: "+name+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) error {
+		cmd := &cli.Command{Name: "gmt", Flags: ConnectionFlags(), Action: func(_ context.Context, c *cli.Command) error { return LoadAndApply(c) }}
+		return cmd.Run(context.Background(), append([]string{"gmt"}, args...))
+	}
+	t.Setenv("GOTREE_ENV", "beta")
+	if err := run(); err != nil || GMT.Project != "BETA" {
+		t.Fatal("GOTREE_ENV", GMT.Project, err)
+	}
+	if err := run("--env", "prod"); err != nil || GMT.Project != "PROD" {
+		t.Fatal("--env", GMT.Project, err)
+	}
+	if err := run("--env", "prod", "--pf-config", "conf/pf.dev.yaml"); err != nil || GMT.Project != "DEV" {
+		t.Fatal("--pf-config", GMT.Project, err)
+	}
+	if err := run("--env", "missing"); err == nil {
+		t.Fatal("missing environment was ignored")
+	}
+	t.Setenv("GOTREE_ENV", "dev")
+	if err := run(); err != nil || GMT.Project != "DEV" {
+		t.Fatal("dev", GMT.Project, err)
+	}
+}

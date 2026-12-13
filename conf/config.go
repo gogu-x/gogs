@@ -1,9 +1,11 @@
 package conf
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/spf13/viper"
 	"github.com/urfave/cli/v3"
 )
 
@@ -56,14 +58,26 @@ var (
 	// NatsURL NATS 连接地址
 	NatsURL = "nats://127.0.0.1:4222"
 
-	// PlatformAddr 平台服 gRPC 监听地址
-	PlatformAddr = ":7000"
+	// Env 当前运行环境（dev / beta / prod 等），用于加载 conf/pf.<env>.yaml
+	Env = "dev"
 
-	// PlatformGrpcAddr 平台服 gRPC 连接地址（gate/game 侧使用）
-	PlatformGrpcAddr = "127.0.0.1:7000"
+	// DefaultPFConfigDir 默认分环境 YAML 配置目录（按启动目录下的 conf 路径读取）
+	DefaultPFConfigDir = "conf"
 
-	// PlatformWebhookAddr 平台服 HTTP webhook 监听地址
-	PlatformWebhookAddr = ":7001"
+	// PlatformHTTPURL 平台服 HTTP 连接地址（gate/game 侧使用，由 pf.<env>.yaml 加载）
+	PlatformHTTPURL = "http://127.0.0.1:7000"
+
+	// PlatformProjectID 当前游戏服/网关所属的项目 ID（由 platform.yaml 加载）
+	PlatformProjectID = "G1"
+
+	// PlatformAppKey 平台服务端鉴权 AppKey（由 platform.yaml 加载）
+	PlatformAppKey = ""
+
+	// PlatformAppSecret 平台服务端鉴权 AppSecret（由 platform.yaml 加载）
+	PlatformAppSecret = ""
+
+	// GameIsTest 当前游戏服是否为测试服（影响 GMT 变更是否免审批直通）
+	GameIsTest = false
 
 	// JWTSecret JWT 签名密钥
 	JWTSecret = "changeme-secret"
@@ -100,11 +114,16 @@ func ConnectionFlags() []cli.Flag {
 		&cli.StringFlag{Name: "mongo-username", Usage: "MongoDB authentication username"},
 		&cli.StringFlag{Name: "mongo-password", Usage: "MongoDB authentication password"},
 		&cli.StringFlag{Name: "nats-url", Usage: "NATS connection URI"},
-		&cli.StringFlag{Name: "platform-addr", Usage: "platform gRPC listen address"},
-		&cli.StringFlag{Name: "platform-grpc-addr", Usage: "platform gRPC connection address"},
-		&cli.StringFlag{Name: "platform-webhook-addr", Usage: "platform webhook listen address"},
+		&cli.StringFlag{Name: "env", Aliases: []string{"e"}, Sources: cli.EnvVars("GOTREE_ENV"), Usage: "运行环境（如 dev / beta / prod），自动读取 conf/pf.<env>.yaml"},
+		&cli.StringFlag{Name: "pf-config", Usage: "显式指定平台/GMT YAML 文件路径（覆盖 --env 自动查找）"},
+		&cli.StringFlag{Name: "platform-http-url", Usage: "platform HTTP base URL"},
+		&cli.StringFlag{Name: "platform-project-id", Usage: "platform project ID for isolation"},
+		&cli.StringFlag{Name: "platform-app-key", Usage: "platform AppKey for HTTP auth"},
+		&cli.StringFlag{Name: "platform-app-secret", Usage: "platform AppSecret for HTTP auth"},
+		&cli.StringFlag{Name: "addr", Aliases: []string{"gmt-addr"}, Usage: "GMT HTTP listen address"},
+		&cli.BoolFlag{Name: "game-is-test", Usage: "mark game server as test environment for GMT"},
 		&cli.StringFlag{Name: "jwt-secret", Usage: "JWT signing secret"},
-		&cli.StringFlag{Name: "log_path", Usage: "log path"},
+		&cli.StringFlag{Name: "log_path", Aliases: []string{"log-path"}, Usage: "log path"},
 		&cli.StringFlag{Name: "gconf-db", Usage: "gconf-db"},
 		&cli.StringFlag{Name: "gconf-db-uri", Usage: "gconf-db-uri"},
 	}
@@ -113,6 +132,10 @@ func ConnectionFlags() []cli.Flag {
 // LoadAndApply loads --config first, then applies only explicitly supplied
 // command-line connection settings, giving the command line precedence.
 func LoadAndApply(c *cli.Command) error {
+	GMT = defaultGMT()
+	if err := loadPFConfig(c); err != nil {
+		return err
+	}
 
 	if c.IsSet("etcd") {
 		EtcdEndpoints = splitEndpoints(c.String("etcd"))
@@ -144,14 +167,24 @@ func LoadAndApply(c *cli.Command) error {
 	if c.IsSet("nats-url") {
 		NatsURL = c.String("nats-url")
 	}
-	if c.IsSet("platform-addr") {
-		PlatformAddr = c.String("platform-addr")
+	if c.IsSet("platform-http-url") {
+		PlatformHTTPURL = c.String("platform-http-url")
 	}
-	if c.IsSet("platform-grpc-addr") {
-		PlatformGrpcAddr = c.String("platform-grpc-addr")
+	if c.IsSet("platform-project-id") {
+		PlatformProjectID = c.String("platform-project-id")
 	}
-	if c.IsSet("platform-webhook-addr") {
-		PlatformWebhookAddr = c.String("platform-webhook-addr")
+	if c.IsSet("platform-app-key") {
+		PlatformAppKey = c.String("platform-app-key")
+	}
+	if c.IsSet("platform-app-secret") {
+		PlatformAppSecret = c.String("platform-app-secret")
+	}
+	GMT.Project = strings.ToUpper(strings.TrimSpace(PlatformProjectID))
+	if c.IsSet("addr") {
+		GMT.Addr = c.String("addr")
+	}
+	if c.IsSet("game-is-test") {
+		GameIsTest = c.Bool("game-is-test")
 	}
 	if c.IsSet("jwt-secret") {
 		JWTSecret = c.String("jwt-secret")
@@ -200,4 +233,49 @@ func GameAddr() string {
 
 func BattleAddr() string {
 	return fmt.Sprintf("%s:%d", BattleHost, BattleBasePort+NodeId)
+}
+
+func loadPFConfig(c *cli.Command) error {
+	env := strings.TrimSpace(c.String("env"))
+	if env == "" {
+		env = "dev"
+	}
+	Env = env
+
+	v := viper.New()
+	if cfgFile := strings.TrimSpace(c.String("pf-config")); cfgFile != "" {
+		v.SetConfigFile(cfgFile)
+	} else {
+		v.SetConfigName("pf." + env)
+		v.SetConfigType("yaml")
+		v.AddConfigPath(DefaultPFConfigDir)
+	}
+
+	if err := v.ReadInConfig(); err != nil {
+		var notFound viper.ConfigFileNotFoundError
+		if !c.IsSet("env") && !c.IsSet("pf-config") && errors.As(err, &notFound) {
+			return nil
+		}
+		return err
+	}
+
+	if v.IsSet("platform.http_url") {
+		PlatformHTTPURL = strings.TrimSpace(v.GetString("platform.http_url"))
+	}
+	if v.IsSet("platform.project_id") {
+		PlatformProjectID = strings.TrimSpace(v.GetString("platform.project_id"))
+	}
+	if v.IsSet("platform.app_key") {
+		PlatformAppKey = strings.TrimSpace(v.GetString("platform.app_key"))
+	}
+	if v.IsSet("platform.app_secret") {
+		PlatformAppSecret = strings.TrimSpace(v.GetString("platform.app_secret"))
+	}
+	if err := v.UnmarshalKey("gmt", &GMT); err != nil {
+		return fmt.Errorf("gmt config: %w", err)
+	}
+	if v.IsSet("gmt.is_test") {
+		GameIsTest = v.GetBool("gmt.is_test")
+	}
+	return nil
 }

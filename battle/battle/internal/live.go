@@ -13,9 +13,11 @@ import (
 
 // liveBattle 保存单场即时战斗的时钟、玩家控制信息和 AI 调度入口，由 BattleActor 串行维护。
 type liveBattle struct {
-	start       time.Time // 开战时刻的起点，战斗与机器人使用同一时间基准。
-	robotPID    tree.PID  // 本场防守单位共用的机器人 Actor，零值表示没有运行中的机器人。
-	statusDueMS int64     // 最近安排唤醒的毫秒时间；-1 表示尚未安排或已开始处理该唤醒。
+	start          time.Time // 开战时刻的起点，战斗与机器人使用同一时间基准。
+	robotPID       tree.PID  // 本场防守单位共用的机器人 Actor，零值表示没有运行中的机器人。
+	statusDueMS    int64     // 最近安排唤醒的毫秒时间；-1 表示尚未安排或已开始处理该唤醒。
+	lastAcceptedMS int64     // 最近一次成功出手的战斗毫秒时间，供停手诊断使用。
+	nextIdleLogMS  int64     // 下一次允许输出停手诊断的战斗毫秒时间。
 }
 
 // beginLive 在引擎创建后记录初始快照，分配单位控制权，再通知 Game 开战。
@@ -47,6 +49,7 @@ func (a *BattleActor) beginLive() {
 	}
 	a.pushLiveEvents(b.Flush())
 	a.scheduleStatus()
+	a.scheduleWatchdog()
 }
 
 // stopRobots 在战斗结算或 Actor 停止时回收本场机器人，清除 PID 以便重复调用。
@@ -113,6 +116,9 @@ func (a *BattleActor) liveInput(ctx tree.Context, req *pb.BattleInputReq, fromRo
 	}
 	b := a.p.Battle
 	ack := b.ApplyInput(req, team)
+	if ack.GetCode() == common.ErrCode_OK {
+		a.markLiveAccepted(ack)
+	}
 	a.pushLiveEvents(b.Flush())
 	// 过程事件统一经 Game 推送；动作回执单独返回给出手方，用于安排该单位下次行动。
 	if fromRobot {

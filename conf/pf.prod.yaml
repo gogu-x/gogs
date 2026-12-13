@@ -1,0 +1,10 @@
+platform:
+  http_url: "http://platform.internal:7000"
+  project_id: "G1"
+  app_key: ""
+  app_secret: ""
+
+gmt:
+  is_test: false
+  addr: "127.0.0.1:7100"
+  rpc_secret: ""

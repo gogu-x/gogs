@@ -11,6 +11,7 @@ import (
 	"github.com/gogu-x/gogs/def"
 	"github.com/gogu-x/gogs/game/actv"
 	"github.com/gogu-x/gogs/game/battle"
+	gamecmd "github.com/gogu-x/gogs/game/cmd"
 	gameevent "github.com/gogu-x/gogs/game/event"
 	"github.com/gogu-x/gogs/game/gate"
 	"github.com/gogu-x/gogs/game/guild"
@@ -18,6 +19,7 @@ import (
 	"github.com/gogu-x/gogs/natsrpc"
 	_ "github.com/gogu-x/gogs/pb"
 	"github.com/gogu-x/gogs/pprof/diagnostics"
+	"github.com/gogu-x/gogs/rpc/platformrpc"
 	"github.com/gogu-x/tree/cluster"
 	"github.com/gogu-x/tree/db/mongorpc"
 	"github.com/gogu-x/tree/tlog"
@@ -72,10 +74,12 @@ func main() {
 			tree.Spawn(
 				mongorpc.NewActor(def.Mongo, db, mongorpc.WithWorkers(16)),
 				natsrpc.NewNats(natsrpc.Game, conf.ServerID, conf.NodeId, conf.NatsURL),
+				platformrpc.NewActor(),
 				battle.New(nil, nil, conf.ServerID, conf.NodeId),
 				guild.NewGuild(),
 				actv.NewActv(),
 				gate.NewGate(),
+				gamecmd.New(),
 			)
 			gameevent.SendToActors(gameevent.NewServerOpened(), []string{def.Guild, def.ActorActv, def.BattleClient, def.GameGate})
 

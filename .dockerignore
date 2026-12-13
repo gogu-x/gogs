@@ -12,3 +12,9 @@ config.json
 *.test
 **/__pycache__
 **/*.pyc
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+gmt/web/dist
+bin/

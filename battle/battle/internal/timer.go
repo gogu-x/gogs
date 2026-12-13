@@ -14,11 +14,12 @@ const (
 	timeWheelChanLen = 16
 )
 
-// initTimer 注册结果重试和状态唤醒回调，具体触发时间由各自的调度函数设置。
+// initTimer 注册结果重试、状态唤醒和停手看门狗回调，具体触发时间由各自的调度函数设置。
 func (a *BattleActor) initTimer() {
 	a.timer = timer.NewTimeWheel(timeWheelChanLen, a.self)
 	a.timer.Register(resultRetryTimer, a.onRetryTimer)
 	a.timer.Register(liveStatusTimer, a.onLiveStatus)
+	a.timer.Register(liveWatchdogTimer, a.onLiveWatchdogTimer)
 }
 
 // onRetryTimer 将重试交给战斗 Actor 串行处理。
@@ -60,4 +61,19 @@ func (a *BattleActor) onLiveStatus(interface{}) {
 	if !tree.TrySend(a.self, &statusWake{}) {
 		a.timer.After(liveStatusTimer, time.Millisecond, nil)
 	}
+}
+
+// liveWatchdogTimer 按固定间隔检查双方是否长时间没有有效出手。
+const liveWatchdogTimer = timer.TimerType(3)
+
+// onLiveWatchdogTimer 将停手检查交给战斗 Actor 串行处理，邮箱拥塞时重试。
+func (a *BattleActor) onLiveWatchdogTimer(interface{}) {
+	if !tree.TrySend(a.self, &watchdogTick{}) {
+		a.timer.After(liveWatchdogTimer, time.Millisecond, nil)
+	}
+}
+
+// scheduleWatchdog 安排下一次停手检查。
+func (a *BattleActor) scheduleWatchdog() {
+	a.timer.After(liveWatchdogTimer, liveWatchdogInterval, nil)
 }

@@ -82,6 +82,9 @@ func (b *Battle) AdvanceClock(now int64) []*pb.BattleEvent {
 // InputDone 表示输入驱动战斗已决出结果或达到时长上限。
 func (b *Battle) InputDone() bool { return b.done }
 
+// ElapsedMS 返回当前战斗经过的毫秒时间，供诊断日志与调度判断使用。
+func (b *Battle) ElapsedMS() int64 { return b.elapsedMS }
+
 // ApplyInput 校验动作所属阵营、序号、冷却和目标并即时结算。
 func (b *Battle) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) *pb.BattleInputAck {
 	ack := &pb.BattleInputAck{Uid: req.GetUID(), Code: pb_common.ErrCode_INVALID_BATTLE_REQUEST, BattleId: b.ID(), UnitId: req.GetUnitId(), Sequence: req.GetSequence(), CurrentMs: b.elapsedMS}

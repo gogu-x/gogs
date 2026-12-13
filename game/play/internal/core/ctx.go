@@ -99,3 +99,13 @@ func (ctx *Context) Emit(name comm.EventName, arg *comm.Arg) int {
 	}
 	return ctx.Actor.Emit(name, arg)
 }
+
+// ReplyAfterSave 保留请求信封，在玩家快照存盘后返回结果。
+func (ctx *Context) ReplyAfterSave(result any) {
+	request := ctx.TreeCtx.RequestEnvelope()
+	ctx.Actor.saveWithCallback(ctx.TreeCtx, func(err error) {
+		if request != nil {
+			request.Respond(result, err)
+		}
+	})
+}
