@@ -259,6 +259,16 @@ func loadPFConfig(c *cli.Command) error {
 		return err
 	}
 
+	// 容器按环境注入凭证，显式指定配置文件时只使用该文件和命令行参数。
+	if !c.IsSet("pf-config") {
+		prefix := "GOTREE_" + strings.ToUpper(env) + "_"
+		for _, key := range []string{"platform.app_key", "platform.app_secret", "gmt.rpc_secret"} {
+			name := prefix + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+			if err := v.BindEnv(key, name); err != nil {
+				return fmt.Errorf("绑定环境变量 %s 失败: %w", name, err)
+			}
+		}
+	}
 	if v.IsSet("platform.http_url") {
 		PlatformHTTPURL = strings.TrimSpace(v.GetString("platform.http_url"))
 	}
@@ -274,6 +284,8 @@ func loadPFConfig(c *cli.Command) error {
 	if err := v.UnmarshalKey("gmt", &GMT); err != nil {
 		return fmt.Errorf("gmt config: %w", err)
 	}
+	// 按完整路径读取，确保子项绑定的环境变量优先于 YAML。
+	GMT.Secret = v.GetString("gmt.rpc_secret")
 	if v.IsSet("gmt.is_test") {
 		GameIsTest = v.GetBool("gmt.is_test")
 	}

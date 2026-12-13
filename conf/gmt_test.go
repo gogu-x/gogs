@@ -83,3 +83,37 @@ func TestGMTEnvironmentFile(t *testing.T) {
 		t.Fatal("dev", GMT.Project, err)
 	}
 }
+
+// TestBetaCredentials 验证容器密钥仅覆盖所属环境，切换环境后不沿用。
+func TestBetaCredentials(t *testing.T) {
+	prev, env, key, secret := GMT, Env, PlatformAppKey, PlatformAppSecret
+	t.Cleanup(func() { GMT, Env, PlatformAppKey, PlatformAppSecret = prev, env, key, secret })
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("conf", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"dev", "beta"} {
+		data := []byte("platform:\n  app_key: ''\n  app_secret: ''\ngmt:\n  rpc_secret: ''\n")
+		if err := os.WriteFile(filepath.Join("conf", "pf."+name+".yaml"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GOTREE_BETA_PLATFORM_APP_KEY", "test-key")
+	t.Setenv("GOTREE_BETA_PLATFORM_APP_SECRET", "test-secret")
+	t.Setenv("GOTREE_BETA_GMT_RPC_SECRET", strings.Repeat("x", 64))
+	for _, name := range []string{"beta", "dev"} {
+		t.Setenv("GOTREE_ENV", name)
+		cmd := &cli.Command{Name: "game", Flags: ConnectionFlags(), Action: func(_ context.Context, c *cli.Command) error {
+			return LoadAndApply(c)
+		}}
+		if err := cmd.Run(context.Background(), []string{"game"}); err != nil {
+			t.Fatal(err)
+		}
+		if name == "beta" && (PlatformAppKey != "test-key" || PlatformAppSecret != "test-secret" || GMT.Secret != strings.Repeat("x", 64)) {
+			t.Fatal("beta 凭证没有加载")
+		}
+		if name == "dev" && (PlatformAppKey != "" || PlatformAppSecret != "" || GMT.Secret != "") {
+			t.Fatal("开发环境误用了 beta 凭证")
+		}
+	}
+}

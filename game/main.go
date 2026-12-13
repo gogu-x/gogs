@@ -39,6 +39,10 @@ func main() {
 				return err
 			}
 			tlog.NewLog(conf.LogPath, 0)
+			tlog.Info(
+				"[game/main] 加载游戏服配置, env=%s project=%s server=%d node=%d",
+				conf.Env, conf.PlatformProjectID, conf.ServerID, conf.NodeId,
+			)
 			stopDiagnostics, err := diagnostics.Start(conf.GamePprofAddr(), c.Int("pprof-block-rate"), c.Int("pprof-mutex-fraction"))
 			if err != nil {
 				return err
