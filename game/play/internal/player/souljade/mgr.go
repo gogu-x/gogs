@@ -1,21 +1,5 @@
 package souljade
 
-import (
-	"github.com/gogu-x/gogs/game/play/internal/player/asset"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
-	"github.com/gogu-x/gogs/game/play/internal/player/role"
-)
-
-// Player 提供魂玉模块需要的玩家内存数据。
-type Player interface {
-	GetUID() uint64
-	GetRoleMgr() *role.Mgr
-	GetSoulJadeMgr() *Mgr
-	GetAssetMgr() *asset.Mgr
-	GetAttrMgr() *attr.Mgr
-	MarkDirty()
-}
-
 // Affix stores a server-generated stat modifier.
 // +deepcopy-gen=true
 //

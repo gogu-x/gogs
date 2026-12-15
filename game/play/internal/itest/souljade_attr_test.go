@@ -6,7 +6,7 @@ import (
 	"github.com/gogu-x/gogs/def"
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
-	"github.com/gogu-x/gogs/game/play/internal/player"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
 	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/glconf"
@@ -29,12 +29,15 @@ func TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip(t *testing.T) {
 	agent := newRecorder(def.SessionAgentName(testUID))
 	spawnRecorder(t, agent)
 
-	data := player.NewPlayerData(testUID)
+	data := logic.NewPlayerData(testUID)
 	data.GetAssetMgr().Add(testEssenceID, 10)
 	data.GetAssetMgr().PackChanges()
-	items := data.GetSoulJadeMgr().GetItems()
-	items["a"] = &souljade.Item{ID: "a", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}
-	items["m"] = &souljade.Item{ID: "m", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}
+	if !data.GetSoulJadeMgr().AddItem(&souljade.Item{ID: "a", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}) {
+		t.Fatal("初始化测试魂玉失败")
+	}
+	if !data.GetSoulJadeMgr().AddItem(&souljade.Item{ID: "m", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}) {
+		t.Fatal("初始化测试魂玉失败")
+	}
 	actor := &core.PlayerActor{UID: testUID, Player: data, Boot: playinternal.InitRoutes}
 	pid := tree.SpawnOne(actor)
 	t.Cleanup(func() { tree.Stop(pid) })
@@ -61,16 +64,28 @@ func TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip(t *testing.T) {
 		t.Fatalf("升级后词条数值未更新: %v", got)
 	}
 
+	// 已镶嵌的魂玉不能作为材料，两件实例和属性都应保持原样。
+	revision := data.Revision()
+	rejected := send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, TargetInstanceId: "m", MaterialInstanceId: "a", Attribute: buffAttackPermille}).(*pb_souljade.RefineRoleSoulJadeAck)
+	mgr := data.GetSoulJadeMgr()
+	if rejected.GetCode() != pb_common.ErrCode_INVALID_ITEM_STATE || data.Revision() != revision ||
+		mgr.Item("m").GetAffixes()[0].GetPermille() != 10 || mgr.Item("a").GetAffixes()[0].GetPermille() != 15 {
+		t.Fatalf("洗练失败应保留目标词条和材料: %v", rejected)
+	}
+
 	ack := send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, RequestId: 3, TargetInstanceId: "a", MaterialInstanceId: "m", Attribute: buffAttackPermille}).(*pb_souljade.RefineRoleSoulJadeAck)
 	if ack.GetCode() != pb_common.ErrCode_OK {
 		t.Fatal(ack)
 	}
-	affix := items["a"].GetAffixes()[0]
+	if mgr.Item("m") != nil {
+		t.Fatal("洗练成功后材料实例仍在背包中")
+	}
+	affix := mgr.Item("a").GetAffixes()[0]
 	if got := jadeBuffs(); len(got) != 1 || got[affix.GetAttribute()] != 50 || (affix.GetAttribute() != buffAttackPermille && got[buffAttackPermille] != 0) {
 		t.Fatalf("洗练后旧词条未删除或新词条未加入: %v affix=%v", got, affix)
 	}
 
-	data.RebuildAttrs()
+	logic.RebuildAttrs(data)
 	if got := jadeBuffs(); len(got) != 1 || got[affix.GetAttribute()] != 50 {
 		t.Fatalf("按存档重建的词条与增量结果不一致: %v", got)
 	}

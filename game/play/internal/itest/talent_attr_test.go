@@ -3,9 +3,9 @@ package itest
 import (
 	"testing"
 
-	"github.com/gogu-x/gogs/game/play/internal/player"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
+	"github.com/gogu-x/gogs/game/play/internal/logic/talent"
 	"github.com/gogu-x/gogs/game/play/internal/player/attr"
-	"github.com/gogu-x/gogs/game/play/internal/player/talent"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
@@ -26,16 +26,24 @@ func TestTalentAttrsFollowLearnAndReset(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p := player.NewPlayerData(testUID)
+	p := logic.NewPlayerData(testUID)
 	talents := func() map[int32]int64 { return buffValues(p.GetAttrMgr().TotalsOf(attr.KindTalent)) }
 	if got := talents(); len(got) != 1 || got[buffHP] != 5 {
 		t.Fatalf("新玩家应只有根节点词条: %v", got)
 	}
-	talent.Learn(p, 2)
+	if code := talent.Learn(p, 2); code != pb_common.ErrCode_OK {
+		t.Fatalf("学习天赋失败: %v", code)
+	}
+	revision := p.Revision()
+	if code := talent.Learn(p, 2); code != pb_common.ErrCode_TALENT_ALREADY_LEARNED || p.Revision() != revision {
+		t.Fatalf("重复学习应被拒绝且不修改玩家: code=%v revision=%v", code, p.Revision())
+	}
 	if got := talents(); got[buffHP] != 5 || got[buffAttackPermille] != 8 {
 		t.Fatalf("学习后未加入节点词条: %v", got)
 	}
-	talent.Reset(p, -1)
+	if code := talent.Reset(p, -1); code != pb_common.ErrCode_OK {
+		t.Fatalf("重置天赋失败: %v", code)
+	}
 	if got := talents(); len(got) != 1 || got[buffHP] != 5 {
 		t.Fatalf("重置后应只保留根节点词条: %v", got)
 	}

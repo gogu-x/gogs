@@ -6,7 +6,7 @@ import (
 	"github.com/gogu-x/gogs/def"
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
-	"github.com/gogu-x/gogs/game/play/internal/player"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
 	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
 	"github.com/gogu-x/gogs/game/play/internal/player/role"
 	"github.com/gogu-x/gogs/glconf"
@@ -44,7 +44,7 @@ func TestChangeRoleEquipment(t *testing.T) {
 	agent := newRecorder(def.SessionAgentName(testUID))
 	spawnRecorder(t, agent)
 
-	data := player.NewPlayerData(testUID)
+	data := logic.NewPlayerData(testUID)
 	data.GetRoleMgr().SetCharacter(&role.Role{ID: "role-42", ConfigID: 1, Level: 1})
 	data.GetEquipmentMgr().AddItem(&equipment.Item{ID: "armor", ConfigID: 4077, Level: 9})
 	data.GetEquipmentMgr().AddItem(&equipment.Item{ID: "robe", ConfigID: 4078, Level: 2})

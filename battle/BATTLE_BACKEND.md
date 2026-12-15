@@ -113,8 +113,9 @@ flowchart LR
 | `battle/battle/internal/memory_repository.go` | 当前实际使用的内存战报实现 |
 | `game/battle/client.go` | 节点选择、单玩家战斗状态、过程去重、结算转交与确认 |
 | `game/battle/playback.go` | 根据逻辑事件时间维护下一场战斗准入窗口 |
-| `game/play/internal/ctl/ctl_battle/battle.go` | 从玩家状态组装请求、响应客户端、触发玩家结算事件 |
-| `game/play/internal/ctl/ctl_tower/tower.go` | 爬塔胜利结算与玩家层数更新 |
+| `game/play/internal/logic/combat/snapshot.go` | 从玩家状态组装战斗角色快照和爬塔请求 |
+| `game/play/internal/ctl/ctl_battle/handle.go` | 响应客户端并触发玩家结算事件 |
+| `game/play/internal/logic/tower/logic.go` | 校验爬塔胜利结算，调用 `player/tower.Mgr.Advance` 推进层数 |
 | `natsrpc/` | 进程间发布和 Actor 名称寻址 |
 
 依赖方向为 `service → battle → battleconfig/engine`；引擎通过接口使用可替换策略，不反向依赖服务管理器，也不在模拟期间查询配置数据库。
@@ -172,7 +173,7 @@ sequenceDiagram
 
 ### 4.1 Game 组装请求
 
-`buildBattleRequest` 从当前玩家的角色、装备、魂玉、天赋加成和爬塔层数生成请求，覆盖客户端提供的参战数据。当前入口固定使用爬塔类型，怪物组编号取当前层数，业务编号为 `tower-玩家编号-层数`。
+`combat.BuildTowerRequest` 从当前玩家的角色、装备、魂玉、天赋加成和爬塔层数生成请求，覆盖客户端提供的参战数据。当前入口固定使用爬塔类型，怪物组编号取当前层数，业务编号为 `tower-玩家编号-层数`。
 
 角色快照包含角色配置与实例编号、等级、星级、突破、技能、装备、魂玉效果词条和成长加成。Game 战斗客户端再次克隆请求，并写入实际来源服务器与节点。
 
@@ -292,7 +293,7 @@ Game 单玩家状态流转为 `Idle → Creating → CreateUnknown → Running �
 | 结束后未更新层数 | Game 结束去重、玩家目录是否收到消息、参与者和玩法类型、`BattleSettled` 监听器、玩家标脏与存盘 |
 | Actor 或内存持续增长 | 结果重试是否结束、发布阻塞、内存战报和完成记录的累计量 |
 
-核心日志标识包括 `[战斗/创建]`、`[战斗/执行]`、`[战斗/过程]`、`[战斗/结算]`、`[战斗/回收]`、`[战斗/停手]`、`[战斗/停顿]`、`[战斗/慢处理]`、`[战斗/恢复]`、`[battle/Client.finished]` 与 `[ctl_tower/OnTowerBattleResults]`。定位同一场战斗时使用战斗编号关联两端日志。
+核心日志标识包括 `[战斗/创建]`、`[战斗/执行]`、`[战斗/过程]`、`[战斗/结算]`、`[战斗/回收]`、`[战斗/停手]`、`[战斗/停顿]`、`[战斗/慢处理]`、`[战斗/恢复]`、`[battle/Client.finished]` 与 `[tower/Settle]`。定位同一场战斗时使用战斗编号关联两端日志。
 
 优先完善顺序建议为：先补创建失败和超时状态恢复，再把业务处理确认与持久幂等衔接起来，随后接入持久战报、恢复重投和清理策略，最后完善多玩法入口与负载调度。这是后续建议，不是当前已有能力。
 

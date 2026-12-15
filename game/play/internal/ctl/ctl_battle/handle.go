@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 
-	battleengine "github.com/gogu-x/gogs/battle/battle"
 	"github.com/gogu-x/gogs/def"
 	"github.com/gogu-x/gogs/game/battle"
 	"github.com/gogu-x/gogs/game/play/internal/core"
-	"github.com/gogu-x/gogs/game/play/internal/player/combat"
-	"github.com/gogu-x/gogs/game/play/internal/player/task"
+	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
@@ -99,25 +97,8 @@ func OnClaimBattleGrant(ctx *core.Context, req *pb_battle.ClaimBattleGrantReq) {
 func OnGetRoleCombatStats(ctx *core.Context, req *pb_common.GetRoleCombatStatsReq) {
 	uid := ctx.PlayerID()
 	ack := &pb_common.GetRoleCombatStatsAck{RequestId: req.GetRequestId()}
-	defer ctx.CastPlayerMsg(uid, ack)
-
-	snapshot, code := combat.BuildRole(ctx.GetPlayer())
-	if code != pb_common.ErrCode_OK {
-		ack.Code = code
-		tlog.Log.Error("[ctl_battle/OnGetRoleCombatStats] 组装角色快照失败, pid=%v code=%v", uid, code)
-		return
-	}
-	attributes, err := battleengine.NewDefaultConfigCompiler().CalculateRoleAttributes(snapshot)
-	if err != nil {
-		ack.Code = pb_common.ErrCode_CONFIG_UNAVAILABLE
-		tlog.Log.Error("[ctl_battle/OnGetRoleCombatStats] 计算战斗属性失败, pid=%v err=%v", uid, err)
-		return
-	}
-	ack.Code = pb_common.ErrCode_OK
-	ack.Data = &pb_common.RoleCombatStatsData{
-		RoleId: snapshot.GetRoleId(), MaxHp: attributes.GetMaxHP(), Attack: attributes.GetAttack(),
-		Defense: attributes.GetDefense(), Speed: attributes.GetSpeed(),
-	}
+	ack.Data, ack.Code = combat.RoleStats(ctx.GetPlayer())
+	ctx.CastPlayerMsg(uid, ack)
 }
 
 // OnBattleFinished 校验结算包含当前玩家后触发战斗结算事件，由各玩法监听处理。
@@ -127,7 +108,7 @@ func OnBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
 		tlog.Log.Error("[ctl_battle/OnBattleFinished] 结算数据不完整, pid=%v", uid)
 		return
 	}
-	if !IsParticipant(settlement, uid) {
+	if !settlement.IsParticipant(uid) {
 		tlog.Log.Error("[ctl_battle/OnBattleFinished] 结算中没有当前玩家, pid=%v battleID=%v", uid, settlement.BattleID)
 		return
 	}
@@ -138,33 +119,13 @@ func OnBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
 	ctx.Emit(core.BattleSettled, arg)
 }
 
-// IsParticipant 判断战斗结算的参战玩家中是否包含指定玩家。
-func IsParticipant(settlement *battle.Settlement, uid uint64) bool {
-	for _, participant := range settlement.Participants {
-		if participant.UID == uid {
-			return true
-		}
-	}
-	return false
-}
-
 // OnBattleSettled 当前玩家作为进攻方获胜时触发战斗胜利任务，参数为战斗类型；测试战斗不计入。
 func OnBattleSettled(actor *core.PlayerActor, arg *comm.Arg) {
 	value, _ := arg.Get("settlement")
 	settlement, ok := value.(*battle.Settlement)
 	if !ok || settlement == nil {
-		tlog.Log.Error("[ctl_task/OnBattleSettled] 结算事件缺少结算数据, pid=%v", actor.UID)
+		tlog.Log.Error("[ctl_battle/OnBattleSettled] 结算事件缺少结算数据, pid=%v", actor.UID)
 		return
 	}
-	battleType := settlement.BattleType
-	if settlement.Outcome != pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN ||
-		battleType == pb_battle.BattleType_BATTLE_TYPE_UNSPECIFIED ||
-		battleType == pb_battle.BattleType_BATTLE_TYPE_TEST {
-		return
-	}
-	p := actor.GetPlayer()
-	if !IsParticipant(settlement, p.GetUID()) {
-		return
-	}
-	task.Publish(p, task.Event{Goal: def.TaskBattleWin, Count: 1, Param: int64(battleType)})
+	combat.PublishBattleWin(actor.GetPlayer(), settlement)
 }

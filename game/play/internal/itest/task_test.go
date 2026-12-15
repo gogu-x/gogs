@@ -5,10 +5,11 @@ import (
 	"time"
 
 	"github.com/gogu-x/gogs/def"
-
 	gameevent "github.com/gogu-x/gogs/game/event"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
+	"github.com/gogu-x/gogs/game/play/internal/logic/cultivation"
+	"github.com/gogu-x/gogs/game/play/internal/logic/task"
 	"github.com/gogu-x/gogs/game/play/internal/player"
-	"github.com/gogu-x/gogs/game/play/internal/player/task"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
@@ -50,10 +51,10 @@ func installTaskConfig(t *testing.T) {
 	}
 }
 
-// ntfHas 判断任务通知中是否包含指定进度和领取状态的任务。
-func ntfHas(ntf *pb.TaskNtf, id int32, progress int64, claimed bool) bool {
-	for _, state := range ntf.GetTasks() {
-		if state.GetId() == id {
+// ntfHas 判断本次操作是否推送了指定任务的状态。
+func ntfHas(messages []*pb.TaskNtf, id int32, progress int64, claimed bool) bool {
+	for _, ntf := range messages {
+		if state := ntf.GetTask(); state != nil && state.GetId() == id {
 			return state.GetProgress() == progress && state.GetClaimed() == claimed
 		}
 	}
@@ -63,7 +64,7 @@ func ntfHas(ntf *pb.TaskNtf, id int32, progress int64, claimed bool) bool {
 // TestTask 验证系统动作按任务类型推进主线、每日、每周任务并推送任务通知，主线领奖后切换下一个，周期任务跨日、跨周重置，奖励发放到公共资源并推送。
 func TestTask(t *testing.T) {
 	installTaskConfig(t)
-	data := player.NewPlayerData(testUID)
+	data := logic.NewPlayerData(testUID)
 	data.GetAssetMgr().Add(testPillID, 1)
 	data.GetAssetMgr().PackChanges()
 	h := newPlayerHarness(t, data)
@@ -91,17 +92,20 @@ func TestTask(t *testing.T) {
 	if ack := claim(1); ack.GetCode() != pb_common.ErrCode_TASK_NOT_COMPLETED {
 		t.Fatal("查询修炼数据不应推进任务", ack)
 	}
-	before := h.ntfs
+	before := len(h.tasks)
 	h.send(&pb_cultivation.UseCultivationPillReq{UID: testUID, RequestId: 4, PillId: testPillID})
 	h.expectAsset(testPillID, 0)
-	if h.ntfs != before+1 || !ntfHas(h.tasks, 1, 1, false) || !ntfHas(h.tasks, 101, 1, false) {
-		t.Fatalf("服丹后应推送一条任务通知且包含完成的主线和每日任务: %v", h.tasks)
+	updates := h.tasks[before:]
+	if len(updates) != 3 || !ntfHas(updates, 1, 1, false) || !ntfHas(updates, 101, 1, false) || !ntfHas(updates, 201, 1, false) {
+		t.Fatalf("服丹后主线、每日和每周任务应各推送一条通知: %v", updates)
 	}
+	before = len(h.tasks)
 	if ack := claim(1); ack.GetCode() != pb_common.ErrCode_OK || ack.GetTask().GetId() != 2 || len(ack.GetRewards()) != 1 {
 		t.Fatal(ack)
 	}
 	h.expectAsset(testPillID, 2)
-	if !ntfHas(h.tasks, 2, 0, false) || ntfHas(h.tasks, 1, 1, false) {
+	updates = h.tasks[before:]
+	if len(updates) != 2 || updates[0].GetRemovedTaskId() != 1 || !ntfHas(updates[1:], 2, 0, false) {
 		t.Fatalf("主线领奖后通知应切换到下一个主线: %v", h.tasks)
 	}
 	if ack := claim(1); ack.GetCode() != pb_common.ErrCode_TASK_NOT_FOUND {
@@ -114,11 +118,11 @@ func TestTask(t *testing.T) {
 		t.Fatal(ack)
 	}
 	h.expectAsset(testPillID, 4)
-	if !ntfHas(h.tasks, 101, 1, true) {
+	if !ntfHas(h.tasks[len(h.tasks)-1:], 101, 1, true) {
 		t.Fatalf("每日领奖后通知应标记已领取: %v", h.tasks)
 	}
-	before = h.ntfs
-	if ack := claim(101); ack.GetCode() != pb_common.ErrCode_TASK_ALREADY_CLAIMED || h.ntfs != before {
+	before = len(h.tasks)
+	if ack := claim(101); ack.GetCode() != pb_common.ErrCode_TASK_ALREADY_CLAIMED || len(h.tasks) != before {
 		t.Fatal("重复领取不应推送任务通知", ack)
 	}
 	h.send(&pb_cultivation.UseCultivationPillReq{UID: testUID, RequestId: 5, PillId: testPillID})
@@ -142,8 +146,10 @@ func TestTask(t *testing.T) {
 	if err := bson.Unmarshal(encoded, &restored); err != nil {
 		t.Fatal(err)
 	}
-	if m := restored.GetTaskMgr(); m.Main.Tasks[2].GetStatus() != tasklib.Rewarded || len(m.Main.Tasks) != 1 ||
-		m.Daily.Tasks[101].GetStatus() != tasklib.Rewarded || m.Weekly.Tasks[201].GetProgress() != 2 {
+	m := restored.GetTaskMgr()
+	main, daily, weekly := m.Main.Tasks[2], m.Daily.Tasks[101], m.Weekly.Tasks[201]
+	if main == nil || daily == nil || weekly == nil || len(m.Main.Tasks) != 1 ||
+		main.Status != tasklib.Rewarded || daily.Status != tasklib.Rewarded || weekly.Progress != 2 {
 		t.Fatal("任务存档未保留主线、每日或每周状态")
 	}
 
@@ -165,7 +171,7 @@ func TestTaskForwardsActvEvent(t *testing.T) {
 	installTaskConfig(t)
 	actv := newRecorder(def.ActorActv)
 	spawnRecorder(t, actv)
-	data := player.NewPlayerData(testUID)
+	data := logic.NewPlayerData(testUID)
 	data.GetAssetMgr().Add(testPillID, 1)
 	data.GetAssetMgr().PackChanges()
 	h := newPlayerHarness(t, data)
@@ -189,7 +195,7 @@ func TestTaskForwardsActvEvent(t *testing.T) {
 			t.Fatal("超时未收到活动任务事件")
 		}
 	}
-	if got := forwarded[0]; got.GetGoal() != def.TaskUsePill || got.GetParam() != testPillID || got.GetCount() != 1 {
+	if got := forwarded[0]; got.Goal != def.TaskUsePill || got.Param != testPillID || got.Count != 1 {
 		t.Fatalf("活动任务事件内容错误: %+v", got)
 	}
 
@@ -214,7 +220,7 @@ func TestTaskLoginOncePerDay(t *testing.T) {
 	if err := glconf.SetTaskCfgForTest([]*glconf.TaskCfg{{CfgID: 301, Category: 3, TaskType: int32(def.TaskLogin), Target: 3, Rewards: reward}}); err != nil {
 		t.Fatal(err)
 	}
-	h := newPlayerHarness(t, player.NewPlayerData(testUID))
+	h := newPlayerHarness(t, logic.NewPlayerData(testUID))
 	login := func() {
 		t.Helper()
 		tree.Send(h.pid, &pb_auth.LoginGameReq{UID: testUID})
@@ -250,8 +256,8 @@ func TestTaskLoginOncePerDay(t *testing.T) {
 // TestTaskPublishCount 验证任务事件按调用方传入的数量推进进度并封顶，数量非正时忽略。
 func TestTaskPublishCount(t *testing.T) {
 	installTaskConfig(t)
-	data := player.NewPlayerData(testUID)
-	data.OpenTasks()
+	data := logic.NewPlayerData(testUID)
+	task.Open(data)
 	progress := func() int64 {
 		t.Helper()
 		task.Refresh(data)
@@ -277,8 +283,8 @@ func TestTaskPublishCount(t *testing.T) {
 // TestTaskStaleMain 验证存档中的未领取主线在配置删除后被移除，主线从当前配置中第一个有效任务重新开始。
 func TestTaskStaleMain(t *testing.T) {
 	installTaskConfig(t)
-	data := player.NewPlayerData(testUID)
-	data.OpenTasks()
+	data := logic.NewPlayerData(testUID)
+	task.Open(data)
 	task.Refresh(data)
 	if states := task.BuildList(data, task.CategoryMain); len(states) != 1 || states[0].GetId() != 1 {
 		t.Fatalf("应开启第一个主线: %v", states)
@@ -293,5 +299,23 @@ func TestTaskStaleMain(t *testing.T) {
 	task.Refresh(data)
 	if states := task.BuildList(data, task.CategoryMain); len(states) != 1 || states[0].GetId() != 2 {
 		t.Fatalf("配置删除的主线应被替换为第一个有效主线: %v", states)
+	}
+}
+
+// TestUsePillDirectlyPublishesOnce 验证直接服丹会推进一次任务，丹药耗尽后再次调用不会计数。
+func TestUsePillDirectlyPublishesOnce(t *testing.T) {
+	installTaskConfig(t)
+	p := logic.NewPlayerData(testUID)
+	p.GetAssetMgr().Add(testPillID, 1)
+	now := comm.Now()
+	if code := cultivation.UsePill(p, testPillID, now); code != pb_common.ErrCode_OK {
+		t.Fatal("首次服丹失败", code)
+	}
+	if code := cultivation.UsePill(p, testPillID, now); code != pb_common.ErrCode_ITEM_NOT_OWNED {
+		t.Fatal("丹药耗尽后的错误码不符", code)
+	}
+	tasks := task.BuildList(p, task.CategoryWeekly)
+	if len(tasks) != 1 || tasks[0].GetId() != 201 || tasks[0].GetProgress() != 1 {
+		t.Fatalf("一次成功、一次失败应当只推进一次周任务: %v", tasks)
 	}
 }

@@ -27,3 +27,11 @@ func (mgr *Mgr) SetLayer(layer int32) {
 		mgr.Layer = layer
 	}
 }
+
+// Advance 将当前层数推进一层，返回变更前后的层数。
+func (mgr *Mgr) Advance() (before, after int32) {
+	before = mgr.GetLayer()
+	after = before + 1
+	mgr.SetLayer(after)
+	return before, after
+}

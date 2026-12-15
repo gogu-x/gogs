@@ -33,9 +33,9 @@ func NewServerTask(progress task.Event) *sspb.Event {
 // fillTask 写入三种归属共用的任务参数。
 func fillTask(message *sspb.Event, progress task.Event) *sspb.Event {
 	args := message.GetExtArgs()
-	args["goal"] = strconv.FormatUint(uint64(progress.GetGoal()), 10)
-	args["count"] = strconv.FormatInt(progress.GetCount(), 10)
-	args["param"] = strconv.FormatInt(progress.GetParam(), 10)
+	args["goal"] = strconv.FormatUint(uint64(progress.Goal), 10)
+	args["count"] = strconv.FormatInt(progress.Count, 10)
+	args["param"] = strconv.FormatInt(progress.Param, 10)
 	return message
 }
 

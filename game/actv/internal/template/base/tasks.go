@@ -51,6 +51,22 @@ func (m *TaskComp) OpenTasks() {
 // Tasks 返回生命周期持有的任务组件，业务调用方不得关闭。
 func (m *TaskComp) Tasks() *task.Component { return m.component }
 
+// TaskStates 将活动存档中的任务转换为客户端任务状态。
+func (m *TaskComp) TaskStates() []*pb_actv.ActvTaskState {
+	var states []*pb_actv.ActvTaskState
+	for _, instance := range m.GetData().Tasks {
+		state := &pb_actv.ActvTaskState{}
+		if instance != nil {
+			state.TaskId = int32(instance.ConfigID)
+			state.Progress = instance.Progress
+			state.Target = instance.Target
+			state.Status = int32(instance.Status)
+		}
+		states = append(states, state)
+	}
+	return states
+}
+
 // AttachTasks 在活动开放时挂到对应归属Hub，重复挂载无副作用。
 func (m *TaskComp) AttachTasks(hub *task.Hub) {
 	if hub == nil || m.component == nil || m.hub == hub {
@@ -100,10 +116,7 @@ func (taskPushHooks) Changed(owner task.Owner, _ task.Change) {
 	if !ok || m.hub == nil || m.meta.GetOwnerScope() != service.ScopePlayer {
 		return
 	}
-	message := &pb_actv.ActvTasksNtf{ActvId: uint64(m.meta.GetActvID())}
-	for _, instance := range m.GetData().GetTasks() {
-		message.Tasks = append(message.Tasks, &pb_actv.ActvTaskState{TaskId: int32(instance.GetConfigID()), Progress: instance.GetProgress(), Target: instance.GetTarget(), Status: int32(instance.GetStatus())})
-	}
+	message := &pb_actv.ActvTasksNtf{ActvId: uint64(m.meta.GetActvID()), Tasks: m.TaskStates()}
 	sort.Slice(message.Tasks, func(i, j int) bool { return message.Tasks[i].GetTaskId() < message.Tasks[j].GetTaskId() })
 	ipb.PushToPlayer(uint64(m.meta.GetOwnerID()), message)
 }

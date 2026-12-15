@@ -60,7 +60,7 @@ func TestTaskOwnerIsolation(t *testing.T) {
 			if j <= i {
 				want = 1
 			}
-			if state.GetTasks()[1].GetProgress() != want {
+			if state.Tasks[1].Progress != want {
 				t.Fatalf("归属串事件: event=%d owner=%d", i, j)
 			}
 		}
@@ -69,17 +69,17 @@ func TestTaskOwnerIsolation(t *testing.T) {
 	for _, message := range messages {
 		svc.HandleEvent(message)
 	}
-	if states[0].GetTasks()[1].GetProgress() != 1 || states[1].GetTasks()[1].GetProgress() != 2 || states[2].GetTasks()[1].GetProgress() != 2 {
+	if states[0].Tasks[1].Progress != 1 || states[1].Tasks[1].Progress != 2 || states[2].Tasks[1].Progress != 2 {
 		t.Fatal("玩家卸载影响共享Hub")
 	}
 	svc.EndActv(2)
 	svc.HandleEvent(messages[1])
-	if states[1].GetTasks()[1].GetProgress() != 2 {
+	if states[1].Tasks[1].Progress != 2 {
 		t.Fatal("联盟活动结束后仍收到事件")
 	}
 	svc.RemoveActv(3)
 	svc.HandleEvent(messages[2])
-	if states[2].GetTasks()[1].GetProgress() != 2 {
+	if states[2].Tasks[1].Progress != 2 {
 		t.Fatal("服务器活动移除后仍收到事件")
 	}
 }

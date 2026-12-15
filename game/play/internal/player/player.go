@@ -3,8 +3,6 @@
 package player
 
 import (
-	"fmt"
-
 	"github.com/gogu-x/gogs/game/play/internal/player/asset"
 	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/game/play/internal/player/bag"
@@ -17,8 +15,6 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/player/talent"
 	"github.com/gogu-x/gogs/game/play/internal/player/task"
 	"github.com/gogu-x/gogs/game/play/internal/player/tower"
-	"github.com/gogu-x/gogs/glconf"
-	"github.com/gogu-x/tree/tlog"
 )
 
 // Player 保存玩家持久化数据和运行期各模块数据。
@@ -30,8 +26,10 @@ type Player struct {
 	State   int    `bson:"state"`    // 玩家状态。
 	GuildID uint64 `bson:"guild_id"` // 所属联盟编号，0 表示无联盟。
 
+	LastLoginTime int64 `bson:"last_login_time"` // 最近一次登录的 Unix 时间戳（秒），登录任务据此判断同一自然日只计一次。
+
 	CultivationMgr *cultivation.Mgr `bson:"cultivation"` // 修炼模块数据，首次修炼请求时初始化。
-	TaskMgr        *task.Mgr        `bson:"task"`        // 任务模块数据，加载后由 OpenTasks 绑定。
+	TaskMgr        *task.Mgr        `bson:"task"`        // 主线、每日、每周任务存档，加载后由 task.Open 绑定到任务中心。
 	AssetMgr       *asset.Mgr       `bson:"asset"`       // 资产模块数据。
 	BagMgr         *bag.Mgr         `bson:"bag"`         // 背包模块数据。
 	CardGroupMgr   *cardgroup.Mgr   `bson:"card_group"`  // 卡组模块数据。
@@ -44,50 +42,11 @@ type Player struct {
 	TestMsgMap     map[int]int32    `bson:"-"`           // 测试期间使用的临时消息数据。
 	// +deepcopy-gen:reset
 	AttrMgr *attr.Mgr `bson:"-"` // AttrMgr 按来源保存当前生效的属性词条，不存盘，加载时由 RebuildAttrs 重建，存盘快照中置空。
+	// +deepcopy-gen:reset
+	TaskCenter *task.Center `bson:"-"` // TaskCenter 是任务中心运行期数据，挂载全部任务系统组件，不存盘，加载时由 task.Open 重建，存盘快照中置空。
 
 	Dirty    bool   // 玩家数据是否需要存盘。
 	revision uint64 // 内存版本号，不写入玩家文档。
-}
-
-// NewPlayerData 创建玩家数据，不自动发放装备或养成内容。
-func NewPlayerData(uid uint64) *Player {
-	player := &Player{
-		UID:          uid,
-		AssetMgr:     asset.New(),
-		BagMgr:       &bag.Mgr{},
-		CardGroupMgr: cardgroup.New(),
-		RoleMgr:      role.New(),
-		EquipmentMgr: equipment.New(),
-		SoulJadeMgr:  souljade.NewEmpty(),
-		TalentMgr:    talent.New(),
-		ShopMgr:      &shop.Mgr{},
-		TowerMgr:     tower.NewTowerMgr(),
-	}
-	if config := glconf.GetValidPlayerInitRole(1); config != nil {
-		player.GetRoleMgr().SetCharacter(&role.Role{
-			ID: fmt.Sprintf("%d-role", uid), ConfigID: config.GetRoleConfigID(),
-			Level: config.GetLevel(), Star: config.GetStar(), Breakthrough: config.GetBreakthrough(),
-		})
-		tlog.Log.Info("[player/NewPlayerData] 创建初始角色, roleConfig=%v pid=%v", config.GetRoleConfigID(), uid)
-	} else {
-		tlog.Log.Error("[player/NewPlayerData] 初始角色配置不可用, pid=%v", uid)
-	}
-	player.RebuildAttrs()
-	player.MarkDirty()
-	return player
-}
-
-// RebuildAttrs 按装备、魂玉、天赋的当前数据重建属性词条管理器，玩家数据加载后调用。
-func (p *Player) RebuildAttrs() {
-	p.AttrMgr = attr.New()
-	equipment.RebuildAttrs(p)
-	souljade.RebuildAttrs(p)
-	talent.RebuildAttrs(p)
-}
-
-// OpenTasks 绑定玩家的主线、每日、每周任务组件，玩家数据加载后调用，不修改存档。
-func (p *Player) OpenTasks() {
-	task.Open(p)
 }
 
 // GetAttrMgr 返回玩家属性词条管理器。
@@ -155,6 +114,17 @@ func (p *Player) SetGuildID(guildID uint64) bool {
 	p.MarkDirty()
 	return true
 }
+
+// GetLastLoginTime 返回玩家最近一次登录的 Unix 时间戳（秒），从未登录时返回 0。
+func (p *Player) GetLastLoginTime() int64 {
+	if p == nil {
+		return 0
+	}
+	return p.LastLoginTime
+}
+
+// SetLastLoginTime 记录玩家最近一次登录的 Unix 时间戳（秒），存盘标记由调用方负责。
+func (p *Player) SetLastLoginTime(at int64) { p.LastLoginTime = at }
 
 // GetRoleMgr 返回玩家角色模块。
 func (p *Player) GetRoleMgr() *role.Mgr {
@@ -228,3 +198,14 @@ func (p *Player) GetTaskMgr() *task.Mgr {
 
 // SetTaskMgr 设置首次初始化的任务模块。
 func (p *Player) SetTaskMgr(mgr *task.Mgr) { p.TaskMgr = mgr }
+
+// GetTaskCenter 返回玩家任务中心，未打开时返回 nil。
+func (p *Player) GetTaskCenter() *task.Center {
+	if p == nil {
+		return nil
+	}
+	return p.TaskCenter
+}
+
+// SetTaskCenter 设置玩家任务中心，由 task.Open 在加载后调用。
+func (p *Player) SetTaskCenter(center *task.Center) { p.TaskCenter = center }

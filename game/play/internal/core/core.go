@@ -7,6 +7,8 @@ import (
 
 	"github.com/gogu-x/gogs/def"
 	gameevent "github.com/gogu-x/gogs/game/event"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
+	"github.com/gogu-x/gogs/game/play/internal/logic/task"
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_auth"
@@ -97,8 +99,8 @@ func (actor *PlayerActor) OnInit(ctx tree.Context) {
 		return
 	}
 	if actor.Player != nil {
-		actor.Player.RebuildAttrs()
-		actor.Player.OpenTasks()
+		logic.RebuildAttrs(actor.Player)
+		task.Open(actor.Player)
 		actor.model = player.NewPersistenceModel(actor.Player)
 		actor.ready = true
 		actor.scheduleAutoSave()
@@ -226,11 +228,12 @@ func (actor *PlayerActor) onPlayerLoaded(ctx tree.Context, value interface{}, er
 			actor.failLoad(ctx, mongo.ErrNoDocuments)
 			return
 		}
-		loaded = player.NewPlayerData(uid)
+		loaded = logic.NewPlayerData(uid)
 		tlog.Log.Info("[play/PlayerActor.onPlayerLoaded] 新玩家数据已初始化, pid=%v", uid)
+	} else {
+		logic.RebuildAttrs(loaded)
 	}
-	loaded.RebuildAttrs()
-	loaded.OpenTasks()
+	task.Open(loaded)
 	actor.Player = loaded
 	actor.model.SetPlayer(loaded)
 	actor.ready = true

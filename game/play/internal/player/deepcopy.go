@@ -28,5 +28,6 @@ func (in *Player) DeepCopy() *Player {
 		}
 	}
 	out.AttrMgr = nil
+	out.TaskCenter = nil
 	return &out
 }

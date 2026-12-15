@@ -117,9 +117,11 @@ func (b *Behavior) state(uid uint64) *pb_actv.TaskLotteryState {
 		return nil
 	}
 	_, next := comm.DayBounds(comm.Now())
-	s := &pb_actv.TaskLotteryState{ActvId: uint64(b.Meta().GetActvID()), NextSequence: d.GetSequence() + 1, NextResetTime: next}
-	for _, t := range b.tasks.GetData().GetTasks() {
-		s.Tasks = append(s.Tasks, &pb_actv.ActvTaskState{TaskId: int32(t.GetConfigID()), Progress: t.GetProgress(), Target: t.GetTarget(), Status: int32(t.GetStatus())})
+	s := &pb_actv.TaskLotteryState{
+		ActvId:        uint64(b.Meta().GetActvID()),
+		NextSequence:  d.GetSequence() + 1,
+		NextResetTime: next,
+		Tasks:         b.tasks.TaskStates(),
 	}
 	if b.processing != 0 {
 		s.PendingRewards = 1

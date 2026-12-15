@@ -6,6 +6,7 @@ import (
 	"github.com/gogu-x/gogs/def"
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
@@ -44,13 +45,12 @@ func installCultivationConfig(t *testing.T) {
 
 // playerHarness 启动绑定测试会话的玩家 Actor，并提供推进时间和收发消息的辅助方法。
 type playerHarness struct {
-	t      *testing.T       // 当前测试。
-	agent  *recorderActor   // 记录推送消息的会话代理。
-	pid    tree.PID         // 玩家 Actor 进程编号。
-	offset int64            // 当前服务器时间偏移秒数。
-	data   *player.Player   // 玩家内存数据。
-	tasks  *pb_task.TaskNtf // 最近收到的任务变化通知。
-	ntfs   int              // 累计收到的任务变化通知数量。
+	t      *testing.T         // 当前测试。
+	agent  *recorderActor     // 记录推送消息的会话代理。
+	pid    tree.PID           // 玩家 Actor 进程编号。
+	offset int64              // 当前服务器时间偏移秒数。
+	data   *player.Player     // 玩家内存数据。
+	tasks  []*pb_task.TaskNtf // 按收到顺序记录的单任务变化通知。
 }
 
 // newPlayerHarness 用指定玩家数据启动注册了全部路由和事件的玩家 Actor，测试结束时恢复时间偏移并停止 Actor。
@@ -88,8 +88,7 @@ func (h *playerHarness) next() interface{} {
 	for {
 		msg := receive[*ipb.PushToMsg](h.t, h.agent).Msg
 		if ntf, ok := msg.(*pb_task.TaskNtf); ok {
-			h.tasks = ntf
-			h.ntfs++
+			h.tasks = append(h.tasks, ntf)
 			continue
 		}
 		return msg
@@ -115,7 +114,7 @@ func (h *playerHarness) expectAsset(id uint64, count int64) {
 // TestCultivation 验证离线修为封顶、服丹、连续突破和存档往返，丹药读写公共资源并推送变化，失败只返回错误码。
 func TestCultivation(t *testing.T) {
 	installCultivationConfig(t)
-	data := player.NewPlayerData(testUID)
+	data := logic.NewPlayerData(testUID)
 	data.GetAssetMgr().Add(testPillID, 2)
 	data.GetAssetMgr().PackChanges()
 	h := newPlayerHarness(t, data)

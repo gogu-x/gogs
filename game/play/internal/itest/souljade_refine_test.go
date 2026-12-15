@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
+	"github.com/gogu-x/gogs/game/play/internal/logic/souljade"
 	"github.com/gogu-x/gogs/glconf"
 )
 

@@ -1,7 +1,5 @@
 package asset
 
-import "github.com/gogu-x/gogs/glconf"
-
 // Mgr 保存玩家全部公共资源余额，资源编号对应 ItemCfg.id。
 // +deepcopy-gen=true
 type Mgr struct {
@@ -18,17 +16,8 @@ const (
 	ItemTypeSoulJade  = 3 // 魂玉。
 )
 
-// New 创建公共资源模块，并按 ItemCfg.initial_count 发放新玩家的初始普通资源。
-func New() *Mgr {
-	m := &Mgr{}
-	for _, item := range glconf.GetAllItemCfg() {
-		if item.GetCfgID() > 0 && item.GetType() == ItemTypeNormal && item.GetInitialCount() > 0 {
-			m.Add(uint64(item.GetCfgID()), item.GetInitialCount())
-		}
-	}
-	m.changed = nil
-	return m
-}
+// New 以给定的初始余额创建存档，初始值不计入增量推送。
+func New(balances map[uint64]int64) *Mgr { return &Mgr{Assets: balances} }
 
 // Add 增加指定资源的余额，并记录为待推送的变化。
 func (m *Mgr) Add(id uint64, value int64) {

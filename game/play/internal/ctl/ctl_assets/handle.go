@@ -2,7 +2,7 @@ package ctl_assets
 
 import (
 	"github.com/gogu-x/gogs/game/play/internal/core"
-	"github.com/gogu-x/gogs/game/play/internal/player/asset"
+	"github.com/gogu-x/gogs/game/play/internal/logic/asset"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree/tlog"

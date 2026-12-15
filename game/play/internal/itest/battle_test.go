@@ -12,8 +12,8 @@ import (
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_battle"
-	"github.com/gogu-x/gogs/game/play/internal/player"
-	"github.com/gogu-x/gogs/game/play/internal/player/combat"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
+	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
 	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
 	"github.com/gogu-x/gogs/game/play/internal/player/role"
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
@@ -56,7 +56,7 @@ func TestBuildTowerRequestUsesServerState(t *testing.T) {
 	conf.ServerID, conf.NodeId = 3, 4
 	t.Cleanup(func() { conf.ServerID, conf.NodeId = oldServerID, oldNodeID })
 
-	p := player.NewPlayerData(99)
+	p := logic.NewPlayerData(99)
 	p.GetRoleMgr().SetCharacter(&role.Role{
 		ID: "role-99", ConfigID: 1, Level: 8, Star: 2, Breakthrough: 1,
 		Skills: []role.Skill{{ConfigID: 11, Level: 3}}, EquipmentIDs: []string{"equip-1"},

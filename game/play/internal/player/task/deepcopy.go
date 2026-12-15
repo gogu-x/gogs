@@ -11,7 +11,5 @@ func (in *Mgr) DeepCopy() *Mgr {
 	out.Main = in.Main.DeepCopy()
 	out.Daily = in.Daily.DeepCopy()
 	out.Weekly = in.Weekly.DeepCopy()
-	out.hub = nil
-	out.components = nil
 	return &out
 }

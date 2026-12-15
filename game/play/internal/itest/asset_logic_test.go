@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	assetlogic "github.com/gogu-x/gogs/game/play/internal/logic/asset"
 	"github.com/gogu-x/gogs/game/play/internal/player/asset"
 	"github.com/gogu-x/gogs/glconf"
 )
@@ -79,7 +80,7 @@ func TestNewAssetsGrantOnlyNormalResources(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m := asset.New()
+	m := assetlogic.New()
 	if m.Get(2001) != 100 || m.Get(3001) != 0 || m.Get(4001) != 0 || m.Get(5001) != 0 {
 		t.Fatalf("初始资源错误: %v", m.Assets)
 	}

@@ -44,13 +44,13 @@ func TestTaskCompLifecycle(t *testing.T) {
 	hub := &task.Hub{}
 	second.AttachTasks(hub)
 	hub.Publish(task.Event{Goal: 91, Count: 1}, 1)
-	if !second.IsDirty() || second.GetData().GetTasks()[1].GetProgress() != 1 || first.GetData().GetTasks()[1].GetProgress() != 0 {
+	if !second.IsDirty() || second.GetData().Tasks[1].Progress != 1 || first.GetData().Tasks[1].Progress != 0 {
 		t.Fatal("恢复或实例隔离错误")
 	}
 	snapshot := second.BindSnapshot()
 	snapshot.Publish(task.Event{Goal: 91, Count: 1}, 1)
 	snapshot.Close()
-	if second.GetData().GetTasks()[1].GetProgress() != 1 {
+	if second.GetData().Tasks[1].Progress != 1 {
 		t.Fatal("快照修改真实进度")
 	}
 	if err := second.Load([]byte{1}); err == nil {
@@ -84,7 +84,7 @@ func TestCommonTaskHandler(t *testing.T) {
 			}
 			m.ClearDirty(m.Revision())
 			hub.Publish(task.Event{Goal: 99, Param: tc.param, Count: tc.count}, 1)
-			if m.GetData().GetTasks()[1].GetProgress() != tc.want || m.IsDirty() != (tc.want > 0) {
+			if m.GetData().Tasks[1].Progress != tc.want || m.IsDirty() != (tc.want > 0) {
 				t.Fatal("进度或标脏错误")
 			}
 		})

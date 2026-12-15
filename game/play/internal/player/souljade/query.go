@@ -1,56 +1,6 @@
 package souljade
 
-import (
-	"slices"
-
-	"github.com/gogu-x/gogs/glconf"
-)
-
-// ValidItem 判断魂玉实例的定义、等级和词条是否符合当前配置。
-func ValidItem(item *Item) bool {
-	if item == nil || glconf.GetSoulJadeCfgNoErr(item.GetConfigID()) == nil {
-		return false
-	}
-	level := glconf.GetValidSoulJadeLevel(item.GetLevel())
-	if level == nil {
-		return false
-	}
-	affixes := item.GetAffixes()
-	if len(affixes) != int(level.GetAffixCount()) {
-		return false
-	}
-	allowed := level.GetAllowedAttributes()
-	seen := make(map[int32]bool)
-	for _, affix := range affixes {
-		attribute, value := affix.GetAttribute(), affix.GetPermille()
-		if affix == nil || seen[attribute] {
-			return false
-		}
-		if effect := glconf.GetSoulJadeEffectAffixCfgNoErr(attribute); effect != nil {
-			if glconf.GetValidSoulJadeEffectAffix(attribute) == nil || value != 0 {
-				return false
-			}
-		} else if !slices.Contains(allowed, attribute) || value <= 0 || value > level.GetRefineMaxPermille() {
-			return false
-		}
-		seen[attribute] = true
-	}
-	return true
-}
-
-// UpgradeCost 返回魂玉从当前等级升到下一级需要的玉髓数量，已满级或配置无效时返回 0。
-func UpgradeCost(item *Item) int64 {
-	level := glconf.GetValidSoulJadeLevel(item.GetLevel())
-	if level == nil || glconf.GetNextSoulJadeLevel(item.GetLevel()) == nil {
-		return 0
-	}
-	return level.GetUpgradeCost()
-}
-
-// EssenceItemID 返回魂玉升级消耗的玉髓资源编号，配置缺失时返回 0。
-func EssenceItemID() uint64 {
-	return uint64(glconf.GetSoulJadeInit().GetEssenceItemID())
-}
+import "sort"
 
 // IsEquipped 判断魂玉实例是否装备在任一槽位上。
 func IsEquipped(mgr *Mgr, instanceID string) bool {
@@ -86,26 +36,16 @@ func AffixIndex(item *Item, attribute int32) int {
 	return -1
 }
 
-// RefinePool 返回洗练指定词条时可抽取的候选项，已排除魂玉上其他词条的属性。
-func RefinePool(item *Item, attribute int32) []glconf.SoulJadeRefineCandidate {
-	retained := make(map[int32]bool)
-	for _, affix := range item.GetAffixes() {
-		if affix.GetAttribute() != attribute {
-			retained[affix.GetAttribute()] = true
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(glconf.GetSoulJadeRefinePool(item.GetLevel())), func(c glconf.SoulJadeRefineCandidate) bool {
-		return retained[c.GetID()]
-	})
-}
+// SlotItemID 返回槽位中记录的实例编号，空槽位返回空字符串。
+func (mgr *Mgr) SlotItemID(slot int32) string { return mgr.GetSlots()[slot] }
 
-// ItemBuffs 返回魂玉实例的属性词条，键为 BuffCfg.id，效果词条不计入。
-func ItemBuffs(item *Item) map[int32]int64 {
-	buffs := make(map[int32]int64, len(item.GetAffixes()))
-	for _, affix := range item.GetAffixes() {
-		if glconf.GetSoulJadeEffectAffixCfgNoErr(affix.GetAttribute()) == nil {
-			buffs[affix.GetAttribute()] += int64(affix.GetPermille())
-		}
+// SortedItemIDs 按实例编号升序返回存档中的键。
+func (mgr *Mgr) SortedItemIDs() []string {
+	items := mgr.GetItems()
+	keys := make([]string, 0, len(items))
+	for key := range items {
+		keys = append(keys, key)
 	}
-	return buffs
+	sort.Strings(keys)
+	return keys
 }

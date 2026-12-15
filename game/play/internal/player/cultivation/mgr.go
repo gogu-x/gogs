@@ -1,20 +1,5 @@
 package cultivation
 
-import (
-	"github.com/gogu-x/gogs/game/play/internal/player/asset"
-	"github.com/gogu-x/gogs/game/play/internal/player/role"
-)
-
-// Player 提供修炼模块需要的玩家内存数据。
-type Player interface {
-	GetUID() uint64
-	GetRoleMgr() *role.Mgr
-	GetCultivationMgr() *Mgr
-	SetCultivationMgr(*Mgr)
-	GetAssetMgr() *asset.Mgr
-	MarkDirty()
-}
-
 // Mgr 保存角色境界和修为。
 // +deepcopy-gen=true
 //
@@ -28,4 +13,16 @@ type Mgr struct {
 // New 创建处于初始境界的修炼数据，结算起点为 stamp。
 func New(realmID int32, stamp int64) *Mgr {
 	return &Mgr{RealmID: realmID, Updated: stamp}
+}
+
+// ApplySettlement 一起写入结算后的修为和时间。
+func (m *Mgr) ApplySettlement(progress float64, stamp int64) {
+	m.SetProgress(progress)
+	m.SetUpdated(stamp)
+}
+
+// AdvanceRealm 更新境界并重置该境界的修为。
+func (m *Mgr) AdvanceRealm(next int32) {
+	m.SetRealmID(next)
+	m.SetProgress(0)
 }

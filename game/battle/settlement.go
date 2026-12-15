@@ -28,3 +28,16 @@ type Settlement struct {
 	Checksum     string
 	Participants []Participant
 }
+
+// IsParticipant 判断结算记录中的参战玩家是否包含指定玩家。
+func (s *Settlement) IsParticipant(uid uint64) bool {
+	if s == nil {
+		return false
+	}
+	for _, participant := range s.Participants {
+		if participant.UID == uid {
+			return true
+		}
+	}
+	return false
+}

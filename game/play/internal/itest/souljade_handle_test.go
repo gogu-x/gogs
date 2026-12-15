@@ -7,7 +7,8 @@ import (
 	"github.com/gogu-x/gogs/def"
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
-	"github.com/gogu-x/gogs/game/play/internal/player"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
+	jadelogic "github.com/gogu-x/gogs/game/play/internal/logic/souljade"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
@@ -58,10 +59,12 @@ func TestUpgradeSoulJadeRepliesDataOnlyOnSuccess(t *testing.T) {
 	agent := newRecorder(def.SessionAgentName(testUID))
 	spawnRecorder(t, agent)
 
-	data := player.NewPlayerData(testUID)
+	data := logic.NewPlayerData(testUID)
 	data.GetAssetMgr().Add(testEssenceID, 10)
 	data.GetAssetMgr().PackChanges()
-	data.GetSoulJadeMgr().GetItems()["j1"] = &souljade.Item{ID: "j1", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}
+	if !data.GetSoulJadeMgr().AddItem(&souljade.Item{ID: "j1", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}) {
+		t.Fatal("初始化测试魂玉失败")
+	}
 	actor := &core.PlayerActor{UID: testUID, Player: data, Boot: playinternal.InitRoutes}
 	pid := tree.SpawnOne(actor)
 	t.Cleanup(func() { tree.Stop(pid) })
@@ -93,5 +96,22 @@ func TestUpgradeSoulJadeRepliesDataOnlyOnSuccess(t *testing.T) {
 	case extra := <-agent.received:
 		t.Fatalf("失败时不应推送资源: %v", extra)
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// TestUpgradeWithZeroCost 验证旧存档缺少公共资源时可以完成免费升级。
+func TestUpgradeWithZeroCost(t *testing.T) {
+	installSoulJadeConfig(t)
+	first := *glconf.GetValidSoulJadeLevel(1)
+	first.UpgradeCost = 0
+	if err := glconf.SetSoulJadeLevelCfgForTest([]*glconf.SoulJadeLevelCfg{&first, glconf.GetValidSoulJadeLevel(2)}); err != nil {
+		t.Fatal(err)
+	}
+	p := logic.NewPlayerData(testUID)
+	p.SetAssetMgr(nil)
+	item := &souljade.Item{ID: "jade", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}}}
+	p.GetSoulJadeMgr().AddItem(item)
+	if code := jadelogic.Upgrade(p, item.GetID()); code != pb_common.ErrCode_OK || item.GetLevel() != 2 {
+		t.Fatalf("免费升级失败: code=%v level=%v", code, item.GetLevel())
 	}
 }

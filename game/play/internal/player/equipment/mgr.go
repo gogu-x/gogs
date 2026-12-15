@@ -31,7 +31,7 @@ func (m *Mgr) AddItem(item *Item) bool {
 	return true
 }
 
-// Get 返回指定装备的副本。
+// Get 返回管理器持有的指定装备实例。
 func (m *Mgr) Get(id string) (*Item, bool) {
 	if m == nil || id == "" {
 		return nil, false
@@ -40,11 +40,10 @@ func (m *Mgr) Get(id string) (*Item, bool) {
 	if !ok || item == nil || item.ID != id {
 		return nil, false
 	}
-	copyItem := *item
-	return &copyItem, true
+	return item, true
 }
 
-// GetItems 返回装备实例副本列表。
+// GetItems 返回新的列表，其中的指针指向管理器持有的装备实例。
 func (m *Mgr) GetItems() []*Item {
 	if m == nil {
 		return nil
@@ -52,8 +51,7 @@ func (m *Mgr) GetItems() []*Item {
 	items := make([]*Item, 0, len(m.Items))
 	for _, item := range m.Items {
 		if item != nil {
-			copyItem := *item
-			items = append(items, &copyItem)
+			items = append(items, item)
 		}
 	}
 	return items

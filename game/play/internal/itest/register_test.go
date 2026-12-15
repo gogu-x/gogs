@@ -7,6 +7,7 @@ import (
 
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
+	"github.com/gogu-x/gogs/game/play/internal/logic"
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/tree"
@@ -28,7 +29,7 @@ func spawnPlayerActor(t *testing.T, boot func(*core.PlayerActor)) tree.PID {
 	t.Helper()
 	actor := &core.PlayerActor{
 		UID:    testUID,
-		Player: player.NewPlayerData(testUID),
+		Player: logic.NewPlayerData(testUID),
 		Boot:   boot,
 	}
 	pid := tree.SpawnOne(actor)
