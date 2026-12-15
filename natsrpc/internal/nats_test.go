@@ -10,6 +10,7 @@ import (
 	"github.com/gogu-x/gogs/pb/sspb"
 	"github.com/gogu-x/tree"
 	"github.com/gogu-x/tree/tlog"
+	natsgo "github.com/nats-io/nats.go"
 )
 
 func TestMain(m *testing.M) {
@@ -242,6 +243,7 @@ func TestOnStopIsNilSafe(t *testing.T) {
 	ns.OnStop(nil)
 }
 
+// TestNatsBurstBufferConfiguration 验证同步订阅通道、待处理消息上限和邮箱容量匹配。
 func TestNatsBurstBufferConfiguration(t *testing.T) {
 	ns := NewActor("Game", 1, 1, "")
 	if got := ns.MailboxSize(); got != natsActorMailboxCapacity || got <= 128 {
@@ -249,6 +251,13 @@ func TestNatsBurstBufferConfiguration(t *testing.T) {
 	}
 	if natsPendingMessageLimit < ns.MailboxSize() {
 		t.Fatalf("pending message limit %d is smaller than actor mailbox %d", natsPendingMessageLimit, ns.MailboxSize())
+	}
+	opts := natsgo.GetDefaultOptions()
+	if err := natsSyncQueueOption()(&opts); err != nil {
+		t.Fatal(err)
+	}
+	if opts.SubChanLen != natsPendingMessageLimit {
+		t.Fatalf("同步订阅通道容量为 %d，期望 %d", opts.SubChanLen, natsPendingMessageLimit)
 	}
 	if natsPendingByteLimit < 1024*1024 {
 		t.Fatalf("pending byte limit is unexpectedly small: %d", natsPendingByteLimit)

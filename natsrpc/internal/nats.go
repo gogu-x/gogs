@@ -17,7 +17,7 @@ import (
 
 const (
 	natsRequestTimeout       = timer.TimerType(1)
-	natsPendingMessageLimit  = 64 * 1024
+	natsPendingMessageLimit  = natsActorMailboxCapacity
 	natsPendingByteLimit     = 64 * 1024 * 1024
 	natsActorMailboxCapacity = 1000000
 )
@@ -79,8 +79,14 @@ func (ns *Nats) Name() string { return def.Nats }
 // report) while preserving actor ordering and backpressure.
 func (ns *Nats) MailboxSize() int { return natsActorMailboxCapacity }
 
+// natsSyncQueueOption 设置同步订阅的实际通道容量，SetPendingLimits 不会扩容通道。
+func natsSyncQueueOption() natsgo.Option {
+	return natsgo.SyncQueueLen(natsPendingMessageLimit)
+}
+
+// OnInit 建立 NATS 连接并启动本节点的订阅和请求超时管理。
 func (ns *Nats) OnInit(ctx tree.Context) {
-	nc, err := natsgo.Connect(ns.natsURl)
+	nc, err := natsgo.Connect(ns.natsURl, natsSyncQueueOption())
 	if err != nil {
 		panic(err)
 	}
