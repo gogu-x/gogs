@@ -1,0 +1,41 @@
+[package]
+name = "codex-peer"
+version = "0.1.16"
+edition = "2021"
+description = "Let Codex sessions on different machines talk to each other, peer to peer."
+
+[[bin]]
+name = "codex-peer"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+dirs = "5"
+dunce = "1"
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+icu_properties = "2"
+rand = "0.8"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tiny_http = "0.12"
+toml = "0.8"
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+which = "6"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

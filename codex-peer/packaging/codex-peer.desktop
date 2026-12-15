@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Codex Peer
+GenericName=Codex 点对点协作工具
+Comment=让不同电脑上的 Codex 会话直接互相对话
+Exec=/usr/bin/codex-peer
+Icon=codex-peer
+Terminal=false
+Categories=Development;Network;Utility;
+Keywords=codex;ai;mcp;peer;
+StartupWMClass=codex-peer
