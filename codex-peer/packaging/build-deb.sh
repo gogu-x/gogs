@@ -21,6 +21,7 @@ mkdir -p \
   "$STAGE/usr/share/icons/hicolor/scalable/apps"
 
 install -m 0755 "$BIN" "$STAGE/usr/bin/$PKG"
+install -Dm 0644 "$ROOT/skills/peer-work/SKILL.md" "$STAGE/usr/share/$PKG/skills/peer-work/SKILL.md"
 install -m 0644 "$ROOT/packaging/$PKG.desktop" "$STAGE/usr/share/applications/$PKG.desktop"
 install -m 0644 "$ROOT/packaging/$PKG.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/$PKG.svg"
 

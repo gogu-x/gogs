@@ -93,14 +93,24 @@ pub fn health(cfg: &Config, peer: &str) -> Result<PeerHealth> {
 }
 
 pub fn get_task(cfg: &Config, peer: &str, task_id: &str) -> Result<Value> {
+    let task_id = uuid::Uuid::parse_str(task_id)?;
     call(cfg, peer, "GET", &format!("/v1/tasks/{task_id}"), None)
 }
 
+pub fn answer(cfg:&Config, store:&Store, peer:&str, id:&str, question:&str, revision:u64, text:&str)->Result<Value>{
+    let id=uuid::Uuid::parse_str(id)?;
+    let response=call(cfg,peer,"POST",&format!("/v1/tasks/{id}/answer"),
+        Some(json!({"question_id":question,"revision":revision,"answer":text})))?;
+    store.remember_progress(peer,&response)?;
+    Ok(response)
+}
+
 pub fn cancel(cfg: &Config, peer: &str, task_id: &str) -> Result<Value> {
+    let task_id = uuid::Uuid::parse_str(task_id)?;
     call(cfg, peer, "POST", &format!("/v1/tasks/{task_id}/cancel"), None)
 }
 
-fn finished(v: &Value) -> bool {
+pub fn finished(v: &Value) -> bool {
     matches!(v["status"].as_str(), Some("done" | "error" | "cancelled"))
 }
 
@@ -110,28 +120,51 @@ pub fn wait_task(
     store: Option<&Store>,
     peer: &str,
     task_id: &str,
-    message: &str,
+    initial_mcp_call: bool,
     wait: Duration,
     cancel_flag: Option<&AtomicBool>,
+    approval: Option<&AtomicBool>,
 ) -> Result<Value> {
-    let start = Instant::now();
+    let mut elapsed = Duration::ZERO;
+    let mut last = Instant::now();
+    let mut waiting = false;
     loop {
         if cancel_flag.is_some_and(|f| f.load(Ordering::SeqCst)) {
+            if !initial_mcp_call { bail!("已停止查询"); }
             let _ = cancel(cfg, peer, task_id);
             bail!("调用端已取消，已通知对方停止任务 {task_id}");
         }
         let v = get_task(cfg, peer, task_id)?;
+        if v["progress"].is_string() {
+            if let Some(store)=store {store.remember_progress(peer,&v)?;}
+            return Ok(v);
+        }
+        if !waiting || cancel_flag.is_some() {
+            elapsed += last.elapsed();
+        }
+        last = Instant::now();
+        waiting = v["status"] == "waiting_approval";
+        if let Some(state) = approval {
+            state.store(waiting, Ordering::SeqCst);
+        } else if waiting && initial_mcp_call {
+            // MCP 首次发起时尽快返回任务 ID。桌面和命令行继续等待原任务。
+            if let Some(s)=store {let _=s.follow_pending(peer,task_id);}
+            return Ok(v);
+        }
         if finished(&v) {
+            if let Some(s)=store {let _=s.stop_pending(peer,task_id);}
             if let (Some(s), Some(tid), Some("done")) = (store, v["thread_id"].as_str(), v["status"].as_str()) {
-                let _ = s.record_outbound(peer, tid, message);
+                let _ = s.record_outbound(peer, task_id, tid);
             }
             return Ok(v);
         }
-        if start.elapsed() >= wait {
+        if elapsed >= wait {
+            if let Some(s)=store {let _=s.follow_pending(peer,task_id);}
             return Ok(v);
         }
         for _ in 0..7 {
             if cancel_flag.is_some_and(|f| f.load(Ordering::SeqCst)) {
+                if !initial_mcp_call { bail!("已停止查询"); }
                 let _ = cancel(cfg, peer, task_id);
                 bail!("调用端已取消，已通知对方停止任务 {task_id}");
             }
@@ -151,7 +184,7 @@ pub struct AskArgs<'a> {
 }
 
 pub fn ask(cfg: &Config, store: Option<&Store>, a: AskArgs) -> Result<Value> {
-    ask_cancellable(cfg, store, a, None, |_| {})
+    ask_cancellable(cfg, store, a, None, |_| {}, None)
 }
 
 pub fn ask_cancellable<F: FnOnce(&str)>(
@@ -160,6 +193,7 @@ pub fn ask_cancellable<F: FnOnce(&str)>(
     a: AskArgs,
     cancel_flag: Option<&AtomicBool>,
     on_task_id: F,
+    approval: Option<&AtomicBool>,
 ) -> Result<Value> {
     if cancel_flag.is_some_and(|f| f.load(Ordering::SeqCst)) {
         bail!("调用端已取消");
@@ -173,13 +207,15 @@ pub fn ask_cancellable<F: FnOnce(&str)>(
     });
     let v = call(cfg, a.peer, "POST", "/v1/ask", Some(body))?;
     let task_id = v["task_id"].as_str().ok_or_else(|| anyhow!("对方返回缺少 task_id"))?.to_string();
+    if let Some(s) = store { let _ = s.track_outbound(a.peer, &task_id, a.message); }
     on_task_id(&task_id);
     if cancel_flag.is_some_and(|f| f.load(Ordering::SeqCst)) {
         let _ = cancel(cfg, a.peer, &task_id);
         bail!("调用端已取消，已通知对方停止任务 {task_id}");
     }
     if a.wait.is_zero() {
+        if let Some(s)=store {let _=s.follow_pending(a.peer,&task_id);}
         return Ok(v);
     }
-    wait_task(cfg, store, a.peer, &task_id, a.message, a.wait, cancel_flag)
+    wait_task(cfg, store, a.peer, &task_id, cancel_flag.is_some(), a.wait, cancel_flag, approval)
 }

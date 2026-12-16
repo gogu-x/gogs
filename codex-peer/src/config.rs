@@ -40,6 +40,7 @@ pub struct Config {
     pub auto_open_codex: bool,
     /// Show non-intrusive OS desktop notifications when requests arrive or finish
     pub desktop_notify: bool,
+    pub approvals: crate::approval::Policy,
     pub max_concurrency: usize,
     pub turn_timeout_sec: u64,
     pub max_turns_per_thread: u32,
@@ -83,6 +84,7 @@ impl Default for Config {
             default_backend: "codex".into(),
             auto_open_codex: false,
             desktop_notify: true,
+            approvals: Default::default(),
             max_concurrency: 2,
             turn_timeout_sec: 600,
             max_turns_per_thread: 50,

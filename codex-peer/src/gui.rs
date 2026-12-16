@@ -13,6 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+mod approval;
+#[cfg(target_os = "linux")]
+pub use approval::wayland::run_dialog;
 mod cli;
 mod conversations;
 mod model_picker;
@@ -20,6 +23,7 @@ mod overview;
 mod settings;
 mod style;
 mod window;
+mod workflow;
 use egui::{vec2, Frame, ScrollArea, TextEdit, Ui};
 use style::*;
 
@@ -91,6 +95,8 @@ struct App {
     chat_log: Arc<Mutex<Vec<ChatLine>>>,
     chat_thread_out: Arc<Mutex<Option<String>>>,
     chat_busy: Arc<AtomicBool>,
+    chat_approval: Arc<AtomicBool>,
+    progress: workflow::Progress,
 }
 
 pub fn run() -> Result<()> {
@@ -98,6 +104,8 @@ pub fn run() -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title(APP_NAME)
             .with_decorations(!window::custom_frame())
+            // X11 的子窗口和主窗口共用同一套 GL 配置。
+            .with_transparent(cfg!(target_os = "linux") && !window::custom_frame())
             .with_inner_size([1100.0, 780.0])
             .with_min_inner_size([720.0, 480.0]),
         ..Default::default()
@@ -175,6 +183,12 @@ impl App {
         let cfg = Config::load_or_default();
         let store = Arc::new(Store::open(&db_path()).expect("无法打开数据库"));
         let mut app = Self::with_store(cfg, store, first_run);
+        app.engine.approvals.attach(cc.egui_ctx.clone());
+        workflow::watch(&app.engine, &cc.egui_ctx, app.progress.offline());
+        #[cfg(target_os = "linux")]
+        if window::custom_frame() {
+            approval::wayland::listen(&app.engine);
+        }
         if first_run {
             app.notify("首次使用：请先填写本机名、监听地址和允许访问的目录，然后点「保存设置」", true);
         } else {
@@ -231,6 +245,8 @@ impl App {
             chat_log: Arc::new(Mutex::new(vec![])),
             chat_thread_out: Arc::new(Mutex::new(None)),
             chat_busy: Arc::new(AtomicBool::new(false)),
+            chat_approval: Default::default(),
+            progress: Default::default(),
         }
     }
 
@@ -318,6 +334,16 @@ impl App {
             window::title_bar(ctx);
         }
         self.engine.reload_if_changed();
+        if let Some(err) = self.server_err.clone() {
+            egui::TopBottomPanel::top("listener_error").show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(RED, format!("本窗口（{}）未接收请求 · {err}", server::VERSION));
+                    if ui.button("重试接收").clicked() {
+                        self.start_server();
+                    }
+                });
+            });
+        }
         self.sidebar(ctx, compact, custom);
         if let Some((msg, ok, at)) = &self.toast {
             if at.elapsed() > Duration::from_secs(7) {
@@ -443,8 +469,15 @@ impl App {
                     }
                 });
             });
+        self.workflow_tick(ctx);
         if custom {
             window::resize_edges(ctx);
+        }
+        if custom {
+            #[cfg(target_os = "linux")]
+            self.show_inline_approval(ctx);
+        } else {
+            self.show_approval(ctx);
         }
     }
 }
@@ -466,7 +499,8 @@ impl eframe::App for App {
         self.render(ctx);
     }
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        Color32::WHITE.to_normalized_gamma_f32()
+        // 主界面由面板铺满，独立审批窗的圆角外需要透明。
+        [0.; 4]
     }
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         for job in &mut self.cli_jobs {
@@ -592,6 +626,110 @@ mod tests {
         assert!(app.chat_input.is_empty() && app.chat_thread.is_empty());
         assert!(app.chat_backend.is_empty() && app.chat_cwd.is_empty());
         assert!(app.chat_thread_out.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn approval_modal_click_at_minimum_window_size() {
+        let app = fixture();
+        let ctx = egui::Context::default();
+        setup(&ctx);
+        app.engine.approvals.attach(ctx.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = dunce::canonicalize(dir.path()).unwrap().display().to_string();
+        app.cfg.write().unwrap().allowed_dirs = vec![cwd.clone()];
+        let task = Task {
+            id: "gui".into(), peer: "demo".into(), cwd, sandbox: "read-only".into(),
+            status: "running".into(), backend: "codex".into(), message: "检查状态".repeat(200),
+            ..Default::default()
+        };
+        app.store.create_task(&task).unwrap();
+        let identity = app.cfg.read().unwrap().peers["demo"].inbound_token_sha256.clone();
+        let turn = crate::approval::Turn::new(app.engine.approvals.clone(), app.store.clone(), app.cfg.clone(), &task, identity);
+        let mut approvals = crate::approval::CodexApprovals::default();
+        let request = serde_json::json!({"id":1, "method":"item/commandExecution/requestApproval",
+            "params":{"threadId":"th","turnId":"t","command":"git status"}});
+        approvals.handle(&request, "th", "t", Some(&turn));
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(720.,480.));
+        let frame = |events|ctx.run(egui::RawInput {
+            screen_rect: Some(screen), events, ..Default::default()
+        }, |c| app.show_approval(c));
+        for _ in 0..3 { let _ = frame(vec![]); }
+        let out = frame(vec![]);
+        let pos = out.shapes.iter().find_map(|s| {
+            if let egui::Shape::Text(t) = &s.shape {
+                if t.galley.text() == "仅允许本次" { return Some(t.visual_bounding_rect().center()); }
+            }
+            None
+        }).expect("找不到单次审批按钮");
+        assert!(screen.contains(pos));
+        for pressed in [true,false] {
+            let _ = frame(vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton {
+                pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE
+            }]);
+        }
+        assert_eq!(approvals.poll()[0]["result"]["decision"], "accept");
+    }
+
+    #[test]
+    fn desktop_approval_close_denies_only_the_shown_request() {
+        let app = fixture();
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        app.engine.approvals.attach(ctx.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = dunce::canonicalize(dir.path()).unwrap().display().to_string();
+        app.cfg.write().unwrap().allowed_dirs = vec![cwd.clone()];
+        let task = Task {
+            id: "desktop".into(), peer: "demo".into(), cwd, sandbox: "read-only".into(),
+            status: "running".into(), backend: "codex".into(), ..Default::default()
+        };
+        app.store.create_task(&task).unwrap();
+        let identity = app.cfg.read().unwrap().peers["demo"].inbound_token_sha256.clone();
+        let turn = crate::approval::Turn::new(app.engine.approvals.clone(), app.store.clone(), app.cfg.clone(), &task, identity);
+        let mut approvals = crate::approval::CodexApprovals::default();
+        for id in [1, 2] {
+            let req = serde_json::json!({"id":id, "method":"item/commandExecution/requestApproval",
+                "params":{"threadId":"th","turnId":"t","command":"git status"}});
+            approvals.handle(&req, "th", "t", Some(&turn));
+        }
+        let root = egui::ViewportId::ROOT;
+        let desktop = || {
+            let mut input = egui::RawInput::default();
+            input.viewports.get_mut(&root).unwrap().minimized = Some(true);
+            ctx.run(input, |c| app.show_approval(c)).viewport_output
+        };
+        let first = desktop();
+        let (&id, window) = first.iter().find(|(id, _)| **id != root).unwrap();
+        assert_eq!(first.len(), 2);
+        assert_eq!(window.builder.window_level, Some(egui::WindowLevel::AlwaysOnTop));
+        assert_eq!(window.builder.active, Some(false));
+        assert_eq!(window.builder.decorations, Some(false));
+        assert_eq!(window.builder.position, None);
+        assert_eq!(window.builder.transparent, Some(true));
+        assert_eq!(window.builder.taskbar, Some(false));
+        assert_eq!(window.builder.inner_size, Some(vec2(480., 232.)));
+        assert_eq!(window.builder.min_inner_size, window.builder.max_inner_size);
+        assert!(!first[&root].commands.iter().any(|cmd| matches!(cmd,
+            egui::ViewportCommand::Focus | egui::ViewportCommand::RequestUserAttention(_)
+        )));
+        let cb = window.viewport_ui_cb.as_ref().unwrap();
+        let mut close = egui::RawInput {viewport_id: id, ..Default::default()};
+        let info = close.viewports.entry(id).or_default();
+        info.parent = Some(root);
+        info.events.push(egui::ViewportEvent::Close);
+        let _ = ctx.run(close.clone(), |c| cb(c));
+        let replies = approvals.poll();
+        assert_eq!(replies.len(), 1);
+        assert_eq!(replies[0]["id"], 1);
+        assert_eq!(replies[0]["result"]["decision"], "decline");
+        let second = desktop();
+        assert_eq!(second.len(), 2);
+        assert!(!second.contains_key(&id));
+        let _ = ctx.run(close, |c| cb(c));
+        assert!(approvals.poll().is_empty());
+        assert_eq!(app.engine.approvals.front().unwrap().1, 1);
+        turn.stop();
+        assert_eq!(desktop().len(), 1);
     }
 
     #[test]

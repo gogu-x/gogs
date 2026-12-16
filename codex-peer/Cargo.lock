@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "codex-peer"
-version = "0.1.16"
+version = "0.1.25"
 dependencies = [
  "anyhow",
  "base64",

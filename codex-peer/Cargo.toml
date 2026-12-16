@@ -1,6 +1,6 @@
 [package]
 name = "codex-peer"
-version = "0.1.16"
+version = "0.1.25"
 edition = "2021"
 description = "Let Codex sessions on different machines talk to each other, peer to peer."
 

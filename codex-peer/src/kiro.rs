@@ -1,11 +1,9 @@
 //! Kiro CLI 的 ACP 会话。每轮独立启动，权限取本次请求，不沿用上次的可写设置。
-use crate::executor::TurnResult;
-use anyhow::{bail, ensure, Context, Result};
-use serde_json::{json, Value};
-use std::io::{BufRead, Write};
+use anyhow::{ensure, Context, Result};
+use serde_json::json;
 use std::path::Path;
 
-const AGENT: &str = "codex-peer-workspace";
+pub const AGENT: &str = "codex-peer-workspace";
 pub const ARGS: &[&str] = &["acp", "--agent-engine", "v2", "--agent", AGENT];
 
 pub fn check_args(args: &[String]) -> Result<()> {
@@ -22,7 +20,7 @@ pub fn check_args(args: &[String]) -> Result<()> {
 }
 
 // 启动目录承载临时规则，实际工作目录通过 session/new 或 session/load 指定。
-pub fn profile(cwd: &Path, sandbox: &str) -> Result<tempfile::TempDir> {
+pub fn profile(cwd: &Path, sandbox: &str, interactive: bool) -> Result<tempfile::TempDir> {
     let root = dunce::canonicalize(cwd)?;
     let path = root
         .to_str()
@@ -62,6 +60,9 @@ pub fn profile(cwd: &Path, sandbox: &str) -> Result<tempfile::TempDir> {
             "read": files, "grep": files, "glob": files
         }
     });
+    if interactive {
+        agent["prompt"] = json!("只在当前工作目录内操作。可以使用组合命令和管道，完整提交给执行方审批，遵守本轮读写限制。查询分支用 git branch --show-current，最近提交的短哈希和标题用 git log -1 --oneline，查看提交用 git show --stat HEAD 或 git show HEAD。禁止删除操作，不要绕过拒绝。没有授权时只返回已核实的结果。");
+    }
     if sandbox == "workspace-write" {
         agent["tools"].as_array_mut().unwrap().push(json!("write"));
         agent["toolsSettings"]["write"] = files;
@@ -73,173 +74,11 @@ pub fn profile(cwd: &Path, sandbox: &str) -> Result<tempfile::TempDir> {
     Ok(tmp)
 }
 
-fn send(out: &mut impl Write, msg: Value) -> Result<()> {
-    writeln!(out, "{msg}")?;
-    out.flush()?;
-    Ok(())
-}
-
-// 错误会回传给发起方，只记录操作类型，不转发命令参数、路径或工具输出。
-fn permission_label(call: &Value) -> &'static str {
-    let command = call["rawInput"]["command"].as_str().or_else(|| call["title"].as_str());
-    if let Some(command) = command {
-        let mut words = command.split_whitespace();
-        if words.next() == Some("git") {
-            let mut sub = words.next();
-            if sub == Some("-C") {
-                words.next();
-                sub = words.next();
-            }
-            return match sub {
-                Some("ls-remote") => "git ls-remote",
-                Some("status") => "git status",
-                Some("branch") => "git branch",
-                Some("log") => "git log",
-                Some("diff") => "git diff",
-                Some("show") => "git show",
-                _ => "Git 命令",
-            };
-        }
-    }
-    match call["kind"].as_str() {
-        Some("read") => "文件读取",
-        Some("search") => "文件搜索",
-        Some("edit" | "delete" | "move") => "文件修改",
-        Some("execute") => "命令执行",
-        _ => "工具调用",
-    }
-}
-
-fn check_stop(reason: &Value, denied: &[&str]) -> Result<()> {
-    match reason.as_str() {
-        Some("end_turn") => Ok(()),
-        Some("refusal" | "cancelled") if !denied.is_empty() => bail!(
-            "Kiro 本轮中断。接收端的工具权限未允许以下操作：{}。文件写入和命令执行权限分别控制。",
-            denied.join("、")
-        ),
-        Some("refusal") => bail!("Kiro 拒绝了本轮请求（refusal），本轮未拦截工具授权请求。"),
-        Some("cancelled") => bail!("Kiro 取消了本轮请求"),
-        Some("max_tokens") => bail!("Kiro 回复达到长度上限，请缩小问题范围"),
-        Some("max_turn_requests") => bail!("Kiro 本轮达到请求次数上限，请拆分任务"),
-        _ => bail!("Kiro 回复中断，未识别的结束原因"),
-    }
-}
-
-pub fn converse(
-    mut input: impl BufRead,
-    mut out: impl Write,
-    cwd: &Path,
-    prompt: &str,
-    thread: Option<&str>,
-) -> Result<TurnResult> {
-    let mut turn = TurnResult::default();
-    let mut denied = Vec::new();
-    let mut session = json!({"cwd":cwd,"mcpServers":[]});
-    let method = if let Some(id) = thread {
-        uuid::Uuid::parse_str(id).context("Kiro 会话编号无效")?;
-        session["sessionId"] = json!(id);
-        "session/load"
-    } else {
-        "session/new"
-    };
-    for (id, method, params) in [
-        (1, "initialize", json!({"protocolVersion":1,"clientCapabilities":{}})),
-        (2, method, session),
-        (3, "session/prompt", json!({"prompt":[{"type":"text","text":prompt}]})),
-    ] {
-        let mut params = params;
-        if id == 3 {
-            params["sessionId"] = json!(turn.thread_id);
-        }
-        send(
-            &mut out,
-            json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}),
-        )?;
-        loop {
-            let mut line = String::new();
-            ensure!(
-                input.read_line(&mut line)? > 0,
-                "Kiro 会话连接中断，请检查登录状态及 CLI 版本"
-            );
-            let v: Value = serde_json::from_str(&line).context("无法解析 Kiro ACP 响应")?;
-            if let Some(event) = v["method"].as_str() {
-                if event == "session/request_permission" {
-                    // 只归因于本次请求，忽略加载历史会话时的事件。
-                    let params = &v["params"];
-                    if id == 3 && (params["sessionId"].is_null() || params["sessionId"] == turn.thread_id) {
-                        let label = permission_label(&params["toolCall"]);
-                        if !denied.contains(&label) {
-                            denied.push(label);
-                        }
-                    }
-                    // 超出预设范围的操作一律拒绝，不能替本机用户同意。
-                    send(
-                        &mut out,
-                        json!({"jsonrpc":"2.0","id":v["id"],"result":{"outcome":{"outcome":"cancelled"}}}),
-                    )?;
-                } else if event == "session/update" && id == 3 && v["params"]["sessionId"] == turn.thread_id {
-                    // session/load 会回放历史，此处只收本轮输出。
-                    let update = &v["params"]["update"];
-                    match update["sessionUpdate"].as_str() {
-                        Some("agent_message_chunk") => {
-                            if let Some(s) = update["content"]["text"].as_str() {
-                                turn.reply.push_str(s);
-                            }
-                        }
-                        Some("tool_call_update") if update["status"] == "completed" => {
-                            if let Some(cmd) = update["rawInput"]["command"].as_str() {
-                                turn.commands.push(cmd.to_owned());
-                            }
-                            if update["kind"] == "edit" {
-                                if let Some(path) = update["rawInput"]["path"].as_str() {
-                                    turn.files.push(path.to_owned());
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                } else if v.get("id").is_some() {
-                    send(
-                        &mut out,
-                        json!({"jsonrpc":"2.0","id":v["id"],"error":{"code":-32601,"message":"Unsupported method"}}),
-                    )?;
-                }
-                continue;
-            }
-            if v["id"] != id {
-                continue;
-            }
-            if let Some(err) = v.get("error") {
-                bail!(
-                    "Kiro {method} 失败：{}",
-                    err["message"].as_str().unwrap_or("请检查登录与会话状态")
-                );
-            }
-            let result = &v["result"];
-            if id == 2 {
-                ensure!(
-                    result["modes"]["currentModeId"] == AGENT,
-                    "未加载 Kiro 专用权限配置，已停止请求"
-                );
-                let sid = thread
-                    .or_else(|| result["sessionId"].as_str())
-                    .context("Kiro 未返回会话编号")?;
-                uuid::Uuid::parse_str(sid).context("Kiro 会话编号无效")?;
-                turn.thread_id = sid.into();
-            } else if id == 3 {
-                check_stop(&result["stopReason"], &denied)?;
-            }
-            break;
-        }
-    }
-    turn.reply = turn.reply.trim().to_string();
-    ensure!(!turn.reply.is_empty(), "Kiro 未返回文本回复");
-    Ok(turn)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
+    use crate::approval::acp::{check_stop, converse};
     use crate::config::Config;
     use crate::executor::Executor;
     use std::time::Duration;
@@ -258,7 +97,7 @@ mod tests {
     fn profile_uses_only_the_current_turn_permissions() -> Result<()> {
         let workspace = tempfile::tempdir()?;
         for mode in ["workspace-write", "read-only"] {
-            let tmp = profile(workspace.path(), mode)?;
+            let tmp = profile(workspace.path(), mode, false)?;
             let v: Value = serde_json::from_slice(&std::fs::read(
                 tmp.path().join(".kiro/agents/codex-peer-workspace.json"),
             )?)?;
@@ -290,7 +129,7 @@ mod tests {
         .map(|v| format!("{v}\n"))
         .collect::<String>();
         let mut out = Vec::new();
-        let turn = converse(input.as_bytes(), &mut out, Path::new("/test"), "hello", Some(&sid))?;
+        let turn = converse(input.as_bytes(), &mut out, Path::new("/test"), "hello", Some(&sid), None, None)?;
         assert_eq!(turn.thread_id, sid);
         assert_eq!(turn.reply, "new reply");
         let sent = String::from_utf8(out)?;
@@ -320,7 +159,7 @@ mod tests {
         .map(|v| format!("{v}\n"))
         .collect::<String>();
         let mut out = Vec::new();
-        let err = converse(input.as_bytes(), &mut out, Path::new("/test"), "hello", Some(&sid))
+        let err = converse(input.as_bytes(), &mut out, Path::new("/test"), "hello", Some(&sid), None, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("git ls-remote、git status"));
@@ -332,9 +171,9 @@ mod tests {
 
     #[test]
     fn refusal_without_permission_event_is_not_blamed_on_permissions() {
-        let err = check_stop(&json!("refusal"), &[]).unwrap_err().to_string();
+        let err = check_stop("Kiro", &json!("refusal"), &[]).unwrap_err().to_string();
         assert!(err.contains("Kiro 拒绝") && err.contains("未拦截"));
-        assert!(check_stop(&json!("end_turn"), &["git status"]).is_ok());
+        assert!(check_stop("Kiro", &json!("end_turn"), &["git status"]).is_ok());
     }
 
     #[test]
@@ -362,6 +201,7 @@ mod tests {
                 "read-only",
                 tid,
                 Duration::from_secs(80),
+                None,
             )
         };
         let first = run(

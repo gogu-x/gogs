@@ -30,17 +30,20 @@ fn tools() -> Value {
         {
             "name": "ask_peer",
             "description": "给同事电脑上的 AI 助手（Codex / Claude Code / 自定义 CLI）发消息，让它在对方机器上处理问题并返回回复。\
-不带 thread_id 时对方会新开一个会话；想接着上次的对话，请带上之前返回的 thread_id。\
-如果返回 status 为 queued/running，说明任务还没完成，请用 get_reply 继续查询。",
+执行方 AI 根据本机技能和需求自行安排工作；可在消息中明确说“你自行决定”。普通续聊传 thread_id。独立执行期间只用 get_reply 查进度。只有收到业务问题且本人确认后才能用原 task_id、question_id、revision 和 message 回答。\
+如果返回 status 为 queued/running/waiting_approval，说明任务还没完成，请用 get_reply 继续查询。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "peer": {"type": "string", "description": "同事名（来自 list_peers）"},
                     "message": {"type": "string", "description": "要发给对方 AI 的完整请求，要写清楚背景和期望结果"},
                     "thread_id": {"type": "string", "description": "可选，继续之前的会话"},
+                    "task_id":{"type":"string","description":"仅在回答业务问题时传入原任务编号"},
+                    "question_id":{"type":"string","description":"当前待确认问题编号"},
+                    "revision":{"type":"integer","description":"本次问题随附的版本号"},
                     "cwd": {"type": "string", "description": "可选，对方机器上的工作目录（必须在对方允许的目录内）"},
                     "backend": {"type": "string", "description": "可选，仅当用户明确点名要对方使用特定后端（codex / claude / antigravity / kiro / custom）时填写；否则必须省略不传，以使用对方配置的默认后端"},
-                    "write": {"type": "boolean", "description": "可选，请求写权限（对方需授权），默认只读"},
+                    "write": {"type": "boolean", "description": "用户明确要求实际开发或修改文件时传 true，需对方授权。默认只读，“自行决定”本身不授予写权限"},
                     "wait_seconds": {"type": "integer", "description": "可选，最多等待多少秒，默认取配置 mcp_wait_sec"}
                 },
                 "required": ["peer", "message"]
@@ -61,7 +64,7 @@ fn tools() -> Value {
         },
         {
             "name": "cancel_task",
-            "description": "取消对方正在执行的任务。",
+            "description": "取消普通请求。已由执行方独立处理的任务只能由执行方停止。",
             "inputSchema": {
                 "type": "object",
                 "properties": {"peer": {"type": "string"}, "task_id": {"type": "string"}},
@@ -88,6 +91,17 @@ fn req_s<'a>(args: &'a Value, k: &str) -> Result<&'a str> {
 }
 
 fn format_task(peer: &str, v: &Value) -> String {
+    if let Some(progress)=v["progress"].as_str() {
+        let mut text=format!("peer: {peer}\ntask_id: {}\nstatus: {}\n进度：{progress}",s(v,"task_id").unwrap_or(""),s(v,"status").unwrap_or(""));
+        if let Some(q)=v.get("question").filter(|q|q.is_object()) {
+            text+=&format!("\n待发起人确认：{}\n选项：{}\nquestion_id: {}\nrevision: {}\n请转达问题，等本人明确答复后再用 ask_peer 传入 peer、task_id、question_id、revision、message。不要代选。",s(q,"text").unwrap_or(""),q["options"],s(q,"id").unwrap_or(""),v["revision"]);
+        } else if let Some(report)=s(v,"reply") {
+            text+=&format!("\n交付结果：{report}");
+        } else if v["status"]!="cancelled" && v["status"]!="error" {
+            text+="\n执行方独立处理，使用 get_reply 查询原任务即可。";
+        }
+        return text;
+    }
     let status = v["status"].as_str().unwrap_or("?");
     let backend = v["backend"].as_str().unwrap_or("codex");
     let mut out = format!(
@@ -109,6 +123,7 @@ fn format_task(peer: &str, v: &Value) -> String {
             out += "\n\n（如需继续这个对话，调用 ask_peer 时带上上面的 thread_id）";
         }
         "error" | "cancelled" => out += &format!("\nerror: {}", v["error"].as_str().unwrap_or("")),
+        "waiting_approval" => out += "\n正在等待执行方本机审批。请用 get_reply 查询原任务，不要重复提交。",
         _ => out += "\n任务仍在执行，请稍后用 get_reply(peer, task_id) 查询结果。",
     }
     out
@@ -149,6 +164,15 @@ fn call_tool(name: &str, args: &Value, req_key: Option<&str>, inflight: &InFligh
             }
             let peer = req_s(args, "peer")?;
             let message = req_s(args, "message")?;
+            if ["task_id","question_id","revision"].iter().any(|k|args.get(k).is_some()) {
+                if ["thread_id","backend","cwd","write"].iter().any(|k|args.get(k).is_some()){
+                    return Err(anyhow!("业务确认不能指定会话、工具、目录或权限"));
+                }
+                let st=store.as_ref().ok_or_else(||anyhow!("无法打开本地数据库"))?;
+                let v=client::answer(&cfg,st,peer,req_s(args,"task_id")?,req_s(args,"question_id")?,
+                    args["revision"].as_u64().ok_or_else(||anyhow!("缺少 revision"))?,message)?;
+                return Ok(format_task(peer,&v));
+            }
             let cancel_flag = Arc::new(AtomicBool::new(false));
             if let Some(k) = req_key {
                 inflight.lock().unwrap().insert(
@@ -176,6 +200,7 @@ fn call_tool(name: &str, args: &Value, req_key: Option<&str>, inflight: &InFligh
                         }
                     }
                 },
+                None,
             );
             if let Some(k) = req_key {
                 inflight.lock().unwrap().remove(k);
@@ -191,12 +216,13 @@ fn call_tool(name: &str, args: &Value, req_key: Option<&str>, inflight: &InFligh
                     k.to_string(),
                     InFlight {
                         peer: peer.to_string(),
-                        task_id: Some(task_id.to_string()),
+                        // 取消查询仅停止本次等待，不影响执行方。
+                        task_id: None,
                         cancelled: cancel_flag.clone(),
                     },
                 );
             }
-            let res = client::wait_task(&cfg, store.as_ref(), peer, task_id, "", wait_of(args), Some(&cancel_flag));
+            let res = client::wait_task(&cfg, store.as_ref(), peer, task_id, false, wait_of(args), Some(&cancel_flag), None);
             if let Some(k) = req_key {
                 inflight.lock().unwrap().remove(k);
             }
@@ -251,7 +277,7 @@ fn handle(msg: &Value, inflight: &InFlightMap) -> Option<Value> {
                 "protocolVersion": pv,
                 "capabilities": {"tools": {"listChanged": false}},
                 "serverInfo": {"name": "codex-peer", "version": crate::server::VERSION},
-                "instructions": "用 ask_peer 把问题交给同事电脑上的 AI 助手处理；除非用户明确指定后端，否则不要传 backend 参数（留空使用对方默认后端）；继续对话时带上 thread_id。"
+                "instructions": "用 ask_peer 把问题交给同事电脑上的 AI 助手处理；除非用户明确指定后端，否则不要传 backend 参数（留空使用对方默认后端）；普通续聊带 thread_id。各类需求统一用 ask_peer，执行方 AI 按本机技能决定处理流程。独立执行中只查进度，不参与审计和修改。需要业务确认时转交本人，不代选。"
             })
         }
         "ping" => json!({}),

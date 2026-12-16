@@ -5,6 +5,7 @@
 //! * prompt is written to stdin so there are no shell-quoting issues on any OS;
 //! * timeout/cancel kills the whole process tree (process group on Unix, `taskkill /T` on Windows).
 
+use crate::approval::{CodexApprovals, Turn};
 use crate::config::Config;
 use crate::installer::Tool;
 use anyhow::{anyhow, bail, Result};
@@ -344,7 +345,7 @@ pub(crate) fn kill_tree(child: &mut Child) {
 struct AppServer {
     key: (PathBuf, Vec<String>),
     child: Mutex<Child>,
-    stdin: Mutex<ChildStdin>,
+    stdin: Arc<Mutex<ChildStdin>>,
     next_id: AtomicU64,
     alive: Arc<AtomicBool>,
     pending_rpc: Arc<Mutex<HashMap<u64, Sender<serde_json::Value>>>>,
@@ -378,7 +379,7 @@ impl AppServer {
             cmd.creation_flags(0x0800_0000 | 0x0000_0200);
         }
         let mut child = cmd.spawn().map_err(|e| anyhow!("启动常驻 codex app-server 失败（{}）: {e}", bin.display()))?;
-        let stdin = child.stdin.take().unwrap();
+        let stdin = Arc::new(Mutex::new(child.stdin.take().unwrap()));
         let stdout = child.stdout.take().unwrap();
 
         let alive = Arc::new(AtomicBool::new(true));
@@ -386,6 +387,7 @@ impl AppServer {
         let active_turns: Arc<Mutex<HashMap<String, Sender<serde_json::Value>>>> = Arc::new(Mutex::new(HashMap::new()));
 
         {
+            let stdin = stdin.clone();
             let alive = alive.clone();
             let pending_rpc = pending_rpc.clone();
             let active_turns = active_turns.clone();
@@ -402,20 +404,25 @@ impl AppServer {
                                 continue;
                             }
                             let Ok(msg) = serde_json::from_str::<serde_json::Value>(t) else { continue };
-                            if let Some(id) = msg.get("id").and_then(|x| x.as_u64()) {
-                                if let Some(tx) = pending_rpc.lock().unwrap().remove(&id) {
-                                    let _ = tx.send(msg);
-                                }
-                            } else if msg.get("method").is_some() {
+                            // 先看 method，后端发起的请求与客户端 RPC 的 ID 可以重叠。
+                            if msg.get("method").is_some() {
                                 let p = &msg["params"];
-                                let tid = p["threadId"]
-                                    .as_str()
+                                let tid = p["threadId"].as_str()
                                     .or(p["turn"]["threadId"].as_str())
                                     .or(p["thread"]["id"].as_str());
-                                if let Some(tid) = tid {
-                                    if let Some(tx) = active_turns.lock().unwrap().get(tid).cloned() {
-                                        let _ = tx.send(msg);
-                                    }
+                                let tx = tid.and_then(|t| active_turns.lock().unwrap().get(t).cloned());
+                                let undelivered = match tx {
+                                    Some(tx) => tx.send(msg).err().map(|err| err.0),
+                                    None => Some(msg),
+                                };
+                                if let Some(msg) = undelivered.filter(|m| m.get("id").is_some()) {
+                                    let mut out = stdin.lock().unwrap();
+                                    let _ = writeln!(out, "{}", crate::approval::codex::reject(&msg));
+                                    let _ = out.flush();
+                                }
+                            } else if let Some(id) = msg.get("id").and_then(|x| x.as_u64()) {
+                                if let Some(tx) = pending_rpc.lock().unwrap().remove(&id) {
+                                    let _ = tx.send(msg);
                                 }
                             }
                         }
@@ -430,7 +437,7 @@ impl AppServer {
         let srv = Arc::new(Self {
             key,
             child: Mutex::new(child),
-            stdin: Mutex::new(stdin),
+            stdin,
             next_id: AtomicU64::new(1),
             alive,
             pending_rpc,
@@ -580,18 +587,21 @@ impl Executor {
         }
     }
 
-    fn build_claude(cfg: &Config, sandbox: &str, thread_id: Option<&str>) -> Result<(PathBuf, Vec<String>)> {
+    fn build_claude(cfg: &Config, sandbox: &str, thread_id: Option<&str>, interactive: bool) -> Result<(PathBuf, Vec<String>)> {
         let bin = resolve_bin(&cfg.claude_bin, "claude")?;
-        let perm = if sandbox == "workspace-write" { "acceptEdits" } else { "plan" };
+        let perm = if sandbox != "workspace-write" { "plan" } else if interactive { "default" } else { "acceptEdits" };
         let mut args = vec![
             "-p".to_string(),
             "--output-format".into(),
-            "json".into(),
+            if interactive { "stream-json" } else { "json" }.into(),
             "--permission-mode".into(),
             perm.into(),
             "--disallowedTools".into(),
             "mcp__peer__*".into(),
         ];
+        if interactive {
+            args.extend(["--verbose", "--input-format", "stream-json", "--permission-prompt-tool", "stdio"].map(String::from));
+        }
         if let Some(t) = thread_id {
             args.push("--resume".into());
             args.push(t.to_string());
@@ -603,14 +613,11 @@ impl Executor {
     fn build_antigravity(cfg: &Config, sandbox: &str, thread_id: Option<&str>, prompt: &str) -> Result<(PathBuf, Vec<String>)> {
         let bin = resolve_bin(&cfg.agy_bin, "agy")?;
         let mode = if sandbox == "workspace-write" { "accept-edits" } else { "plan" };
-        let settings = r#"{"permissions":{"allow":["command(*)"]}}"#;
         let mut args = vec![
             "--output-format".to_string(),
             "json".into(),
             "--mode".into(),
             mode.into(),
-            "--settings".into(),
-            settings.into(),
         ];
         if let Some(t) = thread_id {
             args.push("--conversation".into());
@@ -668,9 +675,11 @@ impl Executor {
         sandbox: &str,
         thread_id: Option<&str>,
         timeout: Duration,
+        turn: Option<Arc<Turn>>,
     ) -> Result<TurnResult> {
         let srv = self.ensure_app_server(cfg)?;
         let rpc_timeout = Duration::from_secs(60);
+        let policy = if turn.as_ref().is_some_and(|t| t.interactive()) { "on-request" } else { "never" };
         let model = Tool::Codex.split_model(&cfg.codex_extra_args).0;
         let tid = match thread_id {
             Some(t) => {
@@ -681,7 +690,7 @@ impl Executor {
                         "cwd": cwd.display().to_string(),
                         "sandbox": sandbox,
                         "model": model,
-                        "approvalPolicy": "never"
+                        "approvalPolicy": policy
                     }),
                     rpc_timeout,
                 )?;
@@ -694,7 +703,7 @@ impl Executor {
                         "cwd": cwd.display().to_string(),
                         "sandbox": sandbox,
                         "model": model,
-                        "approvalPolicy": "never"
+                        "approvalPolicy": policy
                     }),
                     rpc_timeout,
                 )?;
@@ -712,6 +721,7 @@ impl Executor {
             "turn/start",
             serde_json::json!({
                 "threadId": tid,
+                "approvalPolicy": policy,
                 "model": model,
                 "input": [{"type": "text", "text": prompt}]
             }),
@@ -734,13 +744,15 @@ impl Executor {
 
         let start = Instant::now();
         let mut tr = TurnResult { thread_id: tid.clone(), ..Default::default() };
+        let mut approvals = CodexApprovals::default();
         let mut finals = vec![];
         let mut others = vec![];
-        let result: Result<TurnResult> = loop {
+        let result: Result<TurnResult> = 'events: loop {
             if self.cancelled.lock().unwrap().contains(task_id) {
                 break Err(anyhow!("任务已取消"));
             }
-            let Some(rem) = timeout.checked_sub(start.elapsed()) else {
+            let elapsed = turn.as_ref().map_or_else(|| start.elapsed(), |t| t.elapsed(start));
+            let Some(rem) = timeout.checked_sub(elapsed) else {
                 if !turn_id.is_empty() {
                     let _ = srv.rpc(
                         "turn/interrupt",
@@ -750,48 +762,57 @@ impl Executor {
                 }
                 break Err(anyhow!("codex 执行超时（>{}s），已中断", timeout.as_secs()));
             };
-            match rx.recv_timeout(rem.min(Duration::from_millis(500))) {
-                Ok(msg) => match msg["method"].as_str().unwrap_or("") {
-                    "item/completed" => {
-                        let item = &msg["params"]["item"];
-                        match item["type"].as_str().unwrap_or("") {
-                            "agentMessage" | "agent_message" => {
-                                let text = item["text"].as_str().unwrap_or("").to_string();
-                                if item["phase"].as_str() == Some("final_answer") {
-                                    finals.push(text);
-                                } else {
-                                    others.push(text);
-                                }
-                            }
-                            "commandExecution" | "command_execution" => {
-                                tr.commands.push(item["command"].as_str().unwrap_or("").to_string());
-                            }
-                            "fileChange" | "file_change" => {
-                                if let Some(chs) = item["changes"].as_array() {
-                                    for ch in chs {
-                                        tr.files.push(format!(
-                                            "{} {}",
-                                            ch["kind"].as_str().unwrap_or(""),
-                                            ch["path"].as_str().unwrap_or("")
-                                        ));
+            for reply in approvals.poll() {
+                if let Err(e) = srv.write_json(&reply) { break 'events Err(e); }
+            }
+            match rx.recv_timeout(rem.min(Duration::from_millis(100))) {
+                Ok(msg) => {
+                    if let Some(reply) = approvals.handle(&msg, &tid, &turn_id, turn.as_ref()) {
+                        if let Err(e) = srv.write_json(&reply) { break Err(e); }
+                    }
+                    if msg.get("id").is_some() { continue; }
+                    match msg["method"].as_str().unwrap_or("") {
+                        "item/completed" => {
+                            let item = &msg["params"]["item"];
+                            match item["type"].as_str().unwrap_or("") {
+                                "agentMessage" | "agent_message" => {
+                                    let text = item["text"].as_str().unwrap_or("").to_string();
+                                    if item["phase"].as_str() == Some("final_answer") {
+                                        finals.push(text);
+                                    } else {
+                                        others.push(text);
                                     }
                                 }
+                                "commandExecution" | "command_execution" => {
+                                    tr.commands.push(item["command"].as_str().unwrap_or("").to_string());
+                                }
+                                "fileChange" | "file_change" => {
+                                    if let Some(chs) = item["changes"].as_array() {
+                                        for ch in chs {
+                                            tr.files.push(format!(
+                                                "{} {}",
+                                                ch["kind"].as_str().unwrap_or(""),
+                                                ch["path"].as_str().unwrap_or("")
+                                            ));
+                                        }
+                                    }
+                                }
+                                _ => {}
                             }
-                            _ => {}
                         }
-                    }
-                    "turn/completed" => {
-                        let turn = &msg["params"]["turn"];
-                        let status = turn["status"].as_str().unwrap_or("completed");
-                        tr.reply = finals.pop().or_else(|| others.pop()).unwrap_or_default();
-                        if status != "completed" && tr.reply.is_empty() {
-                            let em = turn["error"]["message"].as_str().unwrap_or(status);
-                            break Err(anyhow!("codex 回合未完成: {em}"));
+                        "turn/completed" => {
+                            let turn = &msg["params"]["turn"];
+                            let status = turn["status"].as_str().unwrap_or("completed");
+                            tr.reply = finals.pop().or_else(|| others.pop()).unwrap_or_default();
+                            if status != "completed" && tr.reply.is_empty() {
+                                let em = turn["error"]["message"].as_str().unwrap_or(status);
+                                break Err(anyhow!("codex 回合未完成: {em}"));
+                            }
+                            break Ok(tr);
                         }
-                        break Ok(tr);
+                        _ => {}
                     }
-                    _ => {}
-                },
+                }
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
                     break Err(anyhow!("常驻 codex app-server 连接中断"));
@@ -818,16 +839,19 @@ impl Executor {
         sandbox: &str,
         thread_id: Option<&str>,
         timeout: Duration,
+        turn: Option<Arc<Turn>>,
     ) -> Result<TurnResult> {
         if self.cancelled.lock().unwrap().remove(task_id) {
             bail!("任务已取消");
         }
         if backend == "codex" {
-            return self.run_codex_app_server(task_id, cfg, prompt, cwd, sandbox, thread_id, timeout);
+            return self.run_codex_app_server(task_id, cfg, prompt, cwd, sandbox, thread_id, timeout, turn);
         }
+        let interactive = turn.as_ref().is_some_and(|t| t.interactive());
+        let mut agy = None;
         let profile = if backend == "kiro" {
             crate::kiro::check_args(&cfg.kiro_extra_args)?;
-            Some(crate::kiro::profile(cwd, sandbox)?)
+            Some(crate::kiro::profile(cwd, sandbox, interactive)?)
         } else {
             None
         };
@@ -838,8 +862,13 @@ impl Executor {
                 (resolve_bin(&cfg.kiro_bin, "kiro-cli")?, args, true)
             }
             "claude" => {
-                let (b, a) = Self::build_claude(cfg, sandbox, thread_id)?;
+                let (b, a) = Self::build_claude(cfg, sandbox, thread_id, interactive)?;
                 (b, a, true)
+            }
+            "antigravity" if interactive => {
+                let (session, flags) = crate::approval::acp::Agy::build(cfg, sandbox)?;
+                agy = Some(session);
+                (resolve_bin(&cfg.agy_bin, "agy")?, flags, true)
             }
             "antigravity" => {
                 let (b, a) = Self::build_antigravity(cfg, sandbox, thread_id, prompt)?;
@@ -873,13 +902,20 @@ impl Executor {
         let mut stdout = child.stdout.take().unwrap();
         let mut stderr = child.stderr.take().unwrap();
         let stdin = child.stdin.take();
-        let mut acp = None;
+        let mut stream = None;
         let mut output = None;
         let mut writer = None;
-        if backend == "kiro" {
+        if backend == "claude" && interactive {
+            let turn = turn.clone().unwrap();
+            let prompt = prompt.to_owned();
+            stream = Some(std::thread::spawn(move || {
+                crate::approval::claude::converse(BufReader::new(stdout), stdin.unwrap(), &prompt, &turn)
+            }));
+        } else if backend == "kiro" || agy.is_some() {
             let (cwd, prompt, thread) = (cwd.to_owned(), prompt.to_owned(), thread_id.map(String::from));
-            acp = Some(std::thread::spawn(move || {
-                crate::kiro::converse(BufReader::new(stdout), stdin.unwrap(), &cwd, &prompt, thread.as_deref())
+            let turn = turn.clone();
+            stream = Some(std::thread::spawn(move || {
+                crate::approval::acp::converse(BufReader::new(stdout), stdin.unwrap(), &cwd, &prompt, thread.as_deref(), turn.as_ref(), agy)
             }));
         } else {
             if let Some(mut stdin) = stdin {
@@ -908,16 +944,17 @@ impl Executor {
             if let Some(st) = child.lock().unwrap().try_wait()? {
                 break st;
             }
-            if acp.as_ref().is_some_and(|t| t.is_finished()) {
+            if stream.as_ref().is_some_and(|t| t.is_finished()) {
                 kill_tree(&mut child.lock().unwrap());
                 break child.lock().unwrap().wait()?;
             }
-            if !timed_out && start.elapsed() > timeout {
+            if !timed_out && turn.as_ref().map_or_else(|| start.elapsed(), |t| t.elapsed(start)) > timeout {
                 timed_out = true;
                 kill_tree(&mut child.lock().unwrap());
             }
             std::thread::sleep(Duration::from_millis(200));
         };
+        if let Some(t) = &turn { t.stop(); }
         self.procs.lock().unwrap().remove(task_id);
         if let Some(w) = writer { let _ = w.join(); }
         let stdout = output.and_then(|h| h.join().ok()).unwrap_or_default();
@@ -928,8 +965,8 @@ impl Executor {
         if timed_out {
             bail!("{backend} 执行超时（>{}s），已终止", timeout.as_secs());
         }
-        if let Some(acp) = acp {
-            return acp.join().map_err(|_| anyhow!("Kiro 会话线程异常"))?;
+        if let Some(stream) = stream {
+            return stream.join().map_err(|_| anyhow!("{backend} 会话线程异常"))?;
         }
         let result = match backend {
             "codex" => parse_codex_events(&stdout)?,

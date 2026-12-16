@@ -292,6 +292,7 @@ impl App {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 title(ui, "接收服务");
+                muted(ui, server::VERSION);
                 match (&self.server, &self.server_err) {
                     (Some(_), _) => badge(ui, "运行中", GREEN),
                     (_, Some(_)) => badge(ui, "启动失败", RED),

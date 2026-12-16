@@ -46,6 +46,9 @@ Section "Codex Peer"
     SetOutPath "$INSTDIR"
     SetOverwrite on
     File "${STAGE}/codex-peer.exe"
+    SetOutPath "$INSTDIR\skills\peer-work"
+    File "${STAGE}/SKILL.md"
+    SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\uninstall.exe"
     CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\codex-peer.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP}"
@@ -69,6 +72,9 @@ retry:
     SetErrorLevel 1
     Abort
 removed:
+    Delete "$INSTDIR\skills\peer-work\SKILL.md"
+    RMDir "$INSTDIR\skills\peer-work"
+    RMDir "$INSTDIR\skills"
     RMDir /r "$INSTDIR\codex-cli"
     Delete "$SMPROGRAMS\${APP}.lnk"
     Delete "$DESKTOP\${APP}.lnk"

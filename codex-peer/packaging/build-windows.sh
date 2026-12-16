@@ -53,5 +53,6 @@ EOF
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
 cargo rustc --locked --release --target "$target" --bin codex-peer -- -C "link-arg=$stage/app.res.o"
 cp "$CARGO_TARGET_DIR/$target/release/codex-peer.exe" "$stage/"
+cp "$root/skills/peer-work/SKILL.md" "$stage/"
 makensis -V2 -INPUTCHARSET UTF8 "-DVERSION=$version" "-DSTAGE=$stage" "-DOUTPUT=$output" packaging/windows.nsi
 echo "已生成 $output"

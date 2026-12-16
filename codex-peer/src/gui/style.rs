@@ -124,7 +124,10 @@ pub(super) fn status(ui: &mut egui::Ui, t: &Task) {
         "done" => ("已完成", GREEN),
         "error" => ("失败", RED),
         "cancelled" => ("已取消", MUTED),
+        "waiting_approval" => ("待审批", GOLD),
         "running" => ("执行中", TEAL),
+        "waiting_confirmation" => ("待确认", GOLD),
+        "blocked" => ("待处理", RED),
         _ => ("排队中", GOLD),
     };
     badge(ui, label, color);
@@ -294,7 +297,12 @@ impl App {
                     app_title(ui.painter(), c, !compact);
                 }
                 for tab in [Tab::Overview, Tab::Peers, Tab::Requests, Tab::Chat, Tab::Settings] {
-                    let pending = if tab == Tab::Peers { cfg.pending_requests.len() } else { 0 };
+                    let pending = match tab {
+                        Tab::Peers => cfg.pending_requests.len(),
+                        Tab::Chat => self.progress.pending(),
+                        Tab::Requests => self.engine.approvals.front().map_or(0, |(_, n)| n),
+                        _ => 0,
+                    };
                     if nav_item(ui, tab, self.tab == tab, compact, pending) {
                         self.tab = tab;
                     }

@@ -6,6 +6,7 @@
 //!   POST /v1/ask                  {message, thread_id?, cwd?, write?}
 //!   GET  /v1/tasks/{id}
 //!   POST /v1/tasks/{id}/cancel
+//!   POST /v1/tasks/{id}/answer   {question_id, revision, answer}
 
 use crate::config::{ct_eq, sha256_hex};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -34,7 +35,14 @@ impl ServerHandle {
 }
 
 pub fn start(engine: Arc<Engine>, listen: &str) -> Result<ServerHandle> {
-    let server = Arc::new(Server::http(listen).map_err(|e| anyhow!("无法监听 {listen}: {e}"))?);
+    let server = Arc::new(Server::http(listen).map_err(|e| {
+        if e.downcast_ref::<std::io::Error>().is_some_and(|err| err.kind() == std::io::ErrorKind::AddrInUse) {
+            anyhow!("{listen} 已被占用。若旧版 Codex Peer 仍在接收，请先关闭旧窗口。")
+        } else {
+            anyhow!("无法监听 {listen}: {e}")
+        }
+    })?);
+    engine.on_listening();
     let s = server.clone();
     let join = std::thread::spawn(move || {
         for req in s.incoming_requests() {
@@ -115,7 +123,14 @@ fn pair(engine: &Engine, req: &mut Request) -> Result<(u16, Value), ApiError> {
     Ok((if approved { 200 } else { 202 }, json!({"approved":approved})))
 }
 
-fn task_json(t: &crate::store::Task) -> Value {
+pub(crate) fn task_json(t: &crate::store::Task) -> Value {
+    if let Some(flow) = &t.flow {
+        return flow.public(t);
+    }
+    // 执行方尚未判断处理方式时，只返回可用于查询的编号。
+    if !t.is_finished() {
+        return json!({"task_id": t.id, "status": t.status, "backend": t.backend});
+    }
     json!({
         "task_id": t.id,
         "status": t.status,
@@ -160,10 +175,22 @@ fn handle(engine: Arc<Engine>, mut req: Request) {
                 Ok((202, task_json(&t)))
             }
             (Method::Get, ["v1", "tasks", id]) => Ok((200, task_json(&engine.task_for_peer(&peer, id)?))),
+            (Method::Post, ["v1", "tasks", id, "answer"]) => {
+                #[derive(serde::Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct Answer { question_id: String, revision: u64, answer: String }
+                let a: Answer = serde_json::from_reader(req.as_reader().take(32_768))
+                    .map_err(|_|ApiError(400,"业务确认参数无效".into()))?;
+                Ok((202,engine.answer_question(&peer,id,&a.question_id,a.revision,&a.answer)?))
+            }
             (Method::Post, ["v1", "tasks", id, "cancel"]) => {
                 let t = engine.task_for_peer(&peer, id)?;
-                let killed = !t.is_finished() && engine.cancel(id);
-                Ok((200, json!({"task_id": id, "cancelled": killed || !t.is_finished()})))
+                if t.flow.is_some() {
+                    return Err(ApiError(403, "已交由执行方处理，只有执行方可停止".into()));
+                }
+                let cancelled = !t.is_finished() && engine.store.cancel_ordinary(id)?;
+                if cancelled {engine.exec.cancel(id);}
+                Ok((200, json!({"task_id": id, "cancelled": cancelled})))
             }
             _ => Err(ApiError(404, "not found".into())),
         }

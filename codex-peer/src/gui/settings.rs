@@ -110,11 +110,53 @@ impl App {
                     muted(ui, "超过 MCP 等待时间后，客户端可用任务 ID 继续查询进度。");
                 });
                 card(ui, |ui| {
+                    title(ui, "本机权限审批 · 内置后端");
+                    muted(ui, "后端申请额外权限时，勾选的类型弹窗询问，未勾选的直接拒绝。已有权限不变。");
+                    let policy = &mut c.approvals;
+                    ui.horizontal_wrapped(|ui| {
+                        changed |= ui.checkbox(&mut policy.command, "执行命令").changed();
+                        changed |= ui.checkbox(&mut policy.read, "读取文件").changed();
+                        changed |= ui.checkbox(&mut policy.write, "修改文件").changed();
+                        changed |= ui.checkbox(&mut policy.network, "网络访问").changed();
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("审批超时");
+                        changed |= ui.add(egui::DragValue::new(&mut policy.timeout_sec).range(1..=600).suffix(" 秒")).changed();
+                        changed |= ui.checkbox(&mut policy.pause_timer, "等待审批时暂停单轮计时").changed();
+                    });
+                    muted(ui, "组合命令和管道可申请审批，识别到删除操作会整条拒绝。文件修改工具仍须双方开启写权限。");
+                });
+                card(ui, |ui| {
                     title(ui, "通知与窗口");
-                    changed |= ui.checkbox(&mut c.desktop_notify, "收到请求或处理结束时显示桌面通知").changed();
+                    changed |= ui.checkbox(&mut c.desktop_notify, "收到请求、等待审批或处理结束时显示桌面通知").changed();
                     changed |= ui.checkbox(&mut c.auto_open_codex, "收到新 Codex 请求时自动打开桌面端").changed();
                 });
             }
+        }
+        if self.settings_page == 2 {
+            card(ui, |ui| {
+                title(ui, "执行技能 · peer-work");
+                let path = crate::skill::personal();
+                if path.exists() {
+                    muted(ui, "正在使用个人 SKILL.md。保存修改后，下一轮执行自动读取。");
+                    ui.add(egui::Label::new(path.display().to_string()).wrap().selectable(true));
+                    if ui.button("复制技能路径").clicked() {
+                        copy(ui.ctx(), &path.display().to_string());
+                        self.notify("已复制技能路径", true);
+                    }
+                } else {
+                    muted(ui, "使用安装包中的默认技能。创建个人副本后，可自行编辑执行流程，升级时保留。");
+                    if ui.button("创建个人副本并复制路径").clicked() {
+                        match crate::skill::create_personal() {
+                            Ok(()) => {
+                                copy(ui.ctx(), &path.display().to_string());
+                                self.notify("已创建个人 SKILL.md 并复制路径", true);
+                            }
+                            Err(e) => self.notify(e.to_string(), false),
+                        }
+                    }
+                }
+            });
         }
         if changed {
             self.save_state = SaveState::Modified;

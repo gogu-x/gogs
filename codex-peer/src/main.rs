@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod approval;
 mod client;
 mod codex_cfg;
 mod config;
@@ -12,6 +13,8 @@ mod mcp;
 mod models;
 mod server;
 mod store;
+mod skill;
+mod workflow;
 
 use anyhow::{anyhow, bail, Result};
 use config::{db_path, Config};
@@ -55,6 +58,8 @@ fn main() {
     }
     let res = match args.first().map(String::as_str) {
         None | Some("gui") => gui::run(),
+        #[cfg(target_os = "linux")]
+        Some("--approval-window") => gui::run_dialog(),
         Some("mcp") => mcp::run(),
         Some(_) => cli(&args),
     };

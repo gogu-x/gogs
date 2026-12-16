@@ -90,6 +90,7 @@ impl App {
                 ui.separator();
                 title(ui, "请求内容");
                 ui.add(egui::Label::new(&t.message).wrap().selectable(true));
+                self.execution_details(ui,&t);
                 if let Some(reply) = &t.reply {
                     ui.separator();
                     title(ui, "本机回复");
@@ -97,6 +98,15 @@ impl App {
                 }
                 if let Some(e) = &t.error {
                     ui.colored_label(RED, e);
+                }
+                if let Ok(entries) = self.store.approval_log(&t.id) {
+                    if !entries.is_empty() {
+                        ui.collapsing(format!("本机审批记录 · {}", entries.len()), |ui| {
+                            for (time, kind, decision) in entries {
+                                ui.label(format!("{}   {kind} · {decision}", fmt_time(time)));
+                            }
+                        });
+                    }
                 }
                 if let Some(commands) = &t.commands {
                     ui.collapsing("执行过的命令", |ui| {
@@ -180,7 +190,7 @@ impl App {
                         self.chat_log.lock().unwrap().clear();
                         self.chat_write = false;
                     }
-                    ui.checkbox(&mut self.chat_write, "请求写权限");
+                    ui.checkbox(&mut self.chat_write, "请求写权限").on_hover_text("需要实际修改文件时勾选，仍需对方授权。");
                 });
                 if self.chat_thread.trim().is_empty() {
                     ui.horizontal(|ui| {
@@ -230,11 +240,11 @@ impl App {
             });
         ScrollArea::vertical().id_salt("chat_log").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             let log = self.chat_log.lock().unwrap();
-            if log.is_empty() {
+            if log.is_empty() && !self.progress.has_items(&self.chat_peer) {
                 ui.vertical_centered(|ui| {
                     ui.add_space((ui.available_height() * 0.33).max(0.));
                     title(ui, "开始对话");
-                    muted(ui, "消息会直接发送到所选连接。");
+                    muted(ui, "执行方 AI 会按需求和本机技能自行安排工作。");
                 });
             }
             for line in log.iter() {
@@ -249,10 +259,13 @@ impl App {
                     },
                 );
             }
+            self.progress.show(ui,&self.chat_peer);
             if busy {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    muted(ui, "正在等待回复…");
+                    muted(ui, if self.chat_approval.load(Ordering::SeqCst) {
+                        "等待执行方在本机审批权限…"
+                    } else { "正在等待回复…" });
                 });
             }
         });
@@ -263,7 +276,9 @@ impl App {
         let backend = self.chat_backend.clone();
         let thread = self.chat_thread.trim().to_string();
         let cwd = self.chat_cwd.trim().to_string();
-        let write = self.chat_write;
+        let write = std::mem::take(&mut self.chat_write);
+        let approval = self.chat_approval.clone();
+        approval.store(false, Ordering::SeqCst);
         let log = self.chat_log.clone();
         let tout = self.chat_thread_out.clone();
         let busy = self.chat_busy.clone();
@@ -272,7 +287,7 @@ impl App {
         log.lock().unwrap().push(ChatLine { who: "我".into(), text: msg.clone() });
         busy.store(true, Ordering::SeqCst);
         std::thread::spawn(move || {
-            let res = client::ask(
+            let res = client::ask_cancellable(
                 &cfg,
                 Some(&store),
                 AskArgs {
@@ -284,10 +299,17 @@ impl App {
                     write,
                     wait: Duration::from_secs(cfg.turn_timeout_sec + 60),
                 },
+                None, |_| {}, Some(&approval),
             );
             let mut who = peer.clone();
             let text = match res {
                 Ok(v) => {
+                    if v["progress"].is_string(){
+                        log.lock().unwrap().push(ChatLine{who,text:"执行方已接手，进度和业务确认在本对话中更新。".into()});
+                        busy.store(false,Ordering::SeqCst);
+                        ctx.request_repaint();
+                        return;
+                    }
                     let actual_backend = super::backend(v["backend"].as_str().unwrap_or(&backend));
                     let dir = v["cwd"].as_str().unwrap_or("默认目录");
                     let mode = match v["sandbox"].as_str() {
@@ -301,6 +323,7 @@ impl App {
                     }
                     match v["status"].as_str() {
                         Some("done") => v["reply"].as_str().unwrap_or("").to_string(),
+                        Some("waiting_approval") => format!("等待执行方审批，任务 ID {}", v["task_id"]),
                         Some(s) => format!("[{s}] {}", v["error"].as_str().unwrap_or("")),
                         None => v.to_string(),
                     }
