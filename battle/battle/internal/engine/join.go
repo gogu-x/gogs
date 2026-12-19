@@ -21,10 +21,7 @@ func (b *Battle) AddAttacker(config UnitConfig, started bool) error {
 	if err := setup.validate(); err != nil {
 		return err
 	}
-	u := &unit{
-		Config: config, HP: config.MaxHP, Cooldowns: make(map[string]int),
-		charges: make(map[pb.EffectType]int64),
-	}
+	u := newUnit(config, b.elapsedMS)
 	staged := &Battle{setup: setup, strategies: b.strategies, elapsedMS: b.elapsedMS, nextStatus: b.nextStatus}
 	if started {
 		event := staged.emit(pb.BattleEventType_BATTLE_EVENT_TYPE_UNIT_JOINED, config.InstanceID, "", "", "", 0, 0, u.HP, eventInfo{}, nil)

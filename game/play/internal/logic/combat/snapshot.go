@@ -27,15 +27,16 @@ func BuildRole(p *player.Player) (*pb_battle.Role, pb_common.ErrCode) {
 	}
 	bonuses := mergeBonuses(role.BattleBonuses(p), gear, souljade.BattleBonuses(p), talent.BattleBonuses(p))
 	return &pb_battle.Role{
-		RoleId:       character.GetID(),
-		RoleConfigId: character.GetConfigID(),
-		Level:        character.GetLevel(),
-		Star:         character.GetStar(),
-		Breakthrough: character.GetBreakthrough(),
-		Skills:       bonuses.ActiveSkills,
-		Equips:       equips,
-		PassiveIds:   bonuses.PassiveIDs,
-		Buffs:        loadout.PackBuffs(bonuses.Buffs),
+		RoleId:             character.GetID(),
+		RoleConfigId:       character.GetConfigID(),
+		CultivationRealmId: p.GetCultivationMgr().GetRealmID(),
+		Level:              character.GetLevel(),
+		Star:               character.GetStar(),
+		Breakthrough:       character.GetBreakthrough(),
+		Skills:             bonuses.ActiveSkills,
+		Equips:             equips,
+		PassiveIds:         bonuses.PassiveIDs,
+		Buffs:              loadout.PackBuffs(bonuses.Buffs),
 	}, pb_common.ErrCode_OK
 }
 

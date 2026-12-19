@@ -39,12 +39,13 @@ type EffectConfig struct {
 
 // SkillConfig 表示运行时技能配置。
 type SkillConfig struct {
-	WindupMS   int64 // 可格挡重击从锁定单个目标到命中的毫秒数，为零表示即时技能。
-	ID         string
-	Cooldown   int
-	TargetRule pb.TargetRule
-	Effects    []EffectConfig
-	Charges    []ChargeEffectConfig // 本技能每次有效命中对出手单位积攒值的贡献。
+	WindupMS          int64 // 可格挡重击从锁定单个目标到命中的毫秒数，为零表示即时技能。
+	ID                string
+	InitialCooldownMS int64 // 从本单位入场起至首次可释放的毫秒数。
+	CooldownMS        int64 // 成功释放后至再次可释放的毫秒数。
+	TargetRule        pb.TargetRule
+	Effects           []EffectConfig
+	Charges           []ChargeEffectConfig // 本技能每次有效命中对出手单位积攒值的贡献。
 }
 
 // ChargeEffectConfig 表示一次有效命中对出手单位积攒值的贡献和满值效果。
@@ -93,6 +94,8 @@ type UnitConfig struct {
 
 	PassiveCharges   []ChargeEffectConfig // 该角色携带的通用积攒类被动效果。
 	PassiveSynergies []PassiveConfig      // 按携带顺序执行的事件被动。
+
+	CultivationRealmID int32 // 玩家或怪物的入场境界，仅用于展示，未配置时为零。
 }
 
 // Rules 表示 BattleActor 已从 glconf 读取的本场规则。
@@ -188,6 +191,9 @@ func (s Setup) validate() error {
 			}
 		}
 		for _, skill := range allSkills {
+			if skill.InitialCooldownMS < 0 || skill.CooldownMS < 0 {
+				return invalid("unit.skill.cooldown", "cannot be negative")
+			}
 			for _, effect := range skill.Effects {
 				if effect.Status != nil {
 					if err := effect.Status.Validate(); err != nil {

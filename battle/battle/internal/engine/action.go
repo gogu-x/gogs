@@ -27,10 +27,15 @@ func (b *Battle) emitActionEvent(action *battleAction, kind pb.BattleEventType) 
 	)
 }
 
-// emitSkillUsed 下发出手、命中和收招的战斗时间，供客户端还原举刀动作。
-func (b *Battle) emitSkillUsed(action *battleAction) {
+// startSkill 在成功出手时启动该技能的冷却，随出手事件下发冷却终点和命中时刻。
+func (b *Battle) startSkill(action *battleAction) {
 	event := b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_SKILL_USED)
 	event.StartMs = b.elapsedMS
+	if !action.Basic && action.Skill.CooldownMS > 0 {
+		ready := skillReadyAt(b.elapsedMS, action.Skill.CooldownMS)
+		action.Actor.skillReadyMS[action.Skill.ID] = ready
+		event.SkillReadyMs = ready
+	}
 	impact := b.elapsedMS + action.Skill.WindupMS
 	event.ImpactMs = impact
 	event.EndMs = impact

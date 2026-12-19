@@ -2,6 +2,7 @@ package engine
 
 import (
 	"container/heap"
+	"math"
 
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
@@ -18,10 +19,36 @@ type unit struct {
 	grants       []*pb.BattleGrant // 按入账顺序保存，供去重及快照使用。
 	Config       UnitConfig
 	HP           int64
-	Cooldowns    map[string]int
+	enteredMS    int64            // 本单位入场时的战斗毫秒数。
+	skillReadyMS map[string]int64 // 本单位每个主动技能下次可释放的战斗时刻。
 	Statuses     []activeStatus
 	charges      map[pb.EffectType]int64
 	triggers     trigger.State
+}
+
+// newUnit 为初始参战单位和中途增援单位建立独立的冷却记录。
+func newUnit(config UnitConfig, enteredMS int64) *unit {
+	actor := &unit{
+		Config: config, HP: config.MaxHP, enteredMS: enteredMS,
+		skillReadyMS: make(map[string]int64, len(config.ActiveSkills)),
+		charges:      make(map[pb.EffectType]int64),
+	}
+	actor.initSkillCooldowns()
+	return actor
+}
+
+// skillReadyAt 计算冷却到期的战斗时刻，避免极长冷却溢出后提前可用。
+func skillReadyAt(startMS, cooldownMS int64) int64 {
+	return startMS + min(cooldownMS, math.MaxInt64-startMS)
+}
+
+// initSkillCooldowns 只给新增技能设置入场冷却，同编号技能保留原来的到期时刻。
+func (u *unit) initSkillCooldowns() {
+	for _, skill := range u.Config.ActiveSkills {
+		if _, known := u.skillReadyMS[skill.ID]; !known {
+			u.skillReadyMS[skill.ID] = skillReadyAt(u.enteredMS, skill.InitialCooldownMS)
+		}
+	}
 }
 
 // alive 根据当前生命值判断单位是否存活。
@@ -90,10 +117,7 @@ func PrepareBattle(setup Setup) (*Battle, error) {
 	battle := &Battle{setup: setup, rng: NewRNG(setup.Seed), strategies: setup.Strategies}
 	battle.inputs = make(map[string]*inputState)
 	for _, config := range setup.Units {
-		battle.units = append(battle.units, &unit{
-			Config: config, HP: config.MaxHP, Cooldowns: make(map[string]int),
-			charges: make(map[pb.EffectType]int64),
-		})
+		battle.units = append(battle.units, newUnit(config, battle.elapsedMS))
 	}
 	for _, actor := range battle.units {
 		for _, status := range actor.Config.InitialStatus {
@@ -196,17 +220,6 @@ func (b *Battle) unitModifier(u *unit) AttributeModifier {
 // hasStatus 检查单位是否持有指定状态。
 func (b *Battle) hasStatus(u *unit, kind pb.StatusType) bool {
 	return b.strategies.Statuses.Has(u.Statuses, kind)
-}
-
-// tickCooldowns 推进单位的技能冷却。
-func (b *Battle) tickCooldowns(actor *unit) {
-	for id, turns := range actor.Cooldowns {
-		if turns <= 1 {
-			delete(actor.Cooldowns, id)
-		} else {
-			actor.Cooldowns[id] = turns - 1
-		}
-	}
 }
 
 // tickPeriodic 结算单位的周期状态效果。
@@ -584,12 +597,13 @@ func (u *unit) snapshot() *pb.BattleUnitResult {
 	return snapshot
 }
 
-// healthSnapshot 提取血量、架势及重击状态，供事件和完整快照复用。
+// healthSnapshot 提取入场境界、血量、架势及重击状态，供事件和完整快照复用。
 func (u *unit) healthSnapshot() *pb.BattleUnitResult {
 	config := u.Config
 	return &pb.BattleUnitResult{
 		OwnerUid: config.OwnerUID, InstanceId: config.InstanceID, Team: config.Team,
 		Hp: u.HP, MaxHp: config.MaxHP, Alive: u.alive(),
 		Windup: u.windup, GuardUntilMs: u.guardUntil, CounterReady: u.counterReady,
+		CultivationRealmId: config.CultivationRealmID,
 	}
 }

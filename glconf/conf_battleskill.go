@@ -14,11 +14,12 @@ var csvBattleSkillCfg atomic.Value
 
 // BattleSkillCfg 表示 BattleSkillCfg 配置记录。
 type BattleSkillCfg struct {
-	CfgID        int32            `bson:"id"`            // 技能配置 ID
-	Cooldown     int32            `bson:"cooldown"`      // 冷却行动次数
-	TargetRule   int32            `bson:"target_rule"`   // 目标规则
-	Effects      []*cspb.TypIDVal `bson:"effects"`       // effects (Typ=battle_damage/battle_heal/battle_status; ID=status ID; Val=flat; Pro=coefficient permille)
-	AutoPriority int32            `bson:"auto_priority"` // 自动战斗优先级，数值大者优先，同值轮换
+	CfgID             int32            `bson:"id"`                  // 技能配置 ID
+	InitialCooldownMS int32            `bson:"initial_cooldown_ms"` // 入场时开场冷却（毫秒）
+	CooldownMS        int32            `bson:"cooldown_ms"`         // 成功使用后普通冷却（毫秒）
+	TargetRule        int32            `bson:"target_rule"`         // 目标规则
+	Effects           []*cspb.TypIDVal `bson:"effects"`             // effects (Typ=battle_damage/battle_heal/battle_status; ID=status ID; Val=flat; Pro=coefficient permille)
+	AutoPriority      int32            `bson:"auto_priority"`       // 自动战斗优先级，数值大者优先，同值轮换
 }
 
 func loadBattleSkillCfg(dbURI, dbName, confName string) (*CsvConf, error) {

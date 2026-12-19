@@ -40,7 +40,13 @@ func (c *Compiler) buildRoleUnit(role *pb.Role, team pb.BattleTeam) (engine.Unit
 	if err != nil {
 		return engine.UnitConfig{}, err
 	}
-	return engine.UnitConfig{InstanceID: role.GetRoleId(), Team: team, Position: config.DefaultPosition, MaxHP: attributes.MaxHP, Attack: attributes.Attack, Defense: attributes.Defense, Speed: attributes.Speed, BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses, PassiveCharges: charges, PassiveSynergies: synergies}, nil
+	return engine.UnitConfig{
+		InstanceID: role.GetRoleId(), Team: team, Position: config.DefaultPosition,
+		MaxHP: attributes.MaxHP, Attack: attributes.Attack, Defense: attributes.Defense, Speed: attributes.Speed,
+		BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses,
+		PassiveCharges: charges, PassiveSynergies: synergies,
+		CultivationRealmID: role.GetCultivationRealmId(),
+	}, nil
 }
 
 // buildRoleSkills 编译角色携带的技能。
@@ -123,7 +129,12 @@ func (c *Compiler) buildMonsterUnit(monsterID, position int32, battleType pb.Bat
 		return engine.UnitConfig{}, err
 	}
 	instanceID := "monster-" + strconv.Itoa(int(monsterID)) + "-" + strconv.Itoa(int(position))
-	return engine.UnitConfig{InstanceID: instanceID, Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, Position: position, MaxHP: config.MaxHP, Attack: config.Attack, Defense: config.Defense, Speed: config.Speed, BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses}, nil
+	return engine.UnitConfig{
+		InstanceID: instanceID, Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, Position: position,
+		MaxHP: config.MaxHP, Attack: config.Attack, Defense: config.Defense, Speed: config.Speed,
+		BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses,
+		CultivationRealmID: config.CultivationRealmID,
+	}, nil
 }
 
 // buildSkill 将技能配置编译为引擎技能。
@@ -131,6 +142,9 @@ func (c *Compiler) buildSkill(id int32) (engine.SkillConfig, error) {
 	config := glconf.GetBattleSkillCfg(id)
 	if config == nil {
 		return engine.SkillConfig{}, fmt.Errorf("skill battle config not found: skill_config_id=%d", id)
+	}
+	if config.InitialCooldownMS < 0 || config.CooldownMS < 0 {
+		return engine.SkillConfig{}, fmt.Errorf("skill battle config id=%d has negative cooldown", id)
 	}
 	effects := make([]engine.EffectConfig, 0, len(config.Effects))
 	charges := make([]engine.ChargeEffectConfig, 0)
@@ -164,7 +178,14 @@ func (c *Compiler) buildSkill(id int32) (engine.SkillConfig, error) {
 		}
 		effects = append(effects, compiledEffect)
 	}
-	return engine.SkillConfig{ID: strconv.Itoa(int(config.CfgID)), Cooldown: int(config.Cooldown), TargetRule: pb.TargetRule(config.TargetRule), Effects: effects, Charges: charges}, nil
+	return engine.SkillConfig{
+		ID:                strconv.Itoa(int(config.CfgID)),
+		InitialCooldownMS: int64(config.InitialCooldownMS),
+		CooldownMS:        int64(config.CooldownMS),
+		TargetRule:        pb.TargetRule(config.TargetRule),
+		Effects:           effects,
+		Charges:           charges,
+	}, nil
 }
 
 // buildInitialStatuses 编译单位入场时携带的状态。

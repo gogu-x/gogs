@@ -34,13 +34,14 @@ func TestTimedStunOnlySkipsAffectedActor(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events []*pb.BattleEvent
-	act := func(unit, skill string, sequence uint64, team pb.BattleTeam) {
+	act := func(unit, skill string, sequence uint64, team pb.BattleTeam) uint64 {
 		t.Helper()
 		ack := battle.ApplyInput(&pb.BattleInputReq{BattleId: battle.ID(), UnitId: unit, SkillId: skill, Sequence: sequence}, team)
 		if ack.GetCode() != pb_common.ErrCode_OK || ack.GetAction() == 0 {
 			t.Fatalf("单位 %s 的第 %d 次动作被拒绝: %v", unit, sequence, ack)
 		}
 		events = append(events, battle.Flush()...)
+		return ack.GetAction()
 	}
 	act("enemy-1", "stun", 1, pb.BattleTeam_BATTLE_TEAM_DEFENDER)
 	statuses := battle.StatusSnapshot()
@@ -84,12 +85,22 @@ func TestTimedStunOnlySkipsAffectedActor(t *testing.T) {
 	}
 	expired := battle.AdvanceClock(250)
 	if len(battle.StatusSnapshot()) != 0 || len(expired) != 1 || expired[0].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED ||
-		expired[0].GetTargetId() != "player" || expired[0].GetElapsedMs() != 250 {
+		expired[0].GetTargetId() != "player" || expired[0].GetElapsedMs() != 250 || expired[0].GetAction() != 0 {
 		t.Fatalf("眩晕未按逻辑时间独立到期: %v", expired)
 	}
 	battle.AdvanceClock(300)
-	act("player", "basic", 4, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
+	start := len(events)
+	action := act("player", "basic", 4, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
 	if battle.UnitResults()[1].GetHp() >= 1000 {
 		t.Fatal("眩晕到期后玩家未恢复伤害")
 	}
+	for _, event := range events[start:] {
+		if event.GetType() == pb.BattleEventType_BATTLE_EVENT_TYPE_SKILL_USED && event.GetActorId() == "player" {
+			if event.GetAction() != action {
+				t.Fatalf("眩晕到期后技能事件与回执动作编号不一致: ack=%d event=%v", action, event)
+			}
+			return
+		}
+	}
+	t.Fatal("眩晕到期后缺少玩家技能事件")
 }

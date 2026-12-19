@@ -192,7 +192,7 @@ func TestBattleRequiresBothTeams(t *testing.T) {
 	}
 }
 
-// TestBasicAttackEventMarkedForCollisionPresentation 验证普攻事件包含碰撞表现所需的标记。
+// TestBasicAttackEventMarkedForCollisionPresentation 验证首击事件的动作编号和普攻标记。
 func TestBasicAttackEventMarkedForCollisionPresentation(t *testing.T) {
 	setup := testSetup()
 	setup.Units[1].MaxHP = 1
@@ -206,6 +206,9 @@ func TestBasicAttackEventMarkedForCollisionPresentation(t *testing.T) {
 	}
 	for _, event := range result.Events {
 		if event.GetType() == pb.BattleEventType_BATTLE_EVENT_TYPE_SKILL_USED {
+			if event.GetAction() != 1 {
+				t.Fatalf("首次出手的技能事件动作编号应为 1: %v", event)
+			}
 			if !event.GetBasicAttack() {
 				t.Fatalf("普攻事件缺少 basic_attack 标识: %#v", event)
 			}
@@ -219,8 +222,8 @@ func TestBasicAttackEventMarkedForCollisionPresentation(t *testing.T) {
 func finishWithBasicAttack(t *testing.T, b *Battle) (Result, error) {
 	t.Helper()
 	ack := b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "a", SkillId: "basic", Sequence: 1}, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
-	if ack.Action == 0 || !b.InputDone() {
-		t.Fatalf("普攻未结束战斗: %v", ack)
+	if ack.Action != 1 || !b.InputDone() {
+		t.Fatalf("首次普攻应以动作编号 1 结束战斗: %v", ack)
 	}
 	return b.Finalize()
 }

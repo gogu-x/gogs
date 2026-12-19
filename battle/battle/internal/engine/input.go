@@ -27,7 +27,8 @@ func (b *Battle) Controls() []*pb.BattleControl {
 func (b *Battle) control(actor *unit) *pb.BattleControl {
 	config := actor.Config
 	control := &pb.BattleControl{
-		CanGuard: config.GuardEnabled, GuardReadyMs: actor.guardReady,
+		EnteredMs: actor.enteredMS,
+		CanGuard:  config.GuardEnabled, GuardReadyMs: actor.guardReady,
 		UnitId: config.InstanceID, BasicSkill: config.BasicSkill.ID,
 		Attack: b.unitAttack(actor), Defense: b.unitDefense(actor),
 		Speed: b.unitSpeed(actor), ActionIntervalMs: b.attackInterval(actor),
@@ -39,11 +40,11 @@ func (b *Battle) control(actor *unit) *pb.BattleControl {
 	}
 	for _, skill := range config.ActiveSkills {
 		control.ActiveSkills = append(control.ActiveSkills, skill.ID)
-		if remaining := actor.Cooldowns[skill.ID] - 1; remaining > 0 {
-			if control.SkillWaitActions == nil {
-				control.SkillWaitActions = make(map[string]int32)
+		if ready := actor.skillReadyMS[skill.ID]; ready > b.elapsedMS {
+			if control.SkillReadyMs == nil {
+				control.SkillReadyMs = make(map[string]int64)
 			}
-			control.SkillWaitActions[skill.ID] = int32(remaining)
+			control.SkillReadyMs[skill.ID] = ready
 		}
 	}
 	return control
@@ -150,16 +151,12 @@ func (b *Battle) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) *pb.Batt
 	ack.Code = pb_common.ErrCode_OK
 	ack.Action = b.action
 	ack.ReadyMs = state.ready
-	b.tickCooldowns(actor)
 	b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_STARTED)
 	b.tickPeriodic(actor)
 	if !actor.alive() || b.strategies.Statuses.Restrictions(actor.Statuses).SkipAction {
 		b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_SKIPPED)
 	} else {
-		if !action.Basic {
-			actor.Cooldowns[skill.ID] = skill.Cooldown
-		}
-		b.emitSkillUsed(action)
+		b.startSkill(action)
 		if skill.WindupMS > 0 {
 			b.startWindup(state, action)
 			ack.ReadyMs = state.ready
@@ -198,9 +195,9 @@ func (b *Battle) RobotFirstDelay(unitID string) int64 {
 	return b.inputs[unitID].actor.Config.RobotFirstDelay
 }
 
-// canCastActive 按下一次行动开始时的冷却和当前状态限制判断技能资格。
+// canCastActive 按当前战斗时间和状态限制判断技能是否可用，到期当毫秒即可释放。
 func (b *Battle) canCastActive(actor *unit, id string) bool {
-	return actor.Cooldowns[id] <= 1 && !b.strategies.Statuses.Restrictions(actor.Statuses).BlockActiveSkill
+	return b.elapsedMS >= actor.skillReadyMS[id] && !b.strategies.Statuses.Restrictions(actor.Statuses).BlockActiveSkill
 }
 
 // RobotRules 返回开战后只读的施法策略。

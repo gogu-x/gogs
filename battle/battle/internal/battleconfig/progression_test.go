@@ -73,18 +73,19 @@ func TestBuffsRejectInvalidValues(t *testing.T) {
 func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T) {
 	installTestBuffs(t)
 	roleConfig := &glconf.BattleRoleCfg{CfgID: 1, MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100, DefaultPosition: 1, BasicSkillID: 1}
+	monsterConfig := &glconf.BattleMonsterCfg{CfgID: 1, MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100, BasicSkillID: 1}
 	equipConfig := &glconf.BattleEquipCfg{CfgID: 77, Modifier: []*pb_common.TypIDVal{{Typ: "buff", Id: 101, Val: 200}, {Typ: "buff", Id: 201, Val: 20}, {Typ: "buff", Id: 301, Val: 10}, {Typ: "buff", Id: 401, Val: 5}}}
 	if err := glconf.SetBattleConfigsForTest(
 		[]*glconf.BattleRoleCfg{roleConfig},
 		[]*glconf.BattleSkillCfg{{CfgID: 1, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE), Effects: []*pb_common.TypIDVal{{Typ: "battle_damage", Pro: 1000}}}},
 		[]*glconf.BattleEquipCfg{equipConfig},
-		[]*glconf.BattleMonsterCfg{{CfgID: 1, MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100, BasicSkillID: 1}},
+		[]*glconf.BattleMonsterCfg{monsterConfig},
 		[]*glconf.BattleMonsterGroupCfg{{CfgID: 1, Members: []*pb_common.TypIDVal{{Typ: "battle_monster", Id: 1, Val: 1}}}},
 		[]*glconf.BattleRuleCfg{{BattleType: int32(pb.BattleType_BATTLE_TYPE_TOWER), ATBThreshold: 1000, CritMultiplierPermille: 1500}},
 	); err != nil {
 		t.Fatal(err)
 	}
-	role := &pb.Role{RoleId: "player", RoleConfigId: 1, Equips: []*pb.RoleEquip{{EquipId: "blade", EquipConfigId: 77}},
+	role := &pb.Role{RoleId: "player", RoleConfigId: 1, CultivationRealmId: 8, Equips: []*pb.RoleEquip{{EquipId: "blade", EquipConfigId: 77}},
 		Buffs: testBuffs()}
 	request := &pb.StartBattleReq{BattleType: pb.BattleType_BATTLE_TYPE_TOWER, AttackerRoles: []*pb.Role{role}, MonsterGroupConfigId: 1}
 	compiler := NewDefault()
@@ -97,9 +98,13 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	if units := emptyBattle.UnitResults(); units[1].GetCultivationRealmId() != 0 {
+		t.Fatalf("未配置境界的怪物应该保留默认显示：%v", units)
+	}
 	if _, err := exerciseInput(t, emptyBattle); err != nil {
 		t.Fatal(err)
 	}
+	monsterConfig.CultivationRealmID = 16
 	setup, err := compiler.Compile("snapshot-isolation", 7, request)
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +121,9 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	if units := control.UnitResults(); units[0].GetCultivationRealmId() != 8 || units[1].GetCultivationRealmId() != 16 {
+		t.Fatalf("开场快照应该分别携带角色和怪物的境界：%v", units)
+	}
 	expected, err := exerciseInput(t, control)
 	if err != nil {
 		t.Fatal(err)
@@ -127,6 +135,8 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 
 	role.Buffs = []*pb_common.BuffValue{{BuffId: 102, Value: 5000}, {BuffId: 202, Value: 5000}, {BuffId: 302, Value: 5000}, {BuffId: 402, Value: 5000}}
 	role.Equips = nil
+	role.CultivationRealmId = 9
+	monsterConfig.CultivationRealmID = 19
 	roleConfig.MaxHP = 9999
 	roleConfig.Attack = 9999
 	roleConfig.Defense = 9999
@@ -145,6 +155,12 @@ func TestCompiledBattleIgnoresLaterRequestAndConfigurationMutations(t *testing.T
 	}
 	if next.Units[0].Attack == compiled.Attack {
 		t.Fatal("a new battle did not compile updated input")
+	}
+	if actual.GetUnits()[0].GetCultivationRealmId() != 8 || next.Units[0].CultivationRealmID != 9 {
+		t.Fatal("突破应该只影响新战斗的入场境界")
+	}
+	if actual.GetUnits()[1].GetCultivationRealmId() != 16 || next.Units[1].CultivationRealmID != 19 {
+		t.Fatal("怪物境界配置变化应该只影响新战斗")
 	}
 }
 

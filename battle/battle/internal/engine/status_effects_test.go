@@ -16,6 +16,7 @@ func newStatusEffectBattle(t *testing.T, status engine.StatusConfig) *engine.Bat
 		Effects: []engine.EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}}}
 	active := basic
 	active.ID = "spell"
+	active.CooldownMS = 3000
 	b, err := engine.NewBattle(engine.Setup{
 		BattleID: "status", Rules: engine.Rules{ATBThreshold: 10000}, Strategies: battleconfig.DefaultStrategies(),
 		Units: []engine.UnitConfig{
@@ -53,6 +54,9 @@ func TestStatusActionRestrictions(t *testing.T) {
 			b := newStatusEffectBattle(t, engine.StatusConfig{ID: "control", Kind: tc.kind, DurationMS: 2000})
 			ack := b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "hero", SkillId: tc.skill, Sequence: 1}, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
 			events := b.Flush()
+			if len(b.Controls()[0].GetSkillReadyMs()) != 0 {
+				t.Fatal("被拒绝或跳过的主动技能不应进入冷却")
+			}
 			if hp := b.UnitResults()[1].GetHp(); hp != tc.hp {
 				t.Fatalf("敌方剩余生命 %d，预期 %d", hp, tc.hp)
 			}

@@ -81,6 +81,7 @@ func (b *Battle) updateGrantLoadout(actor *unit, config *UnitConfig) error {
 	}
 	b.setup = setup
 	actor.Config = next
+	actor.initSkillCooldowns()
 	actor.HP = next.MaxHP - missing
 	return nil
 }

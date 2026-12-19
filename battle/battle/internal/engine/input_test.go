@@ -7,12 +7,41 @@ import (
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
+// TestUnitRealmSnapshots 验证双方角色和增援在入场、状态更新及重连时保留各自的修炼境界。
+func TestUnitRealmSnapshots(t *testing.T) {
+	setup := testSetup()
+	setup.Units[0].CultivationRealmID = 5
+	setup.Units[1].CultivationRealmID = 12
+	b, err := NewBattle(setup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ally := setup.Units[0]
+	ally.InstanceID, ally.CultivationRealmID, ally.GuardEnabled = "ally", 20, true
+	if err := b.AddAttacker(ally, true); err != nil {
+		t.Fatal(err)
+	}
+	if events := b.Flush(); len(events) != 1 || events[0].GetJoinedUnit().GetCultivationRealmId() != 20 {
+		t.Fatalf("增援入场境界错误：%v", events)
+	}
+	if ack := guardInput(b, "ally", "guard", "", 1); ack.GetCode() != pb_common.ErrCode_OK {
+		t.Fatal(ack)
+	}
+	if events := b.Flush(); len(events) != 1 || events[0].GetUpdatedUnit().GetCultivationRealmId() != 20 {
+		t.Fatalf("增援架势更新丢失境界：%v", events)
+	}
+	units := b.UnitResults()
+	if len(units) != 3 || units[0].GetCultivationRealmId() != 5 || units[1].GetCultivationRealmId() != 12 || units[2].GetCultivationRealmId() != 20 {
+		t.Fatalf("重连全场快照未保留每个角色的境界：%v", units)
+	}
+}
+
 // TestInteractiveCommands 验证即时战斗对动作指令的处理。
 func TestInteractiveCommands(t *testing.T) {
 	setup := testSetup()
 	skill := setup.Units[0].BasicSkill
 	skill.ID = "equipped-skill"
-	skill.Cooldown = 3
+	skill.CooldownMS = 3000
 	setup.Units[0].ActiveSkills = []SkillConfig{skill}
 	b, err := NewBattle(setup)
 	if err != nil {
@@ -46,6 +75,14 @@ func TestInteractiveCommands(t *testing.T) {
 	b.AdvanceClock(133)
 	if input(6, skill.ID, "d").GetCode() == pb_common.ErrCode_OK || input(7, "basic", "d").GetCode() != pb_common.ErrCode_OK {
 		t.Fatal("技能冷却期间应可普攻")
+	}
+	b.AdvanceClock(3122)
+	if input(8, skill.ID, "d").GetCode() == pb_common.ErrCode_OK || b.Controls()[0].GetSkillReadyMs()[skill.ID] != 3123 {
+		t.Fatal("到期前一毫秒仍在冷却，普攻和重复指令不应改变冷却终点")
+	}
+	b.AdvanceClock(3123)
+	if len(b.Controls()[0].GetSkillReadyMs()) != 0 || input(9, skill.ID, "d").GetCode() != pb_common.ErrCode_OK {
+		t.Fatal("停手期间技能应按时间恢复，到期即可重新释放")
 	}
 }
 
