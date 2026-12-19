@@ -19,8 +19,10 @@ make deepcopy GEN_DIR=game/play/internal/player
 
 `go generate` 自动在源文件所在包执行，工具默认递归扫描当前目录及子包，不需要 `make -C` 或 `GEN_DIR`。例如 `go generate ./game/play/internal/player` 只处理玩家包及其子包，不再重复扫描整个 `game` 目录。要手工指定其他范围，仍可使用 `deepcopy-gen -dir 路径`。
 
-工具在标记所在包生成 `deepcopy.go`，支持指针、映射、切片、数组及其嵌套组合。遇到不支持的类型或未标记的结构体会报错。
+工具在标记所在包生成 `deepcopy.go`，支持指针、映射、切片、数组及其嵌套组合。修改工具源码后，在仓库根目录执行 `go build -o tools/deepcopy-gen/deepcopy-gen ./tools/deepcopy-gen` 更新 Makefile 使用的程序。
 
 ## 公共类型引用
 
-`-reference-dir` 指定仅用于识别类型标记的依赖源码目录，依赖类型不会加入生成输出列表。Makefile 默认不加载外部目录；需要时通过 `DEEPCOPY_REFERENCE_DIR` 显式指定依赖目录。依赖中的 DeepCopy 由依赖库自身负责生成。
+工具通过 `go list` 自动定位字段引用的依赖包。依赖中的结构体可以带生成标记，也可以自行实现 `func (s *T) DeepCopy() *T`，例如 `tree/task.State`。生成代码会直接调用该方法，因此指针接收者为 `nil` 时应返回 `nil`。缺少标记且没有匹配方法的结构体指针仍会报错。
+
+直接运行工具时，可用 `-reference-dir` 指定额外的只读依赖源码目录。工具只在 `-dir` 指定的范围内生成文件。

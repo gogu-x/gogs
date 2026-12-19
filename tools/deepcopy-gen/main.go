@@ -30,10 +30,11 @@ type packageInfo struct {
 }
 
 type structInfo struct {
-	name     string
-	fields   []*ast.Field
-	marked   bool
-	excluded bool
+	name        string
+	fields      []*ast.Field
+	marked      bool
+	excluded    bool
+	hasDeepCopy bool
 }
 
 type generator struct {
@@ -168,6 +169,15 @@ func (g *generator) loadPackages() error {
 	for _, pkg := range g.packages {
 		for _, file := range pkg.files {
 			pkg.marked = pkg.marked || hasMarker(file.Doc, "+deepcopy-gen=package")
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || fn.Name.Name != "DeepCopy" {
+					continue
+				}
+				if info := pkg.types[deepCopyReceiver(fn)]; info != nil {
+					info.hasDeepCopy = true
+				}
+			}
 		}
 		if !pkg.marked {
 			continue
@@ -179,6 +189,30 @@ func (g *generator) loadPackages() error {
 		}
 	}
 	return nil
+}
+
+// deepCopyReceiver 检查 DeepCopy 的签名，只有 (*T) DeepCopy() *T 才返回类型名。
+func deepCopyReceiver(fn *ast.FuncDecl) string {
+	if fn.Recv.NumFields() != 1 || fn.Type.Params.NumFields() != 0 || fn.Type.Results.NumFields() != 1 {
+		return ""
+	}
+	recv := pointerTypeName(fn.Recv.List[0].Type)
+	if recv != pointerTypeName(fn.Type.Results.List[0].Type) {
+		return ""
+	}
+	return recv
+}
+
+// pointerTypeName 取出 *T 中的本包类型名，其他类型返回空字符串。
+func pointerTypeName(expr ast.Expr) string {
+	ptr, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return ""
+	}
+	if id, ok := ptr.X.(*ast.Ident); ok {
+		return id.Name
+	}
+	return ""
 }
 
 func findModulePath(start string) (string, string, error) {
@@ -365,12 +399,12 @@ func (g *generator) emitClone(output *bytes.Buffer, destination, source string, 
 	switch typed := expression.(type) {
 	case *ast.StarExpr:
 		if name, packageName, ok := namedType(typed.X); ok {
-			if g.isMarked(packageName, name) {
+			if g.canDeepCopy(packageName, name) {
 				fmt.Fprintf(output, "%s%s = %s.DeepCopy()\n", prefix, destination, source)
 				return nil
 			}
 			if g.isStruct(packageName, name) || packageName != "" || !isPrimitive(name) {
-				return fmt.Errorf("pointer to unmarked struct %s requires +deepcopy-gen=true", name)
+				return fmt.Errorf("pointer to unmarked struct %s requires +deepcopy-gen=true or (*%s) DeepCopy() *%s", name, name, name)
 			}
 		}
 		value := g.next("value")
@@ -411,17 +445,17 @@ func (g *generator) emitClone(output *bytes.Buffer, destination, source string, 
 		}
 		fmt.Fprintf(output, "%s}\n", prefix)
 	case *ast.Ident:
-		if g.isMarked("", typed.Name) {
+		if g.canDeepCopy("", typed.Name) {
 			fmt.Fprintf(output, "%s%s = *(&%s).DeepCopy()\n", prefix, destination, source)
 		} else if g.isStruct("", typed.Name) {
-			return fmt.Errorf("struct value %s requires +deepcopy-gen=true", typed.Name)
+			return fmt.Errorf("struct value %s requires +deepcopy-gen=true or (*%s) DeepCopy() *%s", typed.Name, typed.Name, typed.Name)
 		} else {
 			fmt.Fprintf(output, "%s%s = %s\n", prefix, destination, source)
 		}
 	case *ast.SelectorExpr:
 		if name, packageName, ok := namedType(typed); ok {
 			switch {
-			case g.isMarked(packageName, name):
+			case g.canDeepCopy(packageName, name):
 				fmt.Fprintf(output, "%s%s = *(&%s).DeepCopy()\n", prefix, destination, source)
 			case packageName == "bson" && name == "Raw":
 				fmt.Fprintf(output, "%s%s = append(bson.Raw(nil), %s...)\n", prefix, destination, source)
@@ -439,12 +473,17 @@ func (g *generator) emitClone(output *bytes.Buffer, destination, source string, 
 	return nil
 }
 
-func (g *generator) isMarked(packageName, name string) bool {
+// canDeepCopy 判断字段类型是否由生成器或已有方法提供深拷贝。
+func (g *generator) canDeepCopy(packageName, name string) bool {
 	pkg := g.current
 	if packageName != "" {
 		pkg = g.byImport[g.imports[packageName]]
 	}
-	return pkg != nil && pkg.types[name] != nil && pkg.types[name].marked
+	if pkg == nil || pkg.types[name] == nil {
+		return false
+	}
+	info := pkg.types[name]
+	return info.marked || (!info.excluded && info.hasDeepCopy)
 }
 
 func (g *generator) isStruct(packageName, name string) bool {
