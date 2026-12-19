@@ -46,7 +46,7 @@ func loadCultivationPillCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetCultivationPillCfg 按配置键查询记录；不存在时返回 nil。
 func GetCultivationPillCfg(id int32) *CultivationPillCfg {
-	if table := asCsv(csvCultivationPillCfg); table != nil {
+	if table, _ := csvCultivationPillCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*CultivationPillCfg)
 		}
@@ -56,7 +56,7 @@ func GetCultivationPillCfg(id int32) *CultivationPillCfg {
 
 // GetCultivationPillCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetCultivationPillCfgNoErr(id int32) *CultivationPillCfg {
-	if table := asCsv(csvCultivationPillCfg); table != nil {
+	if table, _ := csvCultivationPillCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*CultivationPillCfg)
 		}
@@ -66,7 +66,7 @@ func GetCultivationPillCfgNoErr(id int32) *CultivationPillCfg {
 
 // GetAllCultivationPillCfg 返回当前表的全部配置记录。
 func GetAllCultivationPillCfg() []*CultivationPillCfg {
-	table := asCsv(csvCultivationPillCfg)
+	table, _ := csvCultivationPillCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -79,7 +79,7 @@ func GetAllCultivationPillCfg() []*CultivationPillCfg {
 
 // GetCultivationPillCfgInterface 按 ID 查询配置并返回通用接口。
 func GetCultivationPillCfgInterface(id int32) interface{} {
-	if table := asCsv(csvCultivationPillCfg); table != nil {
+	if table, _ := csvCultivationPillCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

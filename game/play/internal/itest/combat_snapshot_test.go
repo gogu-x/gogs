@@ -1,0 +1,130 @@
+package itest
+
+import (
+	"maps"
+	"testing"
+
+	"github.com/gogu-x/gogs/game/play/internal/logic"
+	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
+	equiplogic "github.com/gogu-x/gogs/game/play/internal/logic/equipment"
+	jadelogic "github.com/gogu-x/gogs/game/play/internal/logic/souljade"
+	"github.com/gogu-x/gogs/game/play/internal/logic/talent"
+	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
+	"github.com/gogu-x/gogs/game/play/internal/player/role"
+	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
+	"github.com/gogu-x/gogs/glconf"
+	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
+	"github.com/gogu-x/gogs/pb/cspb/pb_common"
+	"google.golang.org/protobuf/proto"
+)
+
+// installCombatSnapshotConfig 安装角色、装备、天赋和魂玉被动的内存配置，测试结束后恢复各表。
+func installCombatSnapshotConfig(t *testing.T) {
+	t.Helper()
+	installSoulJadeConfig(t)
+	roles, skills, equips := glconf.GetAllBattleRoleCfg(), glconf.GetAllBattleSkillCfg(), glconf.GetAllBattleEquipCfg()
+	monsters, groups, rules := glconf.GetAllBattleMonsterCfg(), glconf.GetAllBattleMonsterGroupCfg(), glconf.GetAllBattleRuleCfg()
+	slots, passives := glconf.GetAllEquipmentSlotCfg(), glconf.GetAllBattlePassiveCfg()
+	talentRules, branches, nodes := glconf.GetAllTalentRuleCfg(), glconf.GetAllTalentBranchCfg(), glconf.GetAllTalentNodeCfg()
+	t.Cleanup(func() {
+		_ = glconf.SetBattleConfigsForTest(roles, skills, equips, monsters, groups, rules)
+		_ = glconf.SetEquipmentSlotCfgForTest(slots)
+		_ = glconf.SetBattlePassiveCfgForTest(passives)
+		_ = glconf.SetTalentRuleCfgForTest(talentRules)
+		_ = glconf.SetTalentBranchCfgForTest(branches)
+		_ = glconf.SetTalentNodeCfgForTest(nodes)
+	})
+	ice := glconf.BattlePassiveCfg{
+		CfgID: 1101, TriggerMode: glconf.PassiveTriggerCharge, EffectType: int32(pb_battle.EffectType_EFFECT_TYPE_ICE_BURST),
+		TargetRule: int32(pb_battle.TargetRule_TARGET_RULE_ENEMY_ALL), TriggerThreshold: 3, GainPerHit: 1, DamageCoefficientPermille: 1500,
+	}
+	otherIce := ice
+	otherIce.CfgID = 1001
+	steps := []error{
+		glconf.SetEquipmentSlotCfgForTest([]*glconf.EquipmentSlotCfg{{CfgID: 1}}),
+		glconf.SetBattleConfigsForTest(
+			[]*glconf.BattleRoleCfg{{CfgID: 1, MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100, ActiveSkillIDs: []int32{6, 6}}},
+			nil, []*glconf.BattleEquipCfg{{CfgID: 4001, Slot: 1, ActiveSkillID: 3, Modifier: []*pb_common.TypIDVal{
+				{Typ: "buff", Id: buffAttack, Val: 20}, {Typ: "buff", Id: buffHP, Val: 25},
+			}}}, nil, nil, nil),
+		glconf.SetTalentRuleCfgForTest([]*glconf.TalentRuleCfg{{CfgID: 1, BasePoints: 1, MaxPoints: 1}}),
+		glconf.SetTalentBranchCfgForTest([]*glconf.TalentBranchCfg{{CfgID: 1}}),
+		glconf.SetTalentNodeCfgForTest([]*glconf.TalentNodeCfg{
+			{CfgID: 1, BranchID: 1, ParentID: -1, IsRoot: true},
+			{CfgID: 2, BranchID: 1, ParentID: 1, PointCost: 1, Buffs: []*pb_common.TypIDVal{{Typ: "buff", Id: buffAttackPermille, Val: 60}}},
+		}),
+		glconf.SetBattlePassiveCfgForTest([]*glconf.BattlePassiveCfg{
+			&ice, &otherIce,
+			{CfgID: 1004, TriggerMode: glconf.PassiveTriggerModify, SourcePassiveIDs: []int32{1101}, TriggerEveryN: 1, BonusDamagePermille: 800},
+		}),
+		glconf.SetSoulJadeEffectAffixCfgForTest([]*glconf.SoulJadeEffectAffixCfg{
+			{CfgID: 9001, PassiveID: 1101, RollWeight: 1},
+			{CfgID: 9002, PassiveID: 1001, RollWeight: 1},
+			{CfgID: 9003, PassiveID: 1004, RollWeight: 1},
+		}),
+		glconf.SetSoulJadeLevelCfgForTest([]*glconf.SoulJadeLevelCfg{
+			glconf.GetSoulJadeLevelCfg(1),
+			{CfgID: 2, AffixCount: 2, NewAffixPermille: 5, RefineMinPermille: 1, RefineMaxPermille: 100, AllowedAttributes: []int32{buffAttackPermille, buffDefPermille}},
+		}),
+		glconf.SetSoulJadeCfgForTest([]*glconf.SoulJadeCfg{{CfgID: testSoulJadeID}, {CfgID: 5002}, {CfgID: 5003}}),
+	}
+	for _, err := range steps {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestCombatSnapshotFromCurrentLoadout 验证直接读取玩家当前养成数据，按来源合并词条、去重技能并保持旧快照独立。
+func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
+	installCombatSnapshotConfig(t)
+	p := logic.NewPlayerData(testUID)
+	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1, EquipmentIDs: []string{"sword"}})
+	p.GetEquipmentMgr().AddItem(&equipment.Item{ID: "sword", ConfigID: 4001})
+	p.GetTalentMgr().RecordLearned(2, nil)
+	// 两种冰爆保留槽位靠前的 1101，两颗魂玉都有的修饰被动 1004 只生效一次。
+	for i, item := range []*souljade.Item{
+		{ID: "a", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 40}}},
+		{ID: "b", ConfigID: 5002, Level: 2, Affixes: []*souljade.Affix{{Attribute: 9001}, {Attribute: 9003}}},
+		{ID: "c", ConfigID: 5003, Level: 2, Affixes: []*souljade.Affix{{Attribute: 9002}, {Attribute: 9003}}},
+	} {
+		p.GetSoulJadeMgr().AddItem(item)
+		p.GetSoulJadeMgr().SetSlot(int32(i+1), item.GetID())
+	}
+	equipped, code := equiplogic.BuildData(p)
+	jades, talents := jadelogic.BuildData(p), talent.BuildData(p)
+	if code != pb_common.ErrCode_OK || !maps.Equal(buffValues(equipped.GetBuffs()), map[int32]int64{buffHP: 25, buffAttack: 20}) ||
+		!maps.Equal(buffValues(jades.GetBuffs()), map[int32]int64{buffAttackPermille: 40}) ||
+		!maps.Equal(buffValues(talents.GetBuffs()), map[int32]int64{buffAttackPermille: 60}) {
+		t.Fatalf("模块属性错误，装备 %v，魂玉 %v，天赋 %v", equipped, jades, talents)
+	}
+	want := &pb_battle.Role{
+		RoleId: "hero", RoleConfigId: 1, Equips: []*pb_battle.RoleEquip{{EquipId: "sword", EquipConfigId: 4001}},
+		Skills: []*pb_battle.RoleSkill{{SkillConfigId: 6, Level: 1}, {SkillConfigId: 3, Level: 1}}, PassiveIds: []int32{1101, 1004},
+		Buffs: []*pb_common.BuffValue{{BuffId: buffHP, Value: 25}, {BuffId: buffAttack, Value: 20}, {BuffId: buffAttackPermille, Value: 100}},
+	}
+	first, code := combat.BuildRole(p)
+	if code != pb_common.ErrCode_OK || !proto.Equal(first, want) {
+		t.Fatalf("首次战斗快照错误，code=%v got=%v want=%v", code, first, want)
+	}
+	if stats, code := combat.RoleStats(p); code != pb_common.ErrCode_OK || stats.GetMaxHp() != 1025 || stats.GetAttack() != 132 {
+		t.Fatalf("面板应先加装备再合并魂玉与天赋的千分比，code=%v stats=%v", code, stats)
+	}
+	if restored, code := combat.BuildRole(p.DeepCopy()); code != pb_common.ErrCode_OK || !proto.Equal(restored, want) {
+		t.Fatalf("从玩家副本直接组装的快照不一致，code=%v role=%v", code, restored)
+	}
+
+	// 存档技能覆盖默认列表，和装备同号时保留存档等级。卸下魂玉后只剩天赋的攻击加成。
+	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1, EquipmentIDs: []string{"sword"}, Skills: []role.Skill{{ConfigID: 3, Level: 7}}})
+	for slot := int32(1); slot <= 3; slot++ {
+		p.GetSoulJadeMgr().SetSlot(slot, "")
+	}
+	next, code := combat.BuildRole(p)
+	if code != pb_common.ErrCode_OK || len(next.GetSkills()) != 1 || next.GetSkills()[0].GetSkillConfigId() != 3 ||
+		next.GetSkills()[0].GetLevel() != 7 || len(next.GetPassiveIds()) != 0 || buffValues(next.GetBuffs())[buffAttackPermille] != 60 {
+		t.Fatalf("养成变化后快照错误，code=%v role=%v", code, next)
+	}
+	if !proto.Equal(first, want) {
+		t.Fatalf("新的战斗快照修改了旧快照，got=%v want=%v", first, want)
+	}
+}

@@ -56,7 +56,7 @@ func loadCultivationRuleCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetCultivationRuleCfg 按配置键查询记录；不存在时返回 nil。
 func GetCultivationRuleCfg(id int32) *CultivationRuleCfg {
-	if table := asCsv(csvCultivationRuleCfg); table != nil {
+	if table, _ := csvCultivationRuleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*CultivationRuleCfg)
 		}
@@ -66,7 +66,7 @@ func GetCultivationRuleCfg(id int32) *CultivationRuleCfg {
 
 // GetCultivationRuleCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetCultivationRuleCfgNoErr(id int32) *CultivationRuleCfg {
-	if table := asCsv(csvCultivationRuleCfg); table != nil {
+	if table, _ := csvCultivationRuleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*CultivationRuleCfg)
 		}
@@ -76,7 +76,7 @@ func GetCultivationRuleCfgNoErr(id int32) *CultivationRuleCfg {
 
 // GetAllCultivationRuleCfg 返回当前表的全部配置记录。
 func GetAllCultivationRuleCfg() []*CultivationRuleCfg {
-	table := asCsv(csvCultivationRuleCfg)
+	table, _ := csvCultivationRuleCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -89,7 +89,7 @@ func GetAllCultivationRuleCfg() []*CultivationRuleCfg {
 
 // GetCultivationRuleCfgInterface 按 ID 查询配置并返回通用接口。
 func GetCultivationRuleCfgInterface(id int32) interface{} {
-	if table := asCsv(csvCultivationRuleCfg); table != nil {
+	if table, _ := csvCultivationRuleCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

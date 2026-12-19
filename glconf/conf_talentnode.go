@@ -127,7 +127,7 @@ func loadTalentNodeCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetTalentNodeCfg 按配置键查询记录；不存在时返回 nil。
 func GetTalentNodeCfg(id int32) *TalentNodeCfg {
-	if table := asCsv(csvTalentNodeCfg); table != nil {
+	if table, _ := csvTalentNodeCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*TalentNodeCfg)
 		}
@@ -137,7 +137,7 @@ func GetTalentNodeCfg(id int32) *TalentNodeCfg {
 
 // GetTalentNodeCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetTalentNodeCfgNoErr(id int32) *TalentNodeCfg {
-	if table := asCsv(csvTalentNodeCfg); table != nil {
+	if table, _ := csvTalentNodeCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*TalentNodeCfg)
 		}
@@ -147,7 +147,7 @@ func GetTalentNodeCfgNoErr(id int32) *TalentNodeCfg {
 
 // GetAllTalentNodeCfg 返回当前表的全部配置记录。
 func GetAllTalentNodeCfg() []*TalentNodeCfg {
-	table := asCsv(csvTalentNodeCfg)
+	table, _ := csvTalentNodeCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -160,7 +160,7 @@ func GetAllTalentNodeCfg() []*TalentNodeCfg {
 
 // GetTalentNodeCfgInterface 按 ID 查询配置并返回通用接口。
 func GetTalentNodeCfgInterface(id int32) interface{} {
-	if table := asCsv(csvTalentNodeCfg); table != nil {
+	if table, _ := csvTalentNodeCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

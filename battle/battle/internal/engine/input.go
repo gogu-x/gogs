@@ -153,7 +153,7 @@ func (b *Battle) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) *pb.Batt
 	b.tickCooldowns(actor)
 	b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_STARTED)
 	b.tickPeriodic(actor)
-	if !actor.alive() || b.hasStatus(actor, pb.StatusType_STATUS_TYPE_STUN) {
+	if !actor.alive() || b.strategies.Statuses.Restrictions(actor.Statuses).SkipAction {
 		b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_SKIPPED)
 	} else {
 		if !action.Basic {
@@ -198,9 +198,9 @@ func (b *Battle) RobotFirstDelay(unitID string) int64 {
 	return b.inputs[unitID].actor.Config.RobotFirstDelay
 }
 
-// canCastActive 按下一次行动开始时的冷却和当前沉默状态判断技能资格。
+// canCastActive 按下一次行动开始时的冷却和当前状态限制判断技能资格。
 func (b *Battle) canCastActive(actor *unit, id string) bool {
-	return actor.Cooldowns[id] <= 1 && !b.hasStatus(actor, pb.StatusType_STATUS_TYPE_SILENCE)
+	return actor.Cooldowns[id] <= 1 && !b.strategies.Statuses.Restrictions(actor.Statuses).BlockActiveSkill
 }
 
 // RobotRules 返回开战后只读的施法策略。

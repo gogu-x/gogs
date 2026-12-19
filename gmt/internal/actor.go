@@ -112,6 +112,3 @@ func (s *GMTActor) OnStop(tree.Context) {
 		tlog.Error("[gmt/OnStop] HTTP 服务关闭失败, err=%v", err)
 	}
 }
-
-// HandleMessage 分发本地管理请求和区服上报。
-func (s *GMTActor) HandleMessage(ctx tree.Context, msg any) { s.handlers.Route(ctx, msg) }

@@ -3,12 +3,13 @@ import { gmtApi } from '../api/client'
 import { loadProject, pad } from './data'
 import type { Player, Project, Task } from './data'
 
-export type Page = 'zones' | 'players' | 'tasks' | 'log'
-type DialogName = '发送指令' | '玩家详情' | '任务详情'
+export type Page = 'zones' | 'players' | 'commands' | 'tasks' | 'log'
+type DialogName = '玩家详情' | '任务详情' | '查询结果'
 const tabs: Record<Page, string[]> = {
   zones: [],
+  commands: [],
   players: ['查询结果', '在线', '离线'],
-  tasks: ['全部任务', '待审批', '执行中', '已完成', '已驳回', '执行失败', '待核实'],
+  tasks: ['全部任务', '待审批', '执行中', '已完成', '已驳回', '执行失败', '待核实', '部分成功', '已过期'],
   log: ['全部记录'],
 }
 
@@ -29,12 +30,9 @@ export class ConsoleModel {
   private lookupId = 0
   selected: number[] = []
   panel: DialogName | '' = ''
-  form: { reason: string; command: string } = { reason: '', command: '' }
   targets: Player[] = []
   error = ''
   notice = ''
-  submitting = false
-  preview = false
   task: Task | null = null
   private resetTimer?: number
 
@@ -77,6 +75,16 @@ export class ConsoleModel {
     this.searched = this.searching = false
     this.repage()
   }
+  changeLookupBy(by: 'uid' | 'account') {
+    this.lookupBy = by
+    this.query = ''
+    this.resetLookup()
+  }
+  changeQuery(value: string) {
+    this.query = value
+    if (this.page === 'players' || this.page === 'commands') this.resetLookup()
+    else this.repage()
+  }
   async lookup() {
     const text = this.query.trim()
     this.resetLookup()
@@ -110,14 +118,15 @@ export class ConsoleModel {
   open(panel: DialogName, targets: Player[] = []) {
     this.close()
     this.panel = panel
-    this.form = { reason: '', command: '' }
     this.targets = targets
   }
-  close() { this.panel = ''; this.error = ''; this.preview = false; this.targets = []; this.task = null }
+  close() { this.panel = ''; this.error = ''; this.targets = []; this.task = null }
   showPlayer(a: Player) { this.open('玩家详情', [a]) }
   sendCommand(a?: Player) {
     const list = a ? [a] : this.results.filter((x) => this.selected.includes(x.uid))
-    if (!this.p.approver && list.length) this.open('发送指令', list)
+    if (!list.length) return
+    this.go('commands')
+    this.targets = list
   }
   flash(msg: string) {
     window.clearTimeout(this.resetTimer)
@@ -125,8 +134,10 @@ export class ConsoleModel {
     this.resetTimer = window.setTimeout(() => { this.notice = '' }, 3200)
   }
   viewTask(t: Task) { this.open('任务详情'); this.task = t }
+  viewQuery(t: Task) { this.open('查询结果'); this.task = t }
+  canReview(t: Task) { return this.p.approver && t.status === '待审批' && this.p.username !== t.submitter }
   resolve(t: Task, reject = false) {
-    if (!this.p.approver || t.status !== '待审批') return
+    if (!this.canReview(t)) return
     if (this.onlineMode) {
       const req = reject ? gmtApi.rejectTask(t.id) : gmtApi.approveTask(t.id)
       void req.then((updated) => {
@@ -137,33 +148,6 @@ export class ConsoleModel {
         })
         void this.syncFromServer()
       }).catch((e: Error) => runInAction(() => { this.error = e.message }))
-      return
-    }
-  }
-  save() {
-    this.error = ''
-    if (this.panel !== '发送指令' || !this.targets.length) return
-    const command = this.form.command.trim()
-    const reason = this.form.reason.trim()
-    if (!command || new TextEncoder().encode(command).length > 512 || /[\r\n\x00]/.test(command)) {
-      this.error = '请输入单行指令，最多 512 字节'
-      return
-    }
-    if (!reason) { this.error = '请填写操作原因'; return }
-    const rows = this.targets.map(({uid,sid}) => ({uid,sid}))
-    if (!this.preview) { this.preview = true; return }
-    if (this.onlineMode && !this.submitting) {
-      this.submitting = true
-      void gmtApi.submitTask({ rows, command, reason }).then((created) => {
-        runInAction(() => {
-          this.close()
-          this.selected = []
-          this.flash(created.status === '待审批' ? '已提交审批' : created.status)
-          this.go('tasks')
-        })
-        void this.syncFromServer()
-      }).catch((e: Error) => runInAction(() => { this.error = e.message }))
-        .finally(() => runInAction(() => { this.submitting = false }))
       return
     }
   }

@@ -13,14 +13,10 @@ var csvSoulJadeEffectAffixCfg atomic.Value
 
 // SoulJadeEffectAffixCfg 表示 SoulJadeEffectAffixCfg 配置记录。
 type SoulJadeEffectAffixCfg struct {
-	CfgID                     int32  `bson:"id"`                          // 魂玉效果词条 ID
-	Name                      string `bson:"name"`                        // 词条名称
-	EffectType                int32  `bson:"effect_type"`                 // 战斗协议 EffectType 枚举值
-	RollWeight                int32  `bson:"roll_weight"`                 // 与基础属性词条共同洗练时的相对权重
-	TriggerThreshold          int32  `bson:"trigger_threshold"`           // 触发所需积攒值
-	GainPerHit                int32  `bson:"gain_per_hit"`                // 每次有效命中增加的积攒值
-	DamageCoefficientPermille int32  `bson:"damage_coefficient_permille"` // 触发伤害系数，千分比
-	TargetRule                int32  `bson:"target_rule"`                 // 战斗协议 TargetRule 枚举值
+	CfgID      int32  `bson:"id"`          // 魂玉效果词条 ID
+	Name       string `bson:"name"`        // 词条名称
+	PassiveID  int32  `bson:"passive_id"`  // 引用的通用战斗被动 ID，对应 BattlePassiveCfg.id
+	RollWeight int32  `bson:"roll_weight"` // 与基础属性词条共同洗练时的相对权重
 }
 
 func loadSoulJadeEffectAffixCfg(dbURI, dbName, confName string) (*CsvConf, error) {
@@ -34,7 +30,7 @@ func loadSoulJadeEffectAffixCfg(dbURI, dbName, confName string) (*CsvConf, error
 
 // GetSoulJadeEffectAffixCfg 按配置键查询记录；不存在时返回 nil。
 func GetSoulJadeEffectAffixCfg(id int32) *SoulJadeEffectAffixCfg {
-	if table := asCsv(csvSoulJadeEffectAffixCfg); table != nil {
+	if table, _ := csvSoulJadeEffectAffixCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*SoulJadeEffectAffixCfg)
 		}
@@ -44,7 +40,7 @@ func GetSoulJadeEffectAffixCfg(id int32) *SoulJadeEffectAffixCfg {
 
 // GetSoulJadeEffectAffixCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetSoulJadeEffectAffixCfgNoErr(id int32) *SoulJadeEffectAffixCfg {
-	if table := asCsv(csvSoulJadeEffectAffixCfg); table != nil {
+	if table, _ := csvSoulJadeEffectAffixCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*SoulJadeEffectAffixCfg)
 		}
@@ -54,7 +50,7 @@ func GetSoulJadeEffectAffixCfgNoErr(id int32) *SoulJadeEffectAffixCfg {
 
 // GetAllSoulJadeEffectAffixCfg 返回当前表的全部配置记录。
 func GetAllSoulJadeEffectAffixCfg() []*SoulJadeEffectAffixCfg {
-	table := asCsv(csvSoulJadeEffectAffixCfg)
+	table, _ := csvSoulJadeEffectAffixCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -67,7 +63,7 @@ func GetAllSoulJadeEffectAffixCfg() []*SoulJadeEffectAffixCfg {
 
 // GetSoulJadeEffectAffixCfgInterface 按 ID 查询配置并返回通用接口。
 func GetSoulJadeEffectAffixCfgInterface(id int32) interface{} {
-	if table := asCsv(csvSoulJadeEffectAffixCfg); table != nil {
+	if table, _ := csvSoulJadeEffectAffixCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

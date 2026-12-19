@@ -76,7 +76,7 @@ func loadCultivationRealmCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetCultivationRealmCfg 按配置键查询记录；不存在时返回 nil。
 func GetCultivationRealmCfg(id int32) *CultivationRealmCfg {
-	if table := asCsv(csvCultivationRealmCfg); table != nil {
+	if table, _ := csvCultivationRealmCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*CultivationRealmCfg)
 		}
@@ -86,7 +86,7 @@ func GetCultivationRealmCfg(id int32) *CultivationRealmCfg {
 
 // GetCultivationRealmCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetCultivationRealmCfgNoErr(id int32) *CultivationRealmCfg {
-	if table := asCsv(csvCultivationRealmCfg); table != nil {
+	if table, _ := csvCultivationRealmCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*CultivationRealmCfg)
 		}
@@ -96,7 +96,7 @@ func GetCultivationRealmCfgNoErr(id int32) *CultivationRealmCfg {
 
 // GetAllCultivationRealmCfg 返回当前表的全部配置记录。
 func GetAllCultivationRealmCfg() []*CultivationRealmCfg {
-	table := asCsv(csvCultivationRealmCfg)
+	table, _ := csvCultivationRealmCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func GetAllCultivationRealmCfg() []*CultivationRealmCfg {
 
 // GetCultivationRealmCfgInterface 按 ID 查询配置并返回通用接口。
 func GetCultivationRealmCfgInterface(id int32) interface{} {
-	if table := asCsv(csvCultivationRealmCfg); table != nil {
+	if table, _ := csvCultivationRealmCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

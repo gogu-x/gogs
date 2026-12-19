@@ -121,15 +121,12 @@ func (r *Role) SetEquipmentIDs(ids []string) {
 	r.EquipmentIDs = append([]string(nil), ids...)
 }
 
-// ReplaceEquipment 移除匹配的已穿戴实例并装上新实例，返回被卸下的编号用于刷新属性。
-func (r *Role) ReplaceEquipment(id string, inSlot func(string) bool) []string {
+// ReplaceEquipment 移除匹配的已穿戴实例并装上新实例。
+func (r *Role) ReplaceEquipment(id string, inSlot func(string) bool) {
 	current := r.GetEquipmentIDs()
 	equipped := make([]string, 0, len(current)+1)
-	var removed []string
 	for _, currentID := range current {
-		if inSlot(currentID) {
-			removed = append(removed, currentID)
-		} else {
+		if !inSlot(currentID) {
 			equipped = append(equipped, currentID)
 		}
 	}
@@ -137,16 +134,4 @@ func (r *Role) ReplaceEquipment(id string, inSlot func(string) bool) []string {
 		equipped = append(equipped, id)
 	}
 	r.SetEquipmentIDs(equipped)
-	return removed
-}
-
-// BattleCharacter 返回用于战斗组装的角色副本。
-func (m *Mgr) BattleCharacter() (*Role, bool) {
-	if m == nil || m.Character == nil || m.Character.ID == "" {
-		return nil, false
-	}
-	copyRole := *m.Character
-	copyRole.Skills = append([]Skill(nil), m.Character.Skills...)
-	copyRole.EquipmentIDs = append([]string(nil), m.Character.EquipmentIDs...)
-	return &copyRole, true
 }

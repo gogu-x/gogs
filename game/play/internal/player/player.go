@@ -4,7 +4,6 @@ package player
 
 import (
 	"github.com/gogu-x/gogs/game/play/internal/player/asset"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/game/play/internal/player/bag"
 	"github.com/gogu-x/gogs/game/play/internal/player/cardgroup"
 	"github.com/gogu-x/gogs/game/play/internal/player/cultivation"
@@ -35,26 +34,19 @@ type Player struct {
 	CardGroupMgr   *cardgroup.Mgr   `bson:"card_group"`  // 卡组模块数据。
 	RoleMgr        *role.Mgr        `bson:"role"`        // 角色模块数据。
 	EquipmentMgr   *equipment.Mgr   `bson:"equipment"`   // 装备模块数据。
-	SoulJadeMgr    *souljade.Mgr    `bson:"soul_jade"`   // Owned soul jades and slot assignments.
-	TalentMgr      *talent.Mgr      `bson:"talent"`      // Learned talent state.
+	SoulJadeMgr    *souljade.Mgr    `bson:"soul_jade"`   // 魂玉实例和镶嵌槽位。
+	TalentMgr      *talent.Mgr      `bson:"talent"`      // 已学习的天赋节点。
 	ShopMgr        *shop.Mgr        `bson:"shop"`        // 商店模块数据。
 	TowerMgr       *tower.Mgr       `bson:"tower"`       // 塔模块数据。
 	TestMsgMap     map[int]int32    `bson:"-"`           // 测试期间使用的临时消息数据。
-	// +deepcopy-gen:reset
-	AttrMgr *attr.Mgr `bson:"-"` // AttrMgr 按来源保存当前生效的属性词条，不存盘，加载时由 RebuildAttrs 重建，存盘快照中置空。
+
+	GMReceipts map[string]GMReceipt `bson:"gm_receipts,omitempty"` // 已成功执行的玩家 GM 写指令回执。
+
 	// +deepcopy-gen:reset
 	TaskCenter *task.Center `bson:"-"` // TaskCenter 是任务中心运行期数据，挂载全部任务系统组件，不存盘，加载时由 task.Open 重建，存盘快照中置空。
 
 	Dirty    bool   // 玩家数据是否需要存盘。
 	revision uint64 // 内存版本号，不写入玩家文档。
-}
-
-// GetAttrMgr 返回玩家属性词条管理器。
-func (p *Player) GetAttrMgr() *attr.Mgr {
-	if p == nil {
-		return nil
-	}
-	return p.AttrMgr
 }
 
 // MarkDirty 标记玩家数据已修改，并递增内存版本号。
@@ -150,7 +142,7 @@ func (p *Player) GetTowerMgr() *tower.Mgr {
 	return p.TowerMgr
 }
 
-// GetSoulJadeMgr returns the owned soul jade module.
+// GetSoulJadeMgr 返回玩家魂玉模块。
 func (p *Player) GetSoulJadeMgr() *souljade.Mgr {
 	if p == nil {
 		return nil
@@ -158,7 +150,7 @@ func (p *Player) GetSoulJadeMgr() *souljade.Mgr {
 	return p.SoulJadeMgr
 }
 
-// GetTalentMgr returns the owned talent module.
+// GetTalentMgr 返回玩家天赋模块。
 func (p *Player) GetTalentMgr() *talent.Mgr {
 	if p == nil {
 		return nil

@@ -116,7 +116,7 @@ func loadSoulJadeLevelCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetSoulJadeLevelCfg 按配置键查询记录；不存在时返回 nil。
 func GetSoulJadeLevelCfg(id int32) *SoulJadeLevelCfg {
-	if table := asCsv(csvSoulJadeLevelCfg); table != nil {
+	if table, _ := csvSoulJadeLevelCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*SoulJadeLevelCfg)
 		}
@@ -126,7 +126,7 @@ func GetSoulJadeLevelCfg(id int32) *SoulJadeLevelCfg {
 
 // GetSoulJadeLevelCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetSoulJadeLevelCfgNoErr(id int32) *SoulJadeLevelCfg {
-	if table := asCsv(csvSoulJadeLevelCfg); table != nil {
+	if table, _ := csvSoulJadeLevelCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*SoulJadeLevelCfg)
 		}
@@ -136,7 +136,7 @@ func GetSoulJadeLevelCfgNoErr(id int32) *SoulJadeLevelCfg {
 
 // GetAllSoulJadeLevelCfg 返回当前表的全部配置记录。
 func GetAllSoulJadeLevelCfg() []*SoulJadeLevelCfg {
-	table := asCsv(csvSoulJadeLevelCfg)
+	table, _ := csvSoulJadeLevelCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -149,7 +149,7 @@ func GetAllSoulJadeLevelCfg() []*SoulJadeLevelCfg {
 
 // GetSoulJadeLevelCfgInterface 按 ID 查询配置并返回通用接口。
 func GetSoulJadeLevelCfgInterface(id int32) interface{} {
-	if table := asCsv(csvSoulJadeLevelCfg); table != nil {
+	if table, _ := csvSoulJadeLevelCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

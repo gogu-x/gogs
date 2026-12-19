@@ -126,7 +126,7 @@ func loadActvShopGoodsCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetActvShopGoodsCfg 按配置键查询记录；不存在时返回 nil。
 func GetActvShopGoodsCfg(id int32) *ActvShopGoodsCfg {
-	if table := asCsv(csvActvShopGoodsCfg); table != nil {
+	if table, _ := csvActvShopGoodsCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*ActvShopGoodsCfg)
 		}
@@ -136,7 +136,7 @@ func GetActvShopGoodsCfg(id int32) *ActvShopGoodsCfg {
 
 // GetActvShopGoodsCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetActvShopGoodsCfgNoErr(id int32) *ActvShopGoodsCfg {
-	if table := asCsv(csvActvShopGoodsCfg); table != nil {
+	if table, _ := csvActvShopGoodsCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*ActvShopGoodsCfg)
 		}
@@ -146,7 +146,7 @@ func GetActvShopGoodsCfgNoErr(id int32) *ActvShopGoodsCfg {
 
 // GetAllActvShopGoodsCfg 返回当前表的全部配置记录。
 func GetAllActvShopGoodsCfg() []*ActvShopGoodsCfg {
-	table := asCsv(csvActvShopGoodsCfg)
+	table, _ := csvActvShopGoodsCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -159,7 +159,7 @@ func GetAllActvShopGoodsCfg() []*ActvShopGoodsCfg {
 
 // GetActvShopGoodsCfgInterface 按 ID 查询配置并返回通用接口。
 func GetActvShopGoodsCfgInterface(id int32) interface{} {
-	if table := asCsv(csvActvShopGoodsCfg); table != nil {
+	if table, _ := csvActvShopGoodsCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

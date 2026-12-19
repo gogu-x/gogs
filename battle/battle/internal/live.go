@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
 	"github.com/gogu-x/gogs/battle/robot"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
@@ -18,14 +19,32 @@ type liveBattle struct {
 	statusDueMS    int64     // 最近安排唤醒的毫秒时间；-1 表示尚未安排或已开始处理该唤醒。
 	lastAcceptedMS int64     // 最近一次成功出手的战斗毫秒时间，供停手诊断使用。
 	nextIdleLogMS  int64     // 下一次允许输出停手诊断的战斗毫秒时间。
+	deaths         []string  // 本批次死亡的单位，按结算顺序通知机器人。
+	dropCandidates []string  // 本批次满足爬塔掉落血线的攻击者，批末再判断是否可以登记。
+}
+
+// trackDeath 记录致死伤害的目标，等本批结算完成再移出机器人调度。
+func (live *liveBattle) trackDeath(ctx event.Context) {
+	if ctx.TargetHP == 0 {
+		live.deaths = append(live.deaths, ctx.Target.ID)
+	}
+}
+
+// registerDamageHandlers 在初始状态触发前订阅本场伤害，战报重投不注册。
+func (a *BattleActor) registerDamageHandlers() {
+	a.p.Battle.OnDamage(a.live.trackDeath)
+	if a.p.Request.GetBattleType() == pb.BattleType_BATTLE_TYPE_TOWER {
+		a.p.Battle.OnDamage(a.live.trackTowerDrop)
+	}
 }
 
 // beginLive 在引擎创建后记录初始快照，分配单位控制权，再通知 Game 开战。
-func (a *BattleActor) beginLive() {
+func (a *BattleActor) beginLive(ctx tree.Context) {
 	b := a.p.Battle
 	now := time.Now()
 	live := &liveBattle{start: now, statusDueMS: -1}
 	a.live = live
+	a.registerDamageHandlers()
 	units := b.UnitResults()
 	a.report = Report{BattleID: a.p.BattleID, UID: a.p.UID, SourceServerID: a.p.Source.ServerID, SourceNodeID: a.p.Source.NodeID, InitialUnits: units, CreatedAt: now.UTC()}
 	// 进攻方由玩家客户端出手；防守单位分别登记策略和首击延迟，登记完成后统一启动机器人。
@@ -47,7 +66,12 @@ func (a *BattleActor) beginLive() {
 	for _, m := range a.members {
 		a.sendSnapshot(m, false)
 	}
+	b.StartPassives()
 	a.pushLiveEvents(b.Flush())
+	if b.InputDone() {
+		a.completeLive(ctx)
+		return
+	}
 	a.scheduleStatus()
 	a.scheduleWatchdog()
 }
@@ -163,20 +187,25 @@ func (a *BattleActor) completeLive(ctx tree.Context) {
 
 // pushLiveEvents 同步死亡单位的调度状态，再转发战斗事件。
 func (a *BattleActor) pushLiveEvents(events []*pb.BattleEvent) {
+	a.pushLiveEventsTo(a.members, events)
+}
+
+// pushLiveEventsTo 同步机器人和掉落，仅向需要增量事件的成员推送。
+func (a *BattleActor) pushLiveEventsTo(members []Member, events []*pb.BattleEvent) {
 	if pid := a.live.robotPID; pid.ID != 0 {
-		for _, event := range events {
-			if event.GetType() == pb.BattleEventType_BATTLE_EVENT_TYPE_DAMAGE && event.GetHpAfter() == 0 {
-				tree.Send(pid, &robot.UnitRemoved{UnitID: event.GetTargetId()})
-			}
+		for _, id := range a.live.deaths {
+			tree.Send(pid, &robot.UnitRemoved{UnitID: id})
 		}
 	}
+	a.live.deaths = a.live.deaths[:0]
 	for _, event := range events {
 		a.logEvent(event)
 	}
-	for _, m := range a.members {
+	for _, m := range members {
 		a.pushMemberEvents(m, events)
 	}
-	a.offerTowerDrop(events)
+	a.offerTowerDrop(a.live.dropCandidates)
+	a.live.dropCandidates = a.live.dropCandidates[:0]
 }
 
 // observeRobots 为同批到期的 AI 单位提供当前血量和各自的可用技能。

@@ -32,6 +32,11 @@ func Cast(module, taggerName string, id, nodeID int, msg interface{}) error {
 
 // CallSync 异步请求：发出后立即返回，回调在 callerPID 所属 Actor 的 goroutine 内执行。
 func CallSync(sendModule, taggerModule string, sendActorName, taggerActorName string, id, nodeID int, msg interface{}, callerPID tree.PID, cb func(tree.Context, interface{}, error)) error {
+	return CallWithTimeout(sendModule, taggerModule, sendActorName, taggerActorName, id, nodeID, msg, callerPID, time.Second, cb)
+}
+
+// CallWithTimeout 使用指定的 RPC 等待时间，回调仍在调用方 Actor 中执行。
+func CallWithTimeout(sendModule, taggerModule string, sendActorName, taggerActorName string, id, nodeID int, msg interface{}, callerPID tree.PID, timeout time.Duration, cb func(tree.Context, interface{}, error)) error {
 	pid, ok := tree.Lookup(def.Nats)
 	if !ok {
 		err := fmt.Errorf("natsrpc: NatsActor(%q) not spawned in this process", def.Nats)
@@ -44,7 +49,7 @@ func CallSync(sendModule, taggerModule string, sendActorName, taggerActorName st
 		ID:           id,
 		NodeId:       nodeID,
 		Msg:          msg,
-		Timeout:      time.Second,
+		Timeout:      timeout,
 		SendName:     sendActorName,
 		TaggerName:   taggerActorName,
 	}

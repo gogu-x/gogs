@@ -17,7 +17,7 @@ func TestGMTStartupFlags(t *testing.T) {
 	t.Cleanup(func() { GMT, PlatformProjectID, Env, GameIsTest = prev, project, env, test })
 	file := filepath.Join(t.TempDir(), "pf.yaml")
 	secret := strings.Repeat("c", 32)
-	data := fmt.Sprintf("platform:\n  project_id: g1\ngmt:\n  is_test: true\n  addr: 127.0.0.1:7109\n  rpc_secret: %s\n", secret)
+	data := fmt.Sprintf("platform:\n  project_id: g1\ngmt:\n  is_test: true\n  authority: true\n  addr: 127.0.0.1:7109\n  rpc_secret: %s\n", secret)
 	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestGMTStartupFlags(t *testing.T) {
 		}
 	}
 	run("game")
-	if !GameIsTest || GMT.Project != "G1" || GMT.Secret != secret || GMT.Addr != "127.0.0.1:7109" {
+	if !GameIsTest || !GMT.Authority || GMT.Project != "G1" || GMT.Secret != secret || GMT.Addr != "127.0.0.1:7109" {
 		t.Fatal("game configuration mismatch")
 	}
 	run("gmt", "--platform-project-id", "G2", "--addr", "127.0.0.1:7111")
@@ -43,7 +43,7 @@ func TestGMTStartupFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	run("game")
-	if GMT.Secret != "" || GMT.Validate() == nil {
+	if GMT.Authority || GMT.Secret != "" || GMT.Validate() == nil {
 		t.Fatal("unexpected credential reuse")
 	}
 }
@@ -116,4 +116,49 @@ func TestBetaCredentials(t *testing.T) {
 			t.Fatal("开发环境误用了 beta 凭证")
 		}
 	}
+}
+
+// TestLocalGMTSecret 验证本机密钥仅补足开发环境的默认配置，且不会覆盖外部提供的密钥。
+func TestLocalGMTSecret(t *testing.T) {
+	prev, env := GMT, Env
+	t.Cleanup(func() { GMT, Env = prev, env })
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("conf", 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"dev", "beta", "prod"} {
+		t.Setenv("GOTREE_"+strings.ToUpper(name)+"_GMT_RPC_SECRET", "")
+		if err := os.WriteFile("conf/pf."+name+".yaml", []byte("gmt:\n  rpc_secret: ''\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(service, env, want string, flags ...string) {
+		t.Helper()
+		cmd := &cli.Command{Name: service, Flags: ConnectionFlags(), Action: func(_ context.Context, c *cli.Command) error { return LoadAndApply(c) }}
+		if err := cmd.Run(context.Background(), append([]string{service, "--env", env}, flags...)); err != nil {
+			t.Fatal(err)
+		}
+		if GMT.Secret != want {
+			t.Fatalf("%s %s 读取了错误的密钥来源", service, env)
+		}
+	}
+	check("gmt", "dev", "")
+	local := strings.Repeat("l", 64)
+	if err := os.WriteFile("conf/.env", []byte("GOTREE_DEV_GMT_RPC_SECRET="+local+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("gmt", "dev", local)
+	check("game", "dev", local)
+	check("gate", "dev", "")
+	check("gmt", "dev", "", "--pf-config", "conf/pf.dev.yaml")
+	check("gmt", "beta", "")
+	check("gmt", "prod", "")
+	file := strings.Repeat("f", 64)
+	if err := os.WriteFile("conf/pf.dev.yaml", []byte("gmt:\n  rpc_secret: '"+file+"'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("gmt", "dev", file)
+	external := strings.Repeat("e", 64)
+	t.Setenv("GOTREE_DEV_GMT_RPC_SECRET", external)
+	check("game", "dev", external)
 }

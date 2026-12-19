@@ -89,10 +89,12 @@ func (a *BattleActor) join(ctx tree.Context, req *pb.StartBattleReq) {
 	}
 	// 已在场的玩家按序收到新增单位事件；新玩家以当前血量快照为起点。
 	events := a.p.Battle.Flush()
-	for _, m := range a.members[:len(a.members)-1] {
-		a.pushMemberEvents(m, events)
-	}
+	a.pushLiveEventsTo(a.members[:len(a.members)-1], events)
 	a.sendSnapshot(a.members[len(a.members)-1], true)
+	if a.p.Battle.InputDone() {
+		a.completeLive(ctx)
+		return
+	}
 	a.scheduleStatus()
 }
 

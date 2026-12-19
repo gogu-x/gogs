@@ -3,7 +3,7 @@ package task
 import (
 	"time"
 
-	"github.com/gogu-x/gogs/game/play/internal/logic/asset"
+	"github.com/gogu-x/gogs/game/play/internal/logic/assets"
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
@@ -94,7 +94,7 @@ func grantTaskCfg(p *player.Player, instance tasklib.Instance) pb_common.ErrCode
 		tlog.Log.Error("[task/grantTaskCfg] 任务配置不存在, task=%v pid=%v", instance.ConfigID, p.GetUID())
 		return pb_common.ErrCode_TASK_NOT_FOUND
 	}
-	return asset.GrantRewards(p, cfg.GetRewards())
+	return assets.GrantRewards(p, cfg.GetRewards())
 }
 
 // periodHooks 在每日、每周任务进入新周期时按配置生成本周期任务。

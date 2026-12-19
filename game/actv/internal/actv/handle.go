@@ -2,8 +2,14 @@ package actv
 
 import (
 	"fmt"
+	"strconv"
+	"time"
 
+	"github.com/gogu-x/gogs/conf"
+	"github.com/gogu-x/gogs/game/actv/internal/service"
+	"github.com/gogu-x/gogs/game/actv/internal/trigger"
 	gameevent "github.com/gogu-x/gogs/game/event"
+	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_actv"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
@@ -20,6 +26,58 @@ func (actor *Actv) registerHandlers() {
 	tree.RegisterFunc(&actor.router, &sspb.Event{}, actor.onEvent)
 	tree.RegisterFunc(&actor.router, &ipb.ForwardedRequest{}, actor.onForwardedRequest)
 	tree.RegisterFunc(&actor.router, &ipb.SaveAllActvs{}, actor.onSaveAllActvs)
+	tree.RegisterFunc(&actor.router, &ipb.GMOpenActv{}, actor.onGMOpenActv)
+}
+
+// onGMOpenActv 在区服负责节点补开当期活动，等待该轮元数据存盘成功后再回执。
+func (actor *Actv) onGMOpenActv(ctx tree.Context, msg *ipb.GMOpenActv) {
+	req := ctx.RequestEnvelope()
+	if req == nil {
+		return
+	}
+	reply := func(code, output string) {
+		req.Respond(&sspb.GMExecuteAck{Code: code, Output: output}, nil)
+	}
+	if !conf.GMT.Authority {
+		reply("not_authority", "")
+		return
+	}
+	if msg == nil || msg.ConfigID <= 0 {
+		reply("invalid_activity", "")
+		return
+	}
+	if msg.ExpiresAt <= time.Now().Unix() {
+		reply("expired", "")
+		return
+	}
+	if !actor.ready || actor.loadErr != nil || !actor.serverOpened || actor.serverClosing || actor.lifecycle == nil {
+		reply("not_ready", "")
+		return
+	}
+	plan, err := trigger.NewPlan(glconf.GetActvOnlineCfgNoErr(msg.ConfigID), conf.ServerOpenTs, time.Local)
+	if err != nil {
+		reply("invalid_activity", "")
+		return
+	}
+	meta, code := actor.actvService.OpenCurrentServerActv(plan, comm.NowUnix())
+	if code != "" {
+		reply(code, "")
+		return
+	}
+	id := strconv.FormatInt(meta.GetActvID(), 10)
+	if !meta.IsDirty() {
+		reply("ok", id)
+		return
+	}
+	if !actor.lifecycle.Save(ctx, (*service.ActvMeta)(nil), meta, func(_ tree.Context, err error) {
+		if err != nil {
+			reply("retry", "")
+			return
+		}
+		reply("ok", id)
+	}) {
+		reply("retry", "")
+	}
 }
 
 // onForwardedRequest 处理玩家 Actor 转交的活动请求：全局或玩家活动数据加载期间按收件顺序暂存，

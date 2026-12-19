@@ -86,7 +86,7 @@ func loadTalentRuleCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetTalentRuleCfg 按配置键查询记录；不存在时返回 nil。
 func GetTalentRuleCfg(id int32) *TalentRuleCfg {
-	if table := asCsv(csvTalentRuleCfg); table != nil {
+	if table, _ := csvTalentRuleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*TalentRuleCfg)
 		}
@@ -96,7 +96,7 @@ func GetTalentRuleCfg(id int32) *TalentRuleCfg {
 
 // GetTalentRuleCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetTalentRuleCfgNoErr(id int32) *TalentRuleCfg {
-	if table := asCsv(csvTalentRuleCfg); table != nil {
+	if table, _ := csvTalentRuleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*TalentRuleCfg)
 		}
@@ -106,7 +106,7 @@ func GetTalentRuleCfgNoErr(id int32) *TalentRuleCfg {
 
 // GetAllTalentRuleCfg 返回当前表的全部配置记录。
 func GetAllTalentRuleCfg() []*TalentRuleCfg {
-	table := asCsv(csvTalentRuleCfg)
+	table, _ := csvTalentRuleCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -119,7 +119,7 @@ func GetAllTalentRuleCfg() []*TalentRuleCfg {
 
 // GetTalentRuleCfgInterface 按 ID 查询配置并返回通用接口。
 func GetTalentRuleCfgInterface(id int32) interface{} {
-	if table := asCsv(csvTalentRuleCfg); table != nil {
+	if table, _ := csvTalentRuleCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

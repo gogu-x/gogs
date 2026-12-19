@@ -41,10 +41,8 @@ type EffectContext = engine.EffectContext
 type EffectApplyContext = engine.EffectApplyContext
 type EffectTarget = engine.EffectTarget
 type EffectResolution = engine.EffectResolution
-type DamageFormula = engine.DamageFormula
-type DamageInput = engine.DamageInput
-type DamageResult = engine.DamageResult
 type StatusHandler = engine.StatusHandler
+type ActionRestrictions = engine.ActionRestrictions
 
 type StatusRegistry = battlestatus.Registry
 type StatusPolicy = engine.StatusPolicy

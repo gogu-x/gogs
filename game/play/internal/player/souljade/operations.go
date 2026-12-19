@@ -3,38 +3,42 @@ package souljade
 // Item 返回指定魂玉实例，存档中没有该实例时返回 nil。
 func (mgr *Mgr) Item(id string) *Item { return mgr.GetItems()[id] }
 
-// AddItem 按实例编号收入魂玉，编号无效或已存在时返回 false。
-func (mgr *Mgr) AddItem(item *Item) bool {
+// CanAddItem 判断魂玉实例能否入包，供单件写入和批量发放预检共用。
+func (mgr *Mgr) CanAddItem(item *Item) bool {
 	id := item.GetID()
 	if mgr == nil || id == "" {
 		return false
 	}
-	items := mgr.GetItems()
-	if _, exists := items[id]; exists {
+	_, exists := mgr.GetItems()[id]
+	return !exists
+}
+
+// AddItem 按实例编号收入魂玉，编号无效或已存在时返回 false。
+func (mgr *Mgr) AddItem(item *Item) bool {
+	if !mgr.CanAddItem(item) {
 		return false
 	}
+	items := mgr.GetItems()
 	if items == nil {
 		items = make(map[string]*Item)
 		mgr.SetItems(items)
 	}
-	items[id] = item
+	items[item.GetID()] = item
 	return true
 }
 
-// SetSlot 写入槽位的实例编号，卸下时删除记录，返回原实例编号。
-func (mgr *Mgr) SetSlot(slot int32, instanceID string) string {
+// SetSlot 写入槽位的实例编号，卸下时删除记录。
+func (mgr *Mgr) SetSlot(slot int32, instanceID string) {
 	slots := mgr.GetSlots()
 	if slots == nil {
 		slots = make(map[int32]string)
 		mgr.SetSlots(slots)
 	}
-	previous := slots[slot]
 	if instanceID == "" {
 		delete(slots, slot)
 	} else {
 		slots[slot] = instanceID
 	}
-	return previous
 }
 
 // ApplyUpgrade 一起保存新等级和对应词条。

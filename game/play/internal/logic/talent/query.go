@@ -3,10 +3,21 @@ package talent
 import (
 	"math"
 
+	"github.com/gogu-x/gogs/game/play/internal/logic/loadout"
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/game/play/internal/player/talent"
 	"github.com/gogu-x/gogs/glconf"
 )
+
+// BattleBonuses 从当前已学节点读取天赋属性，包含已记录的免费根节点。
+func BattleBonuses(p *player.Player) loadout.Bonuses {
+	var result loadout.Bonuses
+	for _, id := range p.GetTalentMgr().LearnedNodes() {
+		node := glconf.GetTalentNodeCfgNoErr(id)
+		glconf.RangeConfigBuffs(node.GetBuffs(), result.AddBuff)
+	}
+	return result
+}
 
 // EarnedPoints 根据角色等级、突破次数和天赋规则计算可获得的天赋点。
 func EarnedPoints(level, breakthrough int32) int32 {

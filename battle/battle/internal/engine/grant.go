@@ -54,6 +54,7 @@ func (b *Battle) ApplyGrant(
 	event.Grant = received
 	event.UpdatedUnit = actor.healthSnapshot()
 	event.UpdatedControl = b.control(actor)
+	b.checkInputEnd()
 	return nil
 }
 
@@ -124,12 +125,13 @@ func (b *Battle) ReceivedGrant(unitID, id string) *pb.BattleGrant {
 }
 
 // syncStatusSpeed 同步玩家状态变动导致的行动时间变化，供客户端重排行动。
-func (b *Battle) syncStatusSpeed(actor *unit, old int64) {
+func (b *Battle) syncStatusSpeed(actor *unit, old int64, report *pb.BattleEvent) {
 	state := b.inputs[actor.Config.InstanceID]
 	if state == nil || actor.Config.Team != pb.BattleTeam_BATTLE_TEAM_ATTACKER || old == b.attackInterval(actor) {
 		return
 	}
 	b.adjustReady(state, old)
-	event := b.events[len(b.events)-1]
-	event.UpdatedControl = b.control(actor)
+	if report != nil {
+		report.UpdatedControl = b.control(actor)
+	}
 }

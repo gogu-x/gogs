@@ -1,8 +1,12 @@
 package cmd
 
 import (
+	"maps"
+	"time"
+
 	"github.com/gogu-x/gogs/conf"
 	"github.com/gogu-x/gogs/def"
+	"github.com/gogu-x/gogs/gmt/gm"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/natsrpc"
 	"github.com/gogu-x/gogs/pb/sspb"
@@ -21,17 +25,20 @@ func (a *GMActor) HandleMessage(ctx tree.Context, msg any) { a.router.Route(ctx,
 
 // report 获取本地在线人数，异步拉取本项目的区服状态。
 func (a *GMActor) report(ctx tree.Context, _ *heartbeat) {
+	now := time.Now().Unix()
+	maps.DeleteFunc(a.writes, func(_ string, entry *writeResult) bool {
+		return entry.command.GetExpiresAt() <= now
+	})
 	gate, ok := ctx.Lookup(def.GameGate)
 	if !ok {
 		return
 	}
 	ctx.RequestCallback(gate, &ipb.GMOnline{}, func(ctx tree.Context, v any, err error) {
 		online, ok := v.(*ipb.GMOnline)
-		if !ok || err != nil {
+		if !ok || online == nil || err != nil {
 			return
 		}
-		p := &sspb.GMPresenceReq{Auth: &sspb.GMAuth{}, Server: int32(conf.ServerID), Node: int32(conf.NodeId), Test: conf.GameIsTest, OnlineCount: online.Count}
-		a.identity.Sign(p, nil)
+		p := a.presence(online.Count)
 		_ = natsrpc.CallSync(natsrpc.Game, natsrpc.GMTModule(a.identity.Project), def.GMT, def.GMT, 0, 0, p, ctx.Self(),
 			func(ctx tree.Context, v any, err error) {
 				state, ok := v.(*sspb.GMPresenceAck)
@@ -40,6 +47,17 @@ func (a *GMActor) report(ctx tree.Context, _ *heartbeat) {
 				}
 			})
 	})
+}
+
+// presence 将本机指令描述和节点身份一起签名，避免目录被篡改。
+func (a *GMActor) presence(online uint32) *sspb.GMPresenceReq {
+	p := &sspb.GMPresenceReq{
+		Auth: &sspb.GMAuth{}, Server: int32(conf.ServerID), Node: int32(conf.NodeId),
+		Test: conf.GameIsTest, OnlineCount: online, Environment: conf.Env,
+		Authority: conf.GMT.Authority, CatalogVersion: gm.CatalogVersion, CommandCatalog: a.catalog,
+	}
+	a.identity.Sign(p, nil)
+	return p
 }
 
 // locate 查询本机网关目录，不唤醒玩家。
@@ -63,28 +81,16 @@ func (a *GMActor) locate(ctx tree.Context, msg *sspb.GMLocateReq) {
 	})
 }
 
-// execute 先校验项目与节点，再由游戏网关投递，存盘回执使用原请求签名关联。
+// execute 先验签并核对区服和节点，所有回执使用原请求签名关联。
 func (a *GMActor) execute(ctx tree.Context, msg *sspb.GMExecuteReq) {
 	req := ctx.RequestEnvelope()
-	if req == nil || !a.identity.Verify(msg, nil) || int(msg.GetServer()) != conf.ServerID || int(msg.GetNode()) != conf.NodeId || msg.GetCommand().GetUID() == 0 {
+	if req == nil || !a.identity.Verify(msg, nil) || int(msg.GetServer()) != conf.ServerID || int(msg.GetNode()) != conf.NodeId {
 		return
 	}
-	reply := func(result *sspb.GMExecuteAck) {
-		result.Auth = &sspb.GMAuth{}
+	reply := func(code, output string) {
+		result := &sspb.GMExecuteAck{Auth: &sspb.GMAuth{}, Code: code, Output: output}
 		a.identity.Sign(result, msg.GetAuth().GetSignature())
 		req.Respond(result, nil)
 	}
-	gate, ok := ctx.Lookup(def.GameGate)
-	if !ok {
-		reply(&sspb.GMExecuteAck{Code: "retry"})
-		return
-	}
-	cmd := msg.GetCommand()
-	ctx.RequestCallback(gate, &ipb.DeliverToPlayer{UID: cmd.GetUID(), Payload: cmd}, func(_ tree.Context, v any, err error) {
-		result, ok := v.(*sspb.GMExecuteAck)
-		if !ok || err != nil || result == nil {
-			result = &sspb.GMExecuteAck{Code: "retry"}
-		}
-		reply(result)
-	})
+	a.dispatch(ctx, msg.GetCommand(), reply)
 }

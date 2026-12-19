@@ -1,8 +1,8 @@
 package souljade
 
 import (
+	"github.com/gogu-x/gogs/game/play/internal/logic/loadout"
 	"github.com/gogu-x/gogs/game/play/internal/player"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_souljade"
@@ -16,7 +16,10 @@ func BuildData(p *player.Player) *pb_souljade.RoleSoulJadeData {
 		return nil
 	}
 	character, _ := p.GetRoleMgr().GetCharacter()
-	return &pb_souljade.RoleSoulJadeData{Items: packItems(mgr), Slots: mgr.PackSlots(config.GetSoulJadeSlotCount()), Buffs: p.GetAttrMgr().TotalsOf(attr.KindSoulJade), RoleId: character.GetID()}
+	return &pb_souljade.RoleSoulJadeData{
+		Items: packItems(mgr), Slots: mgr.PackSlots(config.GetSoulJadeSlotCount()),
+		Buffs: loadout.PackBuffs(BattleBonuses(p).Buffs), RoleId: character.GetID(),
+	}
 }
 
 // packItems 按实例编号排序，组装有效魂玉的展示数据。

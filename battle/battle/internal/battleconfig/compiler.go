@@ -35,7 +35,12 @@ func New(modes mode.Registry) *Compiler {
 
 // defaultStrategies 组装引擎使用的内置战斗策略。
 func defaultStrategies() engine.Strategies {
-	return engine.Strategies{Targets: targeting.Default(), Skills: engine.DefaultSkillExecutor{}, Effects: skilleffect.Default(), Damage: engine.DefaultDamageFormula{}, Statuses: battlestatus.Default()}
+	return engine.Strategies{
+		Targets:  targeting.Default(),
+		Skills:   engine.DefaultSkillExecutor{},
+		Effects:  skilleffect.Default(),
+		Statuses: battlestatus.Default(),
+	}
 }
 
 // DefaultStrategies 返回引擎的默认战斗策略。
@@ -56,9 +61,6 @@ func (c *Compiler) WithStrategies(strategies engine.Strategies) *Compiler {
 	}
 	if strategies.Effects != nil {
 		defaults.Effects = strategies.Effects
-	}
-	if strategies.Damage != nil {
-		defaults.Damage = strategies.Damage
 	}
 	if strategies.Statuses != nil {
 		defaults.Statuses = strategies.Statuses

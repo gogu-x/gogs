@@ -1,7 +1,7 @@
 package internal
 
 import (
-	"fmt"
+	"slices"
 	"time"
 
 	"github.com/gogu-x/gogs/def"
@@ -20,6 +20,7 @@ func (s *GMTActor) candidates(sid int) ([]string, bool) {
 			test = test && n.presence.GetTest()
 		}
 	}
+	slices.Sort(keys)
 	return keys, len(keys) > 0 && test
 }
 
@@ -43,7 +44,8 @@ func (s *GMTActor) locate(row target, keys []string, done func(string, bool)) {
 		}
 		left--
 		if left == 0 {
-			if invalid {
+			active, _ := s.candidates(row.SID)
+			if invalid || !slices.Equal(active, keys) {
 				done("", false)
 			} else {
 				done(owner, online)
@@ -68,20 +70,10 @@ func (s *GMTActor) locate(row target, keys []string, done func(string, bool)) {
 	}
 }
 
-// onPresence 验证来源，返回签名绑定的准入状态。
-func (s *GMTActor) onPresence(ctx tree.Context, p *sspb.GMPresenceReq) {
-	if !s.identity.Verify(p, nil) || p.GetServer() <= 0 || p.GetNode() < 0 {
-		return
-	}
-	reply := s.heartbeat(p)
-	s.identity.Sign(reply, p.GetAuth().GetSignature())
-	ctx.Response(reply, nil)
-}
-
 // heartbeat 记录区服与节点的归属。
 func (s *GMTActor) heartbeat(p *sspb.GMPresenceReq) *sspb.GMPresenceAck {
 	z, ok := s.zones[int(p.GetServer())]
-	key := fmt.Sprintf("%d/%d", p.GetServer(), p.GetNode())
+	key := nodeKey(int(p.GetServer()), int(p.GetNode()))
 	s.nodes[key] = node{p, time.Now()}
 	return &sspb.GMPresenceAck{Auth: &sspb.GMAuth{}, Known: ok, Open: z.Open}
 }

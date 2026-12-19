@@ -2,6 +2,18 @@
 
 package player
 
+// DeepCopy 返回 GMReceipt 的独立副本。
+func (in *GMReceipt) DeepCopy() *GMReceipt {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	for index1 := range in.Digest {
+		out.Digest[index1] = in.Digest[index1]
+	}
+	return &out
+}
+
 // DeepCopy 返回 Player 的独立副本。
 func (in *Player) DeepCopy() *Player {
 	if in == nil {
@@ -21,13 +33,20 @@ func (in *Player) DeepCopy() *Player {
 	out.TowerMgr = in.TowerMgr.DeepCopy()
 	if in.TestMsgMap != nil {
 		out.TestMsgMap = make(map[int]int32, len(in.TestMsgMap))
-		for key1, value2 := range in.TestMsgMap {
-			var cloned3 int32
-			cloned3 = value2
-			out.TestMsgMap[key1] = cloned3
+		for key2, value3 := range in.TestMsgMap {
+			var cloned4 int32
+			cloned4 = value3
+			out.TestMsgMap[key2] = cloned4
 		}
 	}
-	out.AttrMgr = nil
+	if in.GMReceipts != nil {
+		out.GMReceipts = make(map[string]GMReceipt, len(in.GMReceipts))
+		for key5, value6 := range in.GMReceipts {
+			var cloned7 GMReceipt
+			cloned7 = *(&value6).DeepCopy()
+			out.GMReceipts[key5] = cloned7
+		}
+	}
 	out.TaskCenter = nil
 	return &out
 }

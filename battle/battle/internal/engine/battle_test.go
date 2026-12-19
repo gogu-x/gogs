@@ -19,7 +19,7 @@ func testSetup() Setup {
 
 // testStrategies 组装引擎测试使用的策略实现。
 func testStrategies() Strategies {
-	return Strategies{Targets: testTargets{}, Skills: testSkills{}, Effects: testEffects{}, Damage: testDamage{}, Statuses: testStatuses{}}
+	return Strategies{Targets: testTargets{}, Skills: testSkills{}, Effects: testEffects{}, Statuses: testStatuses{}}
 }
 
 type testTargets struct{}
@@ -62,7 +62,7 @@ type testSkills struct{}
 func (testSkills) Execute(context SkillExecutionContext) ([]EffectResolution, error) {
 	results := make([]EffectResolution, 0, len(context.Skill.Effects))
 	for _, effect := range context.Skill.Effects {
-		result, err := context.Effects.Resolve(EffectContext{Actor: context.Actor, Target: context.Target, Skill: context.Skill, Effect: effect, Rules: context.Rules, Damage: context.Damage, RNG: context.RNG})
+		result, err := context.Effects.Resolve(EffectContext{Actor: context.Actor, Target: context.Target, Skill: context.Skill, Effect: effect, Rules: context.Rules, RNG: context.RNG})
 		if err != nil {
 			return nil, err
 		}
@@ -75,8 +75,8 @@ type testEffects struct{}
 
 // Resolve 根据技能效果计算结算结果。
 func (testEffects) Resolve(context EffectContext) (EffectResolution, error) {
-	result := context.Damage.Calculate(DamageInput{Attack: context.Actor.Attack, Defense: context.Target.Defense, CoefficientPermille: context.Effect.CoefficientPermille, Flat: context.Effect.Flat}, context.RNG)
-	return EffectResolution{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, Amount: result.Amount}, nil
+	amount := (context.Actor.Attack-context.Target.Defense)*context.Effect.CoefficientPermille/1000 + context.Effect.Flat
+	return EffectResolution{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, Amount: max(1, amount)}, nil
 }
 
 // Apply 将结算结果应用到目标。
@@ -91,17 +91,6 @@ func (testEffects) Apply(context EffectApplyContext, result EffectResolution) er
 	return nil
 }
 
-type testDamage struct{}
-
-// Calculate 根据攻防差值和技能系数计算测试伤害。
-func (testDamage) Calculate(input DamageInput, _ *RNG) DamageResult {
-	amount := (input.Attack-input.Defense)*input.CoefficientPermille/1000 + input.Flat
-	if amount < 1 {
-		amount = 1
-	}
-	return DamageResult{Amount: amount}
-}
-
 type testStatuses struct{}
 
 // Has 判断指定类型的状态是否仍然有效。
@@ -112,6 +101,12 @@ func (testStatuses) Has(statuses []StatusInstance, kind pb.StatusType) bool {
 		}
 	}
 	return false
+}
+
+// Restrictions 模拟测试状态对出手、架势和主动技能的限制。
+func (s testStatuses) Restrictions(statuses []StatusInstance) ActionRestrictions {
+	stunned := s.Has(statuses, pb.StatusType_STATUS_TYPE_STUN)
+	return ActionRestrictions{SkipAction: stunned, BlockGuard: stunned, BlockActiveSkill: s.Has(statuses, pb.StatusType_STATUS_TYPE_SILENCE)}
 }
 
 // Modifier 汇总有效状态的属性修正。

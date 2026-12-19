@@ -7,7 +7,7 @@ def get_table_template(key_type="int32"):
     no_err = "" if key_type == "string" else '''
 // Get{{struct_name}}NoErr 按 ID 查询配置；不存在时返回 nil。
 func Get{{struct_name}}NoErr(id int32) *{{struct_name}} {
-    if table := asCsv(csv{{struct_name}}); table != nil {
+    if table, _ := csv{{struct_name}}.Load().(*CsvConf); table != nil {
         if cfg := table.GetNoErr(id); cfg != nil {
             return cfg.(*{{struct_name}})
         }
@@ -18,7 +18,7 @@ func Get{{struct_name}}NoErr(id int32) *{{struct_name}} {
     interface_getter = "" if key_type == "string" else '''
 // Get{{struct_name}}Interface 按 ID 查询配置并返回通用接口。
 func Get{{struct_name}}Interface(id int32) interface{} {
-    if table := asCsv(csv{{struct_name}}); table != nil {
+    if table, _ := csv{{struct_name}}.Load().(*CsvConf); table != nil {
         return table.GetNoErr(id)
     }
     return nil
@@ -63,7 +63,7 @@ func load{{struct_name}}(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // Get{{struct_name}} 按配置键查询记录；不存在时返回 nil。
 func Get{{struct_name}}({{key_arg}}) *{{struct_name}} {
-    if table := asCsv(csv{{struct_name}}); table != nil {
+    if table, _ := csv{{struct_name}}.Load().(*CsvConf); table != nil {
         if cfg := table.{{getter}}; cfg != nil {
             return cfg.(*{{struct_name}})
         }
@@ -73,7 +73,7 @@ func Get{{struct_name}}({{key_arg}}) *{{struct_name}} {
 ''' + no_err + '''
 // GetAll{{struct_name}} 返回当前表的全部配置记录。
 func GetAll{{struct_name}}() []*{{struct_name}} {
-    table := asCsv(csv{{struct_name}})
+    table, _ := csv{{struct_name}}.Load().(*CsvConf)
     if table == nil {
         return nil
     }

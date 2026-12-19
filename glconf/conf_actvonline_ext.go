@@ -54,7 +54,6 @@ func (timing ActvServerTiming) GetInterval() int64 { return timing.interval }
 type ActvTiming struct {
 	configID, triggerType, parentID int32
 	parentValid                     bool
-	playerDuration                  int64
 	playerDurationError             error
 	server                          ActvServerTiming
 	serverError, startError         error
@@ -64,7 +63,7 @@ type ActvTiming struct {
 
 // GetPlayerDuration 返回个人活动配置的时长及解析错误。
 func (timing ActvTiming) GetPlayerDuration() (int64, error) {
-	return timing.playerDuration, timing.playerDurationError
+	return timing.server.GetDuration(), timing.playerDurationError
 }
 
 // GetParentID 返回已解析的父活动配置编号。
@@ -144,10 +143,14 @@ func GetActvTiming(row *ActvOnlineCfg) ActvTiming {
 	return parseActvTiming(row)
 }
 
+// parseActvTiming 解析个人和服务器活动共用的时长，并单独校验服务器触发条件。
 func parseActvTiming(row *ActvOnlineCfg) ActvTiming {
 	id, triggerType := row.GetID(), row.GetTriggerType()
 	duration, durationError := parseActvDuration(row.GetDuration())
-	timing := ActvTiming{configID: id, triggerType: triggerType, playerDuration: duration, playerDurationError: durationError}
+	timing := ActvTiming{
+		configID: id, triggerType: triggerType,
+		server: ActvServerTiming{duration: duration}, playerDurationError: durationError,
+	}
 	value := row.GetTriggerVal()
 	if triggerType == actvParentStart {
 		parent, err := strconv.ParseInt(value, 10, 32)
@@ -161,7 +164,6 @@ func parseActvTiming(row *ActvOnlineCfg) ActvTiming {
 		timing.serverError = fmt.Errorf("config %d duration must be positive, got %q", id, row.GetDuration())
 		return timing
 	}
-	timing.server = ActvServerTiming{duration: duration}
 	for _, field := range []struct {
 		name, value string
 		output      *int64

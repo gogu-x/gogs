@@ -79,7 +79,6 @@ func Upgrade(p *player.Player, instanceID string) pb_common.ErrCode {
 	if assets != nil {
 		assets.Del(essenceID, cost)
 	}
-	syncEquipped(p, instanceID)
 	p.MarkDirty()
 	task.Publish(p, task.Event{Goal: def.TaskUpgradeSoulJade, Count: 1})
 	return pb_common.ErrCode_OK

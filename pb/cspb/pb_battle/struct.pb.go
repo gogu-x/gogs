@@ -687,13 +687,13 @@ type Role struct {
 	Star int32 `protobuf:"varint,4,opt,name=star,proto3" json:"star,omitempty"`
 	// 突破等级
 	Breakthrough int32 `protobuf:"varint,5,opt,name=breakthrough,proto3" json:"breakthrough,omitempty"`
-	// 技能成长快照列表
+	// 技能成长快照列表（包含角色基础主动技能、已穿戴装备及法宝等来源汇总的主动技能）
 	Skills []*RoleSkill `protobuf:"bytes,6,rep,name=skills,proto3" json:"skills,omitempty"`
-	// 装备成长快照列表
+	// 装备成长快照列表（兼容展示与战中掉落引用）
 	Equips []*RoleEquip `protobuf:"bytes,7,rep,name=equips,proto3" json:"equips,omitempty"`
-	// 已装备魂玉的效果词条配置编号，游戏服提取后由战斗服还原被动效果
-	SoulJadeEffectAffixIds []int32 `protobuf:"varint,9,rep,packed,name=soul_jade_effect_affix_ids,json=soulJadeEffectAffixIds,proto3" json:"soul_jade_effect_affix_ids,omitempty"`
-	// 装备、魂玉、天赋等来源的属性词条汇总，仅由游戏服从玩家存档组装，忽略客户端输入
+	// 魂玉、法宝、功法等所有养成来源汇总后的通用被动效果编号，对应 BattlePassiveCfg.id
+	PassiveIds []int32 `protobuf:"varint,9,rep,packed,name=passive_ids,json=passiveIds,proto3" json:"passive_ids,omitempty"`
+	// 装备、魂玉、天赋、法宝等来源的属性词条汇总，仅由游戏服从玩家存档组装，忽略客户端输入
 	Buffs         []*pb_common.BuffValue `protobuf:"bytes,8,rep,name=buffs,proto3" json:"buffs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -778,9 +778,9 @@ func (x *Role) GetEquips() []*RoleEquip {
 	return nil
 }
 
-func (x *Role) GetSoulJadeEffectAffixIds() []int32 {
+func (x *Role) GetPassiveIds() []int32 {
 	if x != nil {
-		return x.SoulJadeEffectAffixIds
+		return x.PassiveIds
 	}
 	return nil
 }
@@ -853,9 +853,13 @@ type BattleEvent struct {
 	// 伤害经过目标的架势减免，目标获得一次反击。
 	Guarded bool `protobuf:"varint,30,opt,name=guarded,proto3" json:"guarded,omitempty"`
 	// 本次普攻伤害已消耗攻击者的反击机会。
-	Counter       bool `protobuf:"varint,31,opt,name=counter,proto3" json:"counter,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Counter bool `protobuf:"varint,31,opt,name=counter,proto3" json:"counter,omitempty"`
+	// 直接产生本条伤害、治疗或状态的被动技能编号，非被动效果为 0。
+	PassiveId int32 `protobuf:"varint,32,opt,name=passive_id,json=passiveId,proto3" json:"passive_id,omitempty"`
+	// 在本条事件播放时提示的被动编号，按触发顺序排列。群体、多效果被动每次触发只提示一次。
+	TriggeredPassiveIds []int32 `protobuf:"varint,33,rep,packed,name=triggered_passive_ids,json=triggeredPassiveIds,proto3" json:"triggered_passive_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *BattleEvent) Reset() {
@@ -1096,6 +1100,20 @@ func (x *BattleEvent) GetCounter() bool {
 		return x.Counter
 	}
 	return false
+}
+
+func (x *BattleEvent) GetPassiveId() int32 {
+	if x != nil {
+		return x.PassiveId
+	}
+	return 0
+}
+
+func (x *BattleEvent) GetTriggeredPassiveIds() []int32 {
+	if x != nil {
+		return x.TriggeredPassiveIds
+	}
+	return nil
 }
 
 // 已经举刀、尚未命中的单体重击，以战斗经过毫秒计时。
@@ -1649,7 +1667,7 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\bequip_id\x18\x01 \x01(\tR\aequipId\x12&\n" +
 	"\x0fequip_config_id\x18\x02 \x01(\x05R\requipConfigId\x12\x14\n" +
 	"\x05level\x18\x03 \x01(\x05R\x05level\x12!\n" +
-	"\frefine_level\x18\x04 \x01(\x05R\vrefineLevel\"\xb9\x02\n" +
+	"\frefine_level\x18\x04 \x01(\x05R\vrefineLevel\"\x9e\x02\n" +
 	"\x04Role\x12\x17\n" +
 	"\arole_id\x18\x01 \x01(\tR\x06roleId\x12$\n" +
 	"\x0erole_config_id\x18\x02 \x01(\x05R\froleConfigId\x12\x14\n" +
@@ -1659,10 +1677,11 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\x06skills\x18\x06 \x03(\v2\n" +
 	".RoleSkillR\x06skills\x12\"\n" +
 	"\x06equips\x18\a \x03(\v2\n" +
-	".RoleEquipR\x06equips\x12:\n" +
-	"\x1asoul_jade_effect_affix_ids\x18\t \x03(\x05R\x16soulJadeEffectAffixIds\x12 \n" +
+	".RoleEquipR\x06equips\x12\x1f\n" +
+	"\vpassive_ids\x18\t \x03(\x05R\n" +
+	"passiveIds\x12 \n" +
 	"\x05buffs\x18\b \x03(\v2\n" +
-	".BuffValueR\x05buffs\"\x9f\b\n" +
+	".BuffValueR\x05buffs\"\xf2\b\n" +
 	"\vBattleEvent\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\x04R\x06action\x12\x1d\n" +
@@ -1699,7 +1718,10 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\fupdated_unit\x18\x1c \x01(\v2\x11.BattleUnitResultR\vupdatedUnit\x127\n" +
 	"\x0fupdated_control\x18\x1d \x01(\v2\x0e.BattleControlR\x0eupdatedControl\x12\x18\n" +
 	"\aguarded\x18\x1e \x01(\bR\aguarded\x12\x18\n" +
-	"\acounter\x18\x1f \x01(\bR\acounter\"\x96\x01\n" +
+	"\acounter\x18\x1f \x01(\bR\acounter\x12\x1d\n" +
+	"\n" +
+	"passive_id\x18  \x01(\x05R\tpassiveId\x122\n" +
+	"\x15triggered_passive_ids\x18! \x03(\x05R\x13triggeredPassiveIds\"\x96\x01\n" +
 	"\fBattleWindup\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\x04R\x06action\x12\x1b\n" +
 	"\ttarget_id\x18\x02 \x01(\tR\btargetId\x12\x19\n" +

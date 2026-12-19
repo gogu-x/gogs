@@ -1,0 +1,24 @@
+.gm-console {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;container-type:inline-size}
+.gm-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.gm-columns .ant-card,.gm-run {min-width:0;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--card-shadow)}
+.gm-columns .ant-card-head-title .anticon {color:var(--accent)}
+.gm-stack,.gm-field {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.gm-field {gap:6px;font-size:13px}
+.gm-help,.gm-hint,.gm-syntax {font-size:13px;line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
+.gm-help p {margin-top:8px}
+.gm-search {display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:6px}
+.gm-stats,.gm-run {display:flex;align-items:center;gap:8px}
+.gm-stats {font-size:13px}
+.gm-stats>span:first-child {margin-right:auto}
+.gm-choices.ant-checkbox-group {display:grid;gap:6px;max-height:264px;overflow-y:auto}
+.gm-choices .ant-checkbox-wrapper {border:1px solid var(--line);border-radius:8px;padding:8px 12px;overflow-wrap:anywhere}
+.gm-choices .ant-checkbox-wrapper-checked {border-color:#98d6ce;background:#f6fbfa}
+.gm-choices small,.gm-run small {display:block;color:var(--muted);font-size:12px}
+.gm-run {justify-content:space-between;padding:16px 24px}
+.gm-run code {display:block;margin-top:4px;overflow-wrap:anywhere;color:#0c6159}
+.gm-run .ant-btn {flex:none}
+@container (max-width:760px) {
+  .gm-columns {grid-template-columns:minmax(0,1fr)}
+  .gm-run,.gm-columns .ant-card-body {padding:16px}
+  .gm-columns .ant-card-head {padding-inline:16px}
+}

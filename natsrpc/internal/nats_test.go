@@ -186,18 +186,27 @@ func TestCallAckDeletesPendingAndStopsTimeout(t *testing.T) {
 	}
 }
 
+// TestCallTimeoutRespondsAndDeletesPending 验证超时回包和待处理请求的清理。
 func TestCallTimeoutRespondsAndDeletesPending(t *testing.T) {
 	ns := NewActor("Gate", 7, 8, "")
 	ns.codec, ns.transport = &fakeCodec{}, &fakePublisher{}
+	// 和正式环境的时间轮一样，只投递超时消息，由同一个执行线程处理请求和超时。
+	due := make(chan int64, 1)
 	ns.afterTimeout = func(d time.Duration, id int64) stoppable {
 		h := &realTimerStopper{}
-		h.timer = time.AfterFunc(d, func() { ns.timeoutRequest(id) })
+		h.timer = time.AfterFunc(d, func() { due <- id })
 		return h
 	}
 	env := tree.NewRequest("call", tree.PID{}, nil, nil)
 
 	started := time.Now()
 	ns.sendCall(&NatsMsg{TaggerModule: "Game", ID: 1, NodeId: 2, Msg: "request", Timeout: 20 * time.Millisecond}, env)
+	select {
+	case id := <-due:
+		ns.timeoutRequest(id)
+	case <-time.After(time.Second):
+		t.Fatal("request timeout was not delivered")
+	}
 	_, err := env.AwaitTimeout(time.Second)
 	if !errors.Is(err, tree.ErrTimeout) {
 		t.Fatalf("timeout error = %v", err)

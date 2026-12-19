@@ -56,7 +56,7 @@ func loadEquipmentSlotCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetEquipmentSlotCfg 按配置键查询记录；不存在时返回 nil。
 func GetEquipmentSlotCfg(id int32) *EquipmentSlotCfg {
-	if table := asCsv(csvEquipmentSlotCfg); table != nil {
+	if table, _ := csvEquipmentSlotCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*EquipmentSlotCfg)
 		}
@@ -66,7 +66,7 @@ func GetEquipmentSlotCfg(id int32) *EquipmentSlotCfg {
 
 // GetEquipmentSlotCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetEquipmentSlotCfgNoErr(id int32) *EquipmentSlotCfg {
-	if table := asCsv(csvEquipmentSlotCfg); table != nil {
+	if table, _ := csvEquipmentSlotCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*EquipmentSlotCfg)
 		}
@@ -76,7 +76,7 @@ func GetEquipmentSlotCfgNoErr(id int32) *EquipmentSlotCfg {
 
 // GetAllEquipmentSlotCfg 返回当前表的全部配置记录。
 func GetAllEquipmentSlotCfg() []*EquipmentSlotCfg {
-	table := asCsv(csvEquipmentSlotCfg)
+	table, _ := csvEquipmentSlotCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -89,7 +89,7 @@ func GetAllEquipmentSlotCfg() []*EquipmentSlotCfg {
 
 // GetEquipmentSlotCfgInterface 按 ID 查询配置并返回通用接口。
 func GetEquipmentSlotCfgInterface(id int32) interface{} {
-	if table := asCsv(csvEquipmentSlotCfg); table != nil {
+	if table, _ := csvEquipmentSlotCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

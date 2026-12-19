@@ -35,7 +35,7 @@ func loadBattleRoleCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetBattleRoleCfg 按配置键查询记录；不存在时返回 nil。
 func GetBattleRoleCfg(id int32) *BattleRoleCfg {
-	if table := asCsv(csvBattleRoleCfg); table != nil {
+	if table, _ := csvBattleRoleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*BattleRoleCfg)
 		}
@@ -45,7 +45,7 @@ func GetBattleRoleCfg(id int32) *BattleRoleCfg {
 
 // GetBattleRoleCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetBattleRoleCfgNoErr(id int32) *BattleRoleCfg {
-	if table := asCsv(csvBattleRoleCfg); table != nil {
+	if table, _ := csvBattleRoleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*BattleRoleCfg)
 		}
@@ -55,7 +55,7 @@ func GetBattleRoleCfgNoErr(id int32) *BattleRoleCfg {
 
 // GetAllBattleRoleCfg 返回当前表的全部配置记录。
 func GetAllBattleRoleCfg() []*BattleRoleCfg {
-	table := asCsv(csvBattleRoleCfg)
+	table, _ := csvBattleRoleCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -68,7 +68,7 @@ func GetAllBattleRoleCfg() []*BattleRoleCfg {
 
 // GetBattleRoleCfgInterface 按 ID 查询配置并返回通用接口。
 func GetBattleRoleCfgInterface(id int32) interface{} {
-	if table := asCsv(csvBattleRoleCfg); table != nil {
+	if table, _ := csvBattleRoleCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

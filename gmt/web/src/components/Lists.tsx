@@ -4,14 +4,15 @@ import { Observer } from 'mobx-react-lite'
 import { Button, Empty, Input, Pagination, Select, Table, Tooltip } from 'antd'
 import type { TableColumnsType, TableProps } from 'antd'
 import { ClockCircleOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
-import { fmt } from '../store/data'
+import { fmt, scopeNames } from '../store/data'
 import type { Player, LogEntry, Task } from '../store/data'
 import type { Page, ConsoleModel } from '../store/model'
 
 const searchLabels: Record<Page, string> = {
   zones:'搜索区服',
+  commands: '搜索指令',
   players: '输入 UID，多个用逗号分隔',
-  tasks: '搜索任务号、UID、指令或原因',
+  tasks: '搜索任务号、玩家、区服或指令',
   log: '搜索操作、对象、内容或原因',
 }
 
@@ -27,10 +28,10 @@ function toolbar(c: ConsoleModel, counts: number[], logTypes: string[]) {
           </button>)}
       </div>
       <div className="dl-filters filters">
-        {c.page==='players' && <Select aria-label="查询方式" value={c.lookupBy} options={[{value:'uid',label:'UID'},{value:'account',label:'账号'}]} onChange={v=>{c.lookupBy=v;c.query='';c.resetLookup()}}/>}
+        {c.page==='players' && <Select aria-label="查询方式" value={c.lookupBy} options={[{value:'uid',label:'UID'},{value:'account',label:'账号'}]} onChange={c.changeLookupBy}/>}
         <Input className="search" onPressEnter={()=>{if(c.page==='players')void c.lookup()}} prefix={<SearchOutlined />} allowClear
           placeholder={c.page==='players' && c.lookupBy==='account'?'输入完整账号':searchLabels[c.page]} aria-label={c.page==='players'?'查询内容':searchLabels[c.page]} value={c.query}
-          onChange={e => runInAction(() => { c.query = e.target.value; if(c.page==='players') c.resetLookup(); else c.repage() })} />
+          onChange={e => c.changeQuery(e.target.value)} />
         {c.page === 'players' &&
           <Select className="zone" aria-label="区服筛选" value={c.zone} virtual={false}
             options={c.zoneOptions} onChange={value => runInAction(() => { c.zone = value; c.resetLookup() })} />}
@@ -43,10 +44,10 @@ function toolbar(c: ConsoleModel, counts: number[], logTypes: string[]) {
         </Tooltip>
       </div>
     </div>
-    {!c.p.approver && c.page === 'players' && c.selected.length > 0 &&
+    {c.page === 'players' && c.selected.length > 0 &&
       <div className="dl-bulk bulk" role="group" aria-label="批量操作">
         <span>已选 <b>{c.selected.length}</b> 人</span>
-        <Button type="primary" size="small" onClick={() => c.sendCommand()}>批量发送指令</Button>
+        <Button type="primary" size="small" onClick={() => c.sendCommand()}>{c.p.approver ? '批量查询' : '批量发送指令'}</Button>
         <Button type="link" size="small" onClick={() => runInAction(() => { c.selected = [] })}>清空</Button>
       </div>}
   </>
@@ -78,7 +79,7 @@ function listing<T extends object>(c: ConsoleModel, options: Listing<T>) {
   const emptyText = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
     description={filtered ? '没有符合筛选条件的记录' : c.page === 'tasks' ? '暂无指令任务' : '暂无记录'}>
     {filtered && <Button onClick={() => c.clear()}>清除筛选</Button>}
-    {c.page === 'tasks' && <Button type="link" onClick={() => c.go('players')}>前往玩家管理</Button>}
+    {c.page === 'tasks' && <Button type="link" onClick={() => c.go('commands')}>前往 GM 指令</Button>}
   </Empty>
 
   return <section className="dl-workspace">
@@ -135,7 +136,7 @@ function players(c: ConsoleModel, records: Player[]) {
       ['最近登录尝试', 146, a => <time>{a.last}</time>],
       ['操作', 138, a => <div className="dl-actions">
         <Button type="link" size="small" onClick={() => c.showPlayer(a)}>详情</Button>
-        <Button type="link" size="small" disabled={c.p.approver} onClick={() => c.sendCommand(a)}>发送指令</Button>
+        <Button type="link" size="small" onClick={() => c.sendCommand(a)}>{c.p.approver ? '查询指令' : '发送指令'}</Button>
       </div>, 'right'],
     ],
     selection: {
@@ -159,12 +160,13 @@ function tasks(c: ConsoleModel, records: Task[]) {
         <time>{t.time}</time>
       </div>],
       ['指令', 190, t => clipped(t.command)],
-      ['人数', 65, t => fmt(t.rows.length)],
+      ['范围', 74, t => scopeNames[t.scope || 'player']],
+      ['执行项', 72, t => fmt(t.rows.length)],
       ['操作原因', 200, t => clipped(t.reason)],
-      ['任务状态', 112, t => status(t.status, t.status === '待审批' || t.status === '待核实' ? 'warn' : t.status === '已完成' ? 'ok'
+      ['任务状态', 112, t => status(t.status, t.status === '待审批' || t.status === '待核实' || t.status === '部分成功' ? 'warn' : t.status === '已完成' ? 'ok'
         : t.status === '执行失败' ? 'bad' : 'off')],
       ['操作', 100, t => <Button size="small" type="link" onClick={() => c.viewTask(t)}>
-        {t.status === '待审批' ? '审核' : '查看详情'}</Button>, 'right'],
+        {c.canReview(t) ? '审核' : '查看详情'}</Button>, 'right'],
     ],
   })
 }
@@ -177,6 +179,7 @@ function logs(c: ConsoleModel, records: LogEntry[], logTypes: string[]) {
     fields: [
       ['操作时间', 151, r => <time><ClockCircleOutlined /> {r.time}</time>],
       ['操作类型', 120, r => r.type],
+      ['操作人', 106, r => clipped(r.operator || '—')],
       ['对象', 136, r => {
         const task = c.p.tasks.find(t => t.id === r.target)
         if (task) return <Button type="link" size="small" onClick={() => c.viewTask(task)}>{r.target}</Button>
@@ -196,10 +199,10 @@ export function Lists({c}: {c: ConsoleModel}) {
     case 'players':
       return players(c, c.results)
     case 'tasks':
-      return tasks(c, p.tasks.filter(t => match(t.id, t.reason, t.command, t.time) || t.rows.some(r => match(r.uid))))
+      return tasks(c, p.tasks.filter(t => match(t.id, t.reason, t.command, t.time) || t.rows.some(r => match(r.uid || '', r.sid, r.executionId || '', r.sid ? c.serverName(r.sid) : ''))))
     case 'log': {
       const source = p.log
-      return logs(c, source.filter(r => match(r.target, r.type, r.detail, r.time, r.reason)),
+      return logs(c, source.filter(r => match(r.target, r.type, r.detail, r.time, r.reason, r.operator || '')),
         [...new Set(source.map(r => r.type))].sort())
     }
     default:

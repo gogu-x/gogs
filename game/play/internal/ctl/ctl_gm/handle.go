@@ -2,25 +2,15 @@
 package ctl_gm
 
 import (
-	"strings"
-
 	"github.com/gogu-x/gogs/game/play/internal/core"
+	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_assets"
+	gmlogic "github.com/gogu-x/gogs/game/play/internal/logic/gm"
 	"github.com/gogu-x/gogs/game/play/internal/player"
+	"github.com/gogu-x/gogs/gmt/gm"
 	"github.com/gogu-x/gogs/pb/sspb"
 )
 
 type successHandler func(*core.Context, *sspb.GMExecuteAck)
-
-type commandRoute struct {
-	handle       func(*player.Player, string, []string) *sspb.GMExecuteAck // 指令处理函数。
-	afterSuccess successHandler                                            // 可选的成功处理，如推送和存盘。
-}
-
-// commandRoutes 按指令名注册，所有玩家共用这张只读路由表。
-var commandRoutes = map[string]commandRoute{
-	"player.info":  {handle: playerInfo},
-	"asset.adjust": {handle: adjustAsset, afterSuccess: afterAdjustAsset},
-}
 
 // Register 注册玩家管理入口。
 func Register(actor *core.PlayerActor) {
@@ -37,19 +27,34 @@ func OnCommand(ctx *core.Context, cmd *sspb.GMCommand) {
 	afterSuccess(ctx, reply)
 }
 
-// execute 校验请求归属，按指令名路由并将剩余参数交给处理函数。
+// execute 校验请求归属，将执行结果转换为回执及存盘后的回复方式。
 func execute(p *player.Player, cmd *sspb.GMCommand) (*sspb.GMExecuteAck, successHandler) {
-	fields := strings.Fields(cmd.GetLine())
-	if p == nil || cmd.GetTask() == "" || cmd.GetUID() != p.GetUID() || len(fields) == 0 {
+	if p == nil || cmd.GetUID() == 0 || cmd.GetUID() != p.GetUID() {
 		return &sspb.GMExecuteAck{Code: "invalid"}, nil
 	}
-	route, ok := commandRoutes[fields[0]]
-	if !ok {
-		return &sspb.GMExecuteAck{Code: "unsupported_command"}, nil
-	}
-	reply := route.handle(p, cmd.GetTask(), fields[1:])
-	if reply.GetCode() != "ok" {
+	result := gmlogic.Execute(p, gmlogic.Request{
+		Task: cmd.GetTask(), ExecutionID: cmd.GetExecutionId(), ExpiresAt: cmd.GetExpiresAt(),
+		Scope: gm.Scope(cmd.GetScope()), ReadOnly: cmd.GetReadOnly(), Line: cmd.GetLine(),
+	})
+	reply := &sspb.GMExecuteAck{Code: result.Code, Output: result.Output}
+	if !result.WaitForSave {
 		return reply, nil
 	}
-	return reply, route.afterSuccess
+	if result.AssetsChanged {
+		return reply, afterAdjustAsset
+	}
+	return reply, afterSave
+}
+
+// afterSave 等待写指令的回执与玩家数据一同存盘，重放时不再通知客户端。
+func afterSave(ctx *core.Context, reply *sspb.GMExecuteAck) {
+	ctx.ReplyAfterSave(reply)
+}
+
+// afterAdjustAsset 仅在实际修改了余额时推送资源变化。
+func afterAdjustAsset(ctx *core.Context, reply *sspb.GMExecuteAck) {
+	if ctx.SessionActive() {
+		ctl_assets.PushChanges(ctx)
+	}
+	ctx.ReplyAfterSave(reply)
 }

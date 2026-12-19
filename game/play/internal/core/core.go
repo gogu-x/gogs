@@ -99,7 +99,6 @@ func (actor *PlayerActor) OnInit(ctx tree.Context) {
 		return
 	}
 	if actor.Player != nil {
-		logic.RebuildAttrs(actor.Player)
 		task.Open(actor.Player)
 		actor.model = player.NewPersistenceModel(actor.Player)
 		actor.ready = true
@@ -230,8 +229,6 @@ func (actor *PlayerActor) onPlayerLoaded(ctx tree.Context, value interface{}, er
 		}
 		loaded = logic.NewPlayerData(uid)
 		tlog.Log.Info("[play/PlayerActor.onPlayerLoaded] 新玩家数据已初始化, pid=%v", uid)
-	} else {
-		logic.RebuildAttrs(loaded)
 	}
 	task.Open(loaded)
 	actor.Player = loaded

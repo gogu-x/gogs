@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/gogu-x/gogs/gmt/gm"
 	"github.com/gogu-x/tree/tlog"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -38,18 +40,48 @@ func (s *GMTActor) load(parent context.Context) error {
 		return err
 	}
 	for _, z := range zones {
-
 		s.zones[z.ID] = z
 	}
 	tasks, err := readAll[task](ctx, db.gmt.Collection("tasks"), options.Find())
 	if err != nil {
 		return err
 	}
+	records, err := readAll[execution](ctx, db.gmt.Collection("executions"), options.Find())
+	if err != nil {
+		return err
+	}
+	byTask := make(map[string]map[int]target)
+	for _, record := range records {
+		if byTask[record.TaskID] == nil {
+			byTask[record.TaskID] = make(map[int]target)
+		}
+		byTask[record.TaskID][record.Position] = record.Target
+	}
 	for _, t := range tasks {
 		// 旧任务仅在恢复时转换，原预期余额继续随目标发送给游戏服。
 		if t.Command == "" && t.LegacyItem > 0 {
 			t.Command = fmt.Sprintf("asset.adjust %d %d", t.LegacyItem, t.LegacyDelta)
 			t.LegacyItem, t.LegacyDelta = 0, 0
+		}
+		if t.RowCount > 0 {
+			rows := byTask[t.ID]
+			if len(rows) != t.RowCount {
+				return fmt.Errorf("incomplete GMT executions for %s", t.ID)
+			}
+			t.Rows = make([]target, t.RowCount)
+			for i := range t.Rows {
+				row := rows[i]
+				if row.ExecutionID == "" || row.ExecutionID != gm.ExecutionID(t.ID, t.Mode, row.SID, row.nodeID(), row.UID) {
+					return fmt.Errorf("invalid GMT execution for %s at %d", t.ID, i)
+				}
+				t.Rows[i] = row
+			}
+		} else {
+			t.Scope, t.Mode = gm.Player, gm.PerPlayer
+			for i := range t.Rows {
+				row := &t.Rows[i]
+				row.ExecutionID = gm.ExecutionID(t.ID, t.Mode, row.SID, 0, row.UID)
+			}
 		}
 		t.recoverDispatch()
 		s.tasks[t.ID] = t
@@ -90,15 +122,88 @@ func (db *storage) persistZone(ctx context.Context, z zone, create bool) error {
 	return nil
 }
 
-// persistTask 在下发前保存任务及逐角色执行状态。
+// persistTask 先创建冻结的明细，再写入可调度的主任务。未完成创建的孤立明细不会被调度。
 func (s *GMTActor) persistTask(t task) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	_, err := s.store.gmt.Collection("tasks").ReplaceOne(ctx, bson.M{"_id": t.ID}, t, options.Replace().SetUpsert(true))
-	if err == nil {
-		s.tasks[t.ID] = t
+	header := t
+	if t.RowCount > 0 {
+		header.Rows = nil
 	}
-	return err
+	db := s.store.gmt
+	previous, exists := s.tasks[t.ID]
+	if !exists {
+		records := make([]execution, len(t.Rows))
+		for i, row := range t.Rows {
+			records[i] = execution{TaskID: t.ID, Position: i, Target: row}
+		}
+		if _, err := db.Collection("executions").InsertMany(ctx, records); err != nil {
+			return err
+		}
+		if _, err := db.Collection("tasks").InsertOne(ctx, header); err != nil {
+			return err
+		}
+	} else {
+		result, err := db.Collection("tasks").ReplaceOne(ctx, bson.M{"_id": t.ID, "status": previous.Status}, header)
+		if err != nil {
+			return err
+		}
+		if result.MatchedCount != 1 {
+			return errors.New("stale GMT task")
+		}
+	}
+	s.tasks[t.ID] = t
+	return nil
+}
+
+// persistExecution 以旧状态为条件写入一条明细，完成时再更新主任务。旧任务继续使用原文档。
+func (s *GMTActor) persistExecution(t task, i int) error {
+	if t.RowCount == 0 {
+		return s.persistTask(t)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	previous := s.tasks[t.ID]
+	row := t.Rows[i]
+	filter := bson.M{"_id": row.ExecutionID, "task_id": t.ID, "result": previous.Rows[i].Result}
+	result, err := s.store.gmt.Collection("executions").ReplaceOne(ctx, filter, execution{TaskID: t.ID, Position: i, Target: row})
+	if err != nil {
+		return err
+	}
+	if result.MatchedCount != 1 {
+		// 先前的下发登记可能已经写入，但数据库响应在途中超时。只恢复状态，不再次下发。
+		if previous.Rows[i].Result == queued {
+			return s.reconcileExecution(ctx, previous, i)
+		}
+		return errors.New("stale GMT execution")
+	}
+	if previous.Status != t.Status {
+		if err := s.persistTask(t); err != nil {
+			// 明细已落盘，重启时按明细汇总，不能重新下发。
+			tlog.Error("[gmt/persistExecution] 保存汇总状态失败, task=%v err=%v", t.ID, err)
+		}
+	}
+	s.tasks[t.ID] = t
+	return nil
+}
+
+// reconcileExecution 在条件写入冲突时核对已持久化的明细，避免目标一直卡在待执行状态。
+func (s *GMTActor) reconcileExecution(ctx context.Context, t task, i int) error {
+	var stored execution
+	filter := bson.M{"_id": t.Rows[i].ExecutionID, "task_id": t.ID, "position": i}
+	if err := s.store.gmt.Collection("executions").FindOne(ctx, filter).Decode(&stored); err != nil {
+		return err
+	}
+	if stored.Target.Result == sending {
+		stored.Target.Result = uncertain
+	}
+
+	t.Rows = slices.Clone(t.Rows)
+	t.Rows[i] = stored.Target
+	t.updateStatus()
+	s.tasks[t.ID] = t
+	// 调用方仅在本次成功登记后才可发出 RPC。
+	return fmt.Errorf("recovered GMT execution %s as %s", stored.Target.ExecutionID, stored.Target.Result)
 }
 
 // audit 记录管理操作及结果。

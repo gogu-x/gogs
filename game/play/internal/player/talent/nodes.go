@@ -37,22 +37,19 @@ func (mgr *Mgr) RecordLearned(id int32, roots []int32) {
 	learned[id] = true
 }
 
-// ResetNodes 删除匹配的存档记录并恢复指定根节点，返回被移除的编号供属性同步。
-func (mgr *Mgr) ResetNodes(matches func(int32) bool, roots []int32) []int32 {
+// ResetNodes 删除匹配的存档记录并恢复指定根节点。
+func (mgr *Mgr) ResetNodes(matches func(int32) bool, roots []int32) {
 	learned := mgr.GetLearned()
 	if learned == nil {
 		mgr.SetLearned(learnedMap(roots))
-		return nil
+		return
 	}
-	var removed []int32
 	for id := range learned {
 		if matches(id) {
 			delete(learned, id)
-			removed = append(removed, id)
 		}
 	}
 	for _, id := range roots {
 		learned[id] = true
 	}
-	return removed
 }

@@ -76,7 +76,7 @@ func loadPlayerInitRoleCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetPlayerInitRoleCfg 按配置键查询记录；不存在时返回 nil。
 func GetPlayerInitRoleCfg(id int32) *PlayerInitRoleCfg {
-	if table := asCsv(csvPlayerInitRoleCfg); table != nil {
+	if table, _ := csvPlayerInitRoleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*PlayerInitRoleCfg)
 		}
@@ -86,7 +86,7 @@ func GetPlayerInitRoleCfg(id int32) *PlayerInitRoleCfg {
 
 // GetPlayerInitRoleCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetPlayerInitRoleCfgNoErr(id int32) *PlayerInitRoleCfg {
-	if table := asCsv(csvPlayerInitRoleCfg); table != nil {
+	if table, _ := csvPlayerInitRoleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*PlayerInitRoleCfg)
 		}
@@ -96,7 +96,7 @@ func GetPlayerInitRoleCfgNoErr(id int32) *PlayerInitRoleCfg {
 
 // GetAllPlayerInitRoleCfg 返回当前表的全部配置记录。
 func GetAllPlayerInitRoleCfg() []*PlayerInitRoleCfg {
-	table := asCsv(csvPlayerInitRoleCfg)
+	table, _ := csvPlayerInitRoleCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func GetAllPlayerInitRoleCfg() []*PlayerInitRoleCfg {
 
 // GetPlayerInitRoleCfgInterface 按 ID 查询配置并返回通用接口。
 func GetPlayerInitRoleCfgInterface(id int32) interface{} {
-	if table := asCsv(csvPlayerInitRoleCfg); table != nil {
+	if table, _ := csvPlayerInitRoleCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

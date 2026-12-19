@@ -19,9 +19,18 @@ type Mgr struct {
 // New 创建空的装备管理器。
 func New() *Mgr { return &Mgr{Items: make(map[string]*Item)} }
 
-// AddItem 注册一件玩家装备。
-func (m *Mgr) AddItem(item *Item) bool {
+// CanAddItem 判断装备实例能否入包，供单件写入和批量发放预检共用。
+func (m *Mgr) CanAddItem(item *Item) bool {
 	if m == nil || item == nil || item.ID == "" {
+		return false
+	}
+	_, exists := m.Items[item.ID]
+	return !exists
+}
+
+// AddItem 按实例编号收入装备，拒绝无效编号和已存在的装备。
+func (m *Mgr) AddItem(item *Item) bool {
+	if !m.CanAddItem(item) {
 		return false
 	}
 	if m.Items == nil {
@@ -41,6 +50,20 @@ func (m *Mgr) Get(id string) (*Item, bool) {
 		return nil, false
 	}
 	return item, true
+}
+
+// CountByConfigID 统计玩家拥有的同配置装备件数，包含已穿戴的装备。
+func (m *Mgr) CountByConfigID(configID int32) int64 {
+	if m == nil || configID <= 0 {
+		return 0
+	}
+	var count int64
+	for _, item := range m.Items {
+		if item.GetConfigID() == configID {
+			count++
+		}
+	}
+	return count
 }
 
 // GetItems 返回新的列表，其中的指针指向管理器持有的装备实例。

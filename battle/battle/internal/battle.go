@@ -83,7 +83,7 @@ func (a *BattleActor) begin(ctx tree.Context) {
 		}
 		setup, err := compiler.Compile(a.p.BattleID, a.p.Seed, a.p.Request)
 		if err == nil {
-			a.p.Battle, err = engine.NewBattle(setup)
+			a.p.Battle, err = engine.PrepareBattle(setup)
 		}
 		if err != nil {
 			tlog.Log.Error("[战斗/创建] 读取配置并创建引擎失败, battleID=%v uid=%v err=%v", a.p.BattleID, a.p.UID, err)
@@ -101,7 +101,7 @@ func (a *BattleActor) begin(ctx tree.Context) {
 				return
 			}
 		}
-		a.beginLive()
+		a.beginLive(ctx)
 		return
 	}
 

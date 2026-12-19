@@ -30,7 +30,7 @@ func loadD2DailyGiftCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetD2DailyGiftCfg 按配置键查询记录；不存在时返回 nil。
 func GetD2DailyGiftCfg(id int32) *D2DailyGiftCfg {
-	if table := asCsv(csvD2DailyGiftCfg); table != nil {
+	if table, _ := csvD2DailyGiftCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*D2DailyGiftCfg)
 		}
@@ -40,7 +40,7 @@ func GetD2DailyGiftCfg(id int32) *D2DailyGiftCfg {
 
 // GetD2DailyGiftCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetD2DailyGiftCfgNoErr(id int32) *D2DailyGiftCfg {
-	if table := asCsv(csvD2DailyGiftCfg); table != nil {
+	if table, _ := csvD2DailyGiftCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*D2DailyGiftCfg)
 		}
@@ -50,7 +50,7 @@ func GetD2DailyGiftCfgNoErr(id int32) *D2DailyGiftCfg {
 
 // GetAllD2DailyGiftCfg 返回当前表的全部配置记录。
 func GetAllD2DailyGiftCfg() []*D2DailyGiftCfg {
-	table := asCsv(csvD2DailyGiftCfg)
+	table, _ := csvD2DailyGiftCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -63,7 +63,7 @@ func GetAllD2DailyGiftCfg() []*D2DailyGiftCfg {
 
 // GetD2DailyGiftCfgInterface 按 ID 查询配置并返回通用接口。
 func GetD2DailyGiftCfgInterface(id int32) interface{} {
-	if table := asCsv(csvD2DailyGiftCfg); table != nil {
+	if table, _ := csvD2DailyGiftCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

@@ -1,5 +1,7 @@
 package asset
 
+import "math"
+
 // Mgr 保存玩家全部公共资源余额，资源编号对应 ItemCfg.id。
 // +deepcopy-gen=true
 type Mgr struct {
@@ -19,13 +21,21 @@ const (
 // New 以给定的初始余额创建存档，初始值不计入增量推送。
 func New(balances map[uint64]int64) *Mgr { return &Mgr{Assets: balances} }
 
-// Add 增加指定资源的余额，并记录为待推送的变化。
-func (m *Mgr) Add(id uint64, value int64) {
+// Add 增加指定资源的余额并记录变化，数量无效或余额溢出时不写入。
+func (m *Mgr) Add(id uint64, value int64) bool {
+	if m == nil || id == 0 || value <= 0 {
+		return false
+	}
+	before := m.Get(id)
+	if before < 0 || before > math.MaxInt64-value {
+		return false
+	}
 	if m.Assets == nil {
 		m.Assets = make(map[uint64]int64)
 	}
-	m.Assets[id] += value
+	m.Assets[id] = before + value
 	m.markChanged(id)
+	return true
 }
 
 // Del 扣除指定资源的余额，并记录为待推送的变化，调用前须确认余额足够。

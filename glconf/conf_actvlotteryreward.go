@@ -66,7 +66,7 @@ func loadActvLotteryRewardCfg(dbURI, dbName, confName string) (*CsvConf, error) 
 
 // GetActvLotteryRewardCfg 按配置键查询记录；不存在时返回 nil。
 func GetActvLotteryRewardCfg(id int32) *ActvLotteryRewardCfg {
-	if table := asCsv(csvActvLotteryRewardCfg); table != nil {
+	if table, _ := csvActvLotteryRewardCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*ActvLotteryRewardCfg)
 		}
@@ -76,7 +76,7 @@ func GetActvLotteryRewardCfg(id int32) *ActvLotteryRewardCfg {
 
 // GetActvLotteryRewardCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetActvLotteryRewardCfgNoErr(id int32) *ActvLotteryRewardCfg {
-	if table := asCsv(csvActvLotteryRewardCfg); table != nil {
+	if table, _ := csvActvLotteryRewardCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*ActvLotteryRewardCfg)
 		}
@@ -86,7 +86,7 @@ func GetActvLotteryRewardCfgNoErr(id int32) *ActvLotteryRewardCfg {
 
 // GetAllActvLotteryRewardCfg 返回当前表的全部配置记录。
 func GetAllActvLotteryRewardCfg() []*ActvLotteryRewardCfg {
-	table := asCsv(csvActvLotteryRewardCfg)
+	table, _ := csvActvLotteryRewardCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -99,7 +99,7 @@ func GetAllActvLotteryRewardCfg() []*ActvLotteryRewardCfg {
 
 // GetActvLotteryRewardCfgInterface 按 ID 查询配置并返回通用接口。
 func GetActvLotteryRewardCfgInterface(id int32) interface{} {
-	if table := asCsv(csvActvLotteryRewardCfg); table != nil {
+	if table, _ := csvActvLotteryRewardCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

@@ -3,6 +3,8 @@ package engine
 import (
 	"container/heap"
 
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
@@ -19,6 +21,7 @@ type unit struct {
 	Cooldowns    map[string]int
 	Statuses     []activeStatus
 	charges      map[pb.EffectType]int64
+	triggers     trigger.State
 }
 
 // alive 根据当前生命值判断单位是否存活。
@@ -46,6 +49,10 @@ type Battle struct {
 	action         uint64
 	nextStatus     uint64 // 状态实例编号，整场战斗内单调递增。
 	startedActions int
+	listeners      map[event.Kind][]passiveListener
+	pending        []pendingTrigger
+	onDamage       []func(event.Context)
+	onHeal         []func(event.Context)
 
 	events       []*pb.BattleEvent
 	emitted      int              // events 中已返回给调用方的游标
@@ -61,6 +68,16 @@ const defaultDurationMS int64 = 180000
 
 // NewBattle 使用 BattleActor 传入的运行时数据创建战斗。
 func NewBattle(setup Setup) (*Battle, error) {
+	b, err := PrepareBattle(setup)
+	if err != nil {
+		return nil, err
+	}
+	b.StartPassives()
+	return b, nil
+}
+
+// PrepareBattle 创建初始单位并安排状态任务，允许在启动被动之前补齐其他初始队员。
+func PrepareBattle(setup Setup) (*Battle, error) {
 	if setup.Rules.MaxDurationMS == 0 {
 		setup.Rules.MaxDurationMS = defaultDurationMS
 	}
@@ -73,7 +90,10 @@ func NewBattle(setup Setup) (*Battle, error) {
 	battle := &Battle{setup: setup, rng: NewRNG(setup.Seed), strategies: setup.Strategies}
 	battle.inputs = make(map[string]*inputState)
 	for _, config := range setup.Units {
-		battle.units = append(battle.units, &unit{Config: config, HP: config.MaxHP, Cooldowns: make(map[string]int), charges: make(map[pb.EffectType]int64)})
+		battle.units = append(battle.units, &unit{
+			Config: config, HP: config.MaxHP, Cooldowns: make(map[string]int),
+			charges: make(map[pb.EffectType]int64),
+		})
 	}
 	for _, actor := range battle.units {
 		for _, status := range actor.Config.InitialStatus {
@@ -209,12 +229,13 @@ func (b *Battle) expireStatuses(actor *unit) {
 	old := b.attackInterval(actor)
 	previous := append([]StatusInstance(nil), actor.Statuses...)
 	actor.Statuses = b.strategies.Statuses.Expire(actor.Statuses)
+	var report *pb.BattleEvent
 	for _, status := range previous {
 		if actor.statusIndex(status.InstanceID) < 0 {
-			b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED, actor, status)
+			report = b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED, actor, status)
 		}
 	}
-	b.syncStatusSpeed(actor, old)
+	b.syncStatusSpeed(actor, old, report)
 }
 
 // targets 按技能目标规则选取目标单位。
@@ -287,7 +308,7 @@ func (b *Battle) impactAction(action *battleAction) {
 		}
 		results, err := b.strategies.Skills.Execute(SkillExecutionContext{
 			Actor: b.unitView(actor), Target: b.unitView(target), Skill: action.Skill,
-			Rules: b.setup.Rules, Effects: b.strategies.Effects, Damage: b.strategies.Damage, RNG: b.rng,
+			Rules: b.setup.Rules, Effects: b.strategies.Effects, RNG: b.rng,
 		})
 		if err != nil {
 			b.emit(
@@ -298,50 +319,40 @@ func (b *Battle) impactAction(action *battleAction) {
 			)
 			continue
 		}
-		blocked := action.Skill.WindupMS > 0 && b.elapsedMS < target.guardUntil
-		damaged := false
+		hit := strike{blocked: action.Skill.WindupMS > 0 && b.elapsedMS < target.guardUntil, counter: counter}
 		for _, result := range results {
 			if result.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
-				result.Amount = strikeDamage(result.Amount, blocked, counter)
+				result.Amount = strikeDamage(result.Amount, hit.blocked, hit.counter)
 			}
-			if event := b.applyResolution(
-				actor, target, action.Skill, result,
-			); event != nil {
-				damaged = true
-				if blocked {
-					target.guardUntil = 0
-					target.counterReady = true
-					event.Guarded = true
-					event.UpdatedUnit = target.healthSnapshot()
-				}
-				if counter {
-					actor.counterReady = false
-					event.Counter = true
-					event.UpdatedUnit = actor.healthSnapshot()
-				}
-			}
+			b.applyResolution(actor, target, action.Skill, result, b.strategies.Effects, effectSource{hit: &hit})
 		}
-		if damaged {
+		// 同一目标受到多段伤害也只记一次有效命中。
+		if hit.damaged {
 			successfulHits++
 		}
 	}
+	attack := event.Context{Kind: event.Attack, Source: actor.eventUnit(), SkillID: action.Skill.ID, Hits: successfulHits}
 	if successfulHits > 0 {
-		b.applyCharges(actor, action.Skill, successfulHits)
+		b.dispatch(attack, action.Skill)
+		if actor.alive() {
+			b.applyCharges(actor, action.Skill, attack)
+		}
 	}
 }
 
-// applyResolution 应用技能效果并返回有效扣血事件，供格挡及反击标注最终结果。
+// applyResolution 执行单个效果。只有原技能记录命中，核心被动和追加伤害不计入攻击命中。
 func (b *Battle) applyResolution(
-	actor, target *unit, skill SkillConfig, resolution EffectResolution,
-) *pb.BattleEvent {
+	actor, target *unit, skill SkillConfig, resolution EffectResolution, handler EffectResolver, source effectSource,
+) {
 	if !target.alive() {
-		return nil
+		return
 	}
-	var damage *pb.BattleEvent
-	err := b.strategies.Effects.Apply(EffectApplyContext{
-		ActorID: actor.Config.InstanceID, SkillID: skill.ID, Target: effectTarget{unit: target}, Statuses: b.strategies.Statuses,
+	applied := &effectTarget{unit: target}
+	var report *pb.BattleEvent
+	err := handler.Apply(EffectApplyContext{
+		ActorID: actor.Config.InstanceID, SkillID: skill.ID, Target: applied, Statuses: b.strategies.Statuses,
 		ApplyStatus: func(config StatusConfig) error {
-			return b.applyStatus(actor, target, skill.ID, config)
+			return b.applyStatusFrom(actor, target, skill.ID, config, source.passive)
 		},
 		Emit: func(
 			kind pb.BattleEventType, statusID string, amount, before, after int64,
@@ -351,14 +362,15 @@ func (b *Battle) applyResolution(
 			if result.Status != nil {
 				info.StatusType = result.Status.Kind
 			}
-			event := b.emit(
+			report = b.emit(
 				kind,
 				actor.Config.InstanceID, target.Config.InstanceID, skill.ID, statusID,
 				amount, before, after,
 				info, nil,
 			)
-			if resolution.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE && kind == pb.BattleEventType_BATTLE_EVENT_TYPE_DAMAGE && after < before {
-				damage = event
+			source.passive.record(report)
+			for _, id := range source.modifiers {
+				source.passive.announce(id)
 			}
 		},
 	}, resolution)
@@ -369,42 +381,47 @@ func (b *Battle) applyResolution(
 			0, target.HP, target.HP,
 			eventInfo{Reason: pb.BattleEventReason_BATTLE_EVENT_REASON_EFFECT_ERROR}, nil,
 		)
-		return nil
+		return
 	}
-	return damage
+
+	// 只读取当前处理器直接写入的生命变化，避免把状态触发的连锁伤害重复计入。
+	if applied.hpDelta < 0 {
+		// 先完成格挡与反击，受伤被动才能看到正确的防守状态。
+		if source.hit != nil && resolution.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
+			source.hit.confirm(actor, target, report)
+		}
+		b.notifyDamage(actor, target, skill.ID, "", -applied.hpDelta, resolution.Critical)
+	}
+	if applied.hpDelta > 0 {
+		b.notifyHeal(actor, target, skill.ID, "", applied.hpDelta)
+	}
 }
 
 // applyCharges 在原技能的全部目标结算后，按有效命中数积攒并触发效果。
-func (b *Battle) applyCharges(actor *unit, skill SkillConfig, successfulHits int) {
+func (b *Battle) applyCharges(actor *unit, skill SkillConfig, attack event.Context) {
 	configured := make(map[pb.EffectType]bool, len(skill.Charges))
 	for _, charge := range skill.Charges {
 		configured[charge.Kind] = true
-		b.applyCharge(actor, skill, charge, successfulHits)
+		b.applyCharge(actor, skill, charge, attack)
 	}
 	for _, charge := range actor.Config.PassiveCharges {
 		if !configured[charge.Kind] {
-			b.applyCharge(actor, skill, charge, successfulHits)
+			b.applyCharge(actor, skill, charge, attack)
 		}
 	}
 }
 
 // applyCharge 更新单位的效果积攒值并处理触发。
-func (b *Battle) applyCharge(actor *unit, skill SkillConfig, charge ChargeEffectConfig, successfulHits int) {
-	kind, threshold, gain := charge.Kind, charge.Threshold, charge.Gain
-	current := actor.getCharge(kind)
-	for hit := 0; hit < successfulHits && current < threshold; hit++ {
-		remaining := threshold - current
-		if gain >= remaining {
-			current = threshold
-		} else {
-			current += gain
-		}
-	}
-	actor.setCharge(kind, current)
-	if !charge.Trigger || current < threshold {
+func (b *Battle) applyCharge(actor *unit, skill SkillConfig, core ChargeEffectConfig, attack event.Context) {
+	if !actor.alive() {
 		return
 	}
-	rule := charge.TargetRule
+	current, ready := core.Condition.Advance(attack, actor.eventUnit(), actor.getCharge(core.Kind))
+	actor.setCharge(core.Kind, current)
+	if !ready {
+		return
+	}
+	rule := core.TargetRule
 	if rule == pb.TargetRule_TARGET_RULE_UNSPECIFIED {
 		rule = pb.TargetRule_TARGET_RULE_ENEMY_ALL
 	}
@@ -412,25 +429,31 @@ func (b *Battle) applyCharge(actor *unit, skill SkillConfig, charge ChargeEffect
 	if len(targets) == 0 {
 		return
 	}
-	actor.resetCharge(kind)
+	actor.resetCharge(core.Kind)
 	b.triggerCharge(
-		actor, skill, charge, targets,
+		actor, skill, core, targets,
 	)
 }
 
-// triggerCharge 对当前存活的敌方全体结算冰爆或天雷，二次伤害不再积攒。
+// triggerCharge 对当前存活的目标结算冰爆或天雷，并执行关联修饰与联动被动，二次伤害不再积攒。
 func (b *Battle) triggerCharge(
 	actor *unit, skill SkillConfig, charge ChargeEffectConfig, targets []*unit,
 ) {
 	actorID, skillID := actor.Config.InstanceID, skill.ID
+	ctx := event.Context{Kind: event.Passive, Source: actor.eventUnit(), SkillID: skill.ID, PassiveID: charge.PassiveID}
+	core := &passiveReport{id: charge.PassiveID}
+	if charge.PassiveID > 0 {
+		ctx.PassiveCount = actor.triggers.RecordPassive(charge.PassiveID, b.elapsedMS)
+	}
 	for _, target := range targets {
 		if !target.alive() {
 			continue
 		}
 		targetID := target.Config.InstanceID
+		effect, modifiers := b.modifiedTriggerEffect(actor, target, charge.TriggerEffect, ctx)
 		result, err := b.strategies.Effects.Resolve(EffectContext{
 			Actor: b.unitView(actor), Target: b.unitView(target), Skill: skill,
-			Effect: charge.TriggerEffect, Rules: b.setup.Rules, Damage: b.strategies.Damage, RNG: b.rng,
+			Effect: effect, Rules: b.setup.Rules, RNG: b.rng,
 		})
 		if err != nil {
 			b.emit(
@@ -441,31 +464,38 @@ func (b *Battle) triggerCharge(
 			)
 			continue
 		}
-		b.applyResolution(
-			actor, target, skill, result,
-		)
+		b.applyResolution(actor, target, skill, result, b.strategies.Effects, effectSource{passive: core, modifiers: modifiers})
+	}
+	if charge.PassiveID > 0 {
+		b.dispatchTrigger(pendingTrigger{context: ctx, skill: skill, core: core})
 	}
 }
 
-type effectTarget struct{ unit *unit }
+type effectTarget struct {
+	unit    *unit
+	hpDelta int64 // 当前效果实际写入的生命变化，扣血为负，回血为正。
+}
 
 // ID 返回单位实例编号。
-func (t effectTarget) ID() string { return t.unit.Config.InstanceID }
+func (t *effectTarget) ID() string { return t.unit.Config.InstanceID }
 
 // HP 返回单位当前生命值。
-func (t effectTarget) HP() int64 { return t.unit.HP }
+func (t *effectTarget) HP() int64 { return t.unit.HP }
 
 // MaxHP 返回单位生命上限。
-func (t effectTarget) MaxHP() int64 { return t.unit.Config.MaxHP }
+func (t *effectTarget) MaxHP() int64 { return t.unit.Config.MaxHP }
 
 // SetHP 设置单位当前生命值。
-func (t effectTarget) SetHP(value int64) { t.unit.HP = value }
+func (t *effectTarget) SetHP(value int64) {
+	t.hpDelta += value - t.unit.HP
+	t.unit.HP = value
+}
 
 // Statuses 返回单位当前的状态列表。
-func (t effectTarget) Statuses() []StatusInstance { return t.unit.Statuses }
+func (t *effectTarget) Statuses() []StatusInstance { return t.unit.Statuses }
 
 // SetStatuses 更新单位的状态列表。
-func (t effectTarget) SetStatuses(value []StatusInstance) { t.unit.Statuses = value }
+func (t *effectTarget) SetStatuses(value []StatusInstance) { t.unit.Statuses = value }
 
 // endAction 处理动作结束及后续调度。
 func (b *Battle) endAction(action *battleAction) {

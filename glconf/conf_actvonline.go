@@ -256,7 +256,7 @@ func loadActvOnlineCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetActvOnlineCfg 按配置键查询记录；不存在时返回 nil。
 func GetActvOnlineCfg(id int32) *ActvOnlineCfg {
-	if table := asCsv(csvActvOnlineCfg); table != nil {
+	if table, _ := csvActvOnlineCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*ActvOnlineCfg)
 		}
@@ -266,7 +266,7 @@ func GetActvOnlineCfg(id int32) *ActvOnlineCfg {
 
 // GetActvOnlineCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetActvOnlineCfgNoErr(id int32) *ActvOnlineCfg {
-	if table := asCsv(csvActvOnlineCfg); table != nil {
+	if table, _ := csvActvOnlineCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*ActvOnlineCfg)
 		}
@@ -276,7 +276,7 @@ func GetActvOnlineCfgNoErr(id int32) *ActvOnlineCfg {
 
 // GetAllActvOnlineCfg 返回当前表的全部配置记录。
 func GetAllActvOnlineCfg() []*ActvOnlineCfg {
-	table := asCsv(csvActvOnlineCfg)
+	table, _ := csvActvOnlineCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -289,7 +289,7 @@ func GetAllActvOnlineCfg() []*ActvOnlineCfg {
 
 // GetActvOnlineCfgInterface 按 ID 查询配置并返回通用接口。
 func GetActvOnlineCfgInterface(id int32) interface{} {
-	if table := asCsv(csvActvOnlineCfg); table != nil {
+	if table, _ := csvActvOnlineCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

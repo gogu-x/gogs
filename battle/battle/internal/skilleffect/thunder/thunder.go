@@ -8,18 +8,17 @@ import (
 // Handler 处理天雷对单个目标的效果。
 type Handler struct{}
 
-// Resolve 计算天雷伤害，并保留天雷自己的事件标识。
+// Resolve 计算天雷的伤害和暴击结果。
 func (Handler) Resolve(context engine.EffectContext) (engine.EffectResolution, error) {
-	damage, err := engine.CalculateDamage(context)
-	if err != nil {
-		return engine.EffectResolution{}, err
-	}
+	base := max(int64(1), context.Actor.Attack-context.Target.Defense)
+	amount := base*context.Effect.CoefficientPermille/1000 + context.Effect.Flat
+	amount, critical := context.RollDamage(amount)
 	return engine.EffectResolution{
-		Kind: pb.EffectType_EFFECT_TYPE_THUNDER, Amount: damage.Amount, Critical: damage.Critical,
+		Kind: pb.EffectType_EFFECT_TYPE_THUNDER, Amount: amount, Critical: critical,
 	}, nil
 }
 
-// Apply 执行天雷伤害；天雷附加状态等规则可在这里独立扩展。
+// Apply 扣除天雷造成的生命值并记录战报。
 func (Handler) Apply(context engine.EffectApplyContext, result engine.EffectResolution) error {
 	return engine.ApplyDamage(context, result)
 }

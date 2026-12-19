@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger/charge"
 	"github.com/gogu-x/gogs/glconf"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
@@ -35,11 +36,11 @@ func (c *Compiler) buildRoleUnit(role *pb.Role, team pb.BattleTeam) (engine.Unit
 	if err != nil {
 		return engine.UnitConfig{}, err
 	}
-	charges, err := buildSoulJadeCharges(role)
+	charges, synergies, err := c.buildRolePassives(role)
 	if err != nil {
 		return engine.UnitConfig{}, err
 	}
-	return engine.UnitConfig{InstanceID: role.GetRoleId(), Team: team, Position: config.DefaultPosition, MaxHP: attributes.MaxHP, Attack: attributes.Attack, Defense: attributes.Defense, Speed: attributes.Speed, BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses, PassiveCharges: charges}, nil
+	return engine.UnitConfig{InstanceID: role.GetRoleId(), Team: team, Position: config.DefaultPosition, MaxHP: attributes.MaxHP, Attack: attributes.Attack, Defense: attributes.Defense, Speed: attributes.Speed, BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses, PassiveCharges: charges, PassiveSynergies: synergies}, nil
 }
 
 // buildRoleSkills 编译角色携带的技能。
@@ -148,8 +149,7 @@ func (c *Compiler) buildSkill(id int32) (engine.SkillConfig, error) {
 				return engine.SkillConfig{}, fmt.Errorf("skill battle config id=%d has invalid charge effect at index=%d", id, index)
 			}
 			charges = append(charges, engine.ChargeEffectConfig{
-				Kind: definition.Kind, Threshold: int64(threshold), Gain: gain,
-				Trigger:       triggers,
+				Kind: definition.Kind, Condition: charge.Rule{Threshold: int64(threshold), Gain: gain, Trigger: triggers},
 				TriggerEffect: engine.EffectConfig{Kind: definition.Kind, CoefficientPermille: int64(coefficient)},
 			})
 			continue

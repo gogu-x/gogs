@@ -3,6 +3,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -15,9 +16,12 @@ import (
 
 // GMActor 通过现有 NATS Actor 接收管理请求。
 type GMActor struct {
-	identity natsrpc.GMIdentity // 当前项目凭证。
-	router   tree.Router        // 本地消息分发。
-	cancel   context.CancelFunc // 关闭心跳。
+	identity natsrpc.GMIdentity      // 当前项目凭证。
+	catalog  []byte                  // 心跳随签名上报的本机指令说明。
+	router   tree.Router             // 本地消息分发。
+	cancel   context.CancelFunc      // 关闭心跳。
+	writes   map[string]*writeResult // 未过期的节点和区服写指令，仅在当前 Actor 内访问。
+	reloads  chan reloadRequest      // 后台串行执行配置重载，避免阻塞心跳。
 }
 
 type heartbeat struct{}
@@ -35,9 +39,18 @@ func (a *GMActor) OnInit(ctx tree.Context) {
 		tlog.Info("[cmd/OnInit] 管理配置缺失或无效，未启用远程管理")
 		return
 	}
+	catalog, err := json.Marshal(Commands())
+	if err != nil {
+		tlog.Error("[cmd/OnInit] 管理指令说明编码失败，未启用远程管理, err=%v", err)
+		return
+	}
+	a.catalog = catalog
 	a.register()
 	run, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
+	a.writes = make(map[string]*writeResult)
+	a.reloads = make(chan reloadRequest, 16)
+	go runReloads(run, ctx.Self(), a.reloads, reloadTable)
 	go sendHeartbeats(run, ctx.Self())
 }
 
@@ -57,7 +70,7 @@ func sendHeartbeats(ctx context.Context, pid tree.PID) {
 	}
 }
 
-// OnStop 只停止心跳，不触碰进程共享连接。
+// OnStop 停止心跳和待执行的配置重载，不触碰进程共享连接。
 func (a *GMActor) OnStop(tree.Context) {
 	if a.cancel != nil {
 		a.cancel()

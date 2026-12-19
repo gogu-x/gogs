@@ -56,7 +56,7 @@ func loadTalentBranchCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetTalentBranchCfg 按配置键查询记录；不存在时返回 nil。
 func GetTalentBranchCfg(id int32) *TalentBranchCfg {
-	if table := asCsv(csvTalentBranchCfg); table != nil {
+	if table, _ := csvTalentBranchCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*TalentBranchCfg)
 		}
@@ -66,7 +66,7 @@ func GetTalentBranchCfg(id int32) *TalentBranchCfg {
 
 // GetTalentBranchCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetTalentBranchCfgNoErr(id int32) *TalentBranchCfg {
-	if table := asCsv(csvTalentBranchCfg); table != nil {
+	if table, _ := csvTalentBranchCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*TalentBranchCfg)
 		}
@@ -76,7 +76,7 @@ func GetTalentBranchCfgNoErr(id int32) *TalentBranchCfg {
 
 // GetAllTalentBranchCfg 返回当前表的全部配置记录。
 func GetAllTalentBranchCfg() []*TalentBranchCfg {
-	table := asCsv(csvTalentBranchCfg)
+	table, _ := csvTalentBranchCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -89,7 +89,7 @@ func GetAllTalentBranchCfg() []*TalentBranchCfg {
 
 // GetTalentBranchCfgInterface 按 ID 查询配置并返回通用接口。
 func GetTalentBranchCfgInterface(id int32) interface{} {
-	if table := asCsv(csvTalentBranchCfg); table != nil {
+	if table, _ := csvTalentBranchCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

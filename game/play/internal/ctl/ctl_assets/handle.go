@@ -2,7 +2,7 @@ package ctl_assets
 
 import (
 	"github.com/gogu-x/gogs/game/play/internal/core"
-	"github.com/gogu-x/gogs/game/play/internal/logic/asset"
+	"github.com/gogu-x/gogs/game/play/internal/logic/assets"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree/tlog"
@@ -41,7 +41,7 @@ func OnActvAssetTrade(ctx *core.Context, tx *ipb.ActvAssetTrade) {
 	code := pb_common.ErrCode_ACTV_UNAVAILABLE
 	uid := ctx.PlayerID()
 	if current := ctx.GetPlayer(); current != nil && tx.GetUID() == uid {
-		code = asset.ApplyAssetTrade(current, tx)
+		code = assets.ApplyAssetTrade(current, tx)
 		if code == pb_common.ErrCode_OK {
 			PushChanges(ctx)
 		}

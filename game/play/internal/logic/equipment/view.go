@@ -3,8 +3,9 @@ package equipment
 import (
 	"sort"
 
+	"github.com/gogu-x/gogs/game/play/internal/logic/loadout"
 	"github.com/gogu-x/gogs/game/play/internal/player"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
+	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/gogs/pb/cspb/pb_equipment"
@@ -17,14 +18,17 @@ func BuildData(p *player.Player) (*pb_equipment.RoleEquipmentData, pb_common.Err
 	if !ok || mgr == nil {
 		return nil, pb_common.ErrCode_EQUIPMENT_UNAVAILABLE
 	}
-	if len(glconf.GetOrderedEquipmentSlots()) == 0 {
+	if glconf.GetEquipmentSlotCount() == 0 {
 		return nil, pb_common.ErrCode_CONFIG_UNAVAILABLE
 	}
-	equipped := make(map[string]struct{})
-	for _, equipmentID := range character.GetEquipmentIDs() {
-		equipped[equipmentID] = struct{}{}
+	// 与战斗快照一样按实例编号查找，避免旧档中编号不匹配的背包记录重复计入属性。
+	equipped := make(map[*equipment.Item]bool)
+	for _, id := range character.GetEquipmentIDs() {
+		if item, exists := mgr.Get(id); exists {
+			equipped[item] = true
+		}
 	}
-	data := &pb_equipment.RoleEquipmentData{RoleId: character.GetID(), RoleLevel: character.GetLevel(), Buffs: p.GetAttrMgr().TotalsOf(attr.KindEquipment)}
+	var bonuses loadout.Bonuses
 	items := mgr.GetItems()
 	entries := make([]*pb_equipment.EquipmentItem, 0, len(items))
 	for _, item := range items {
@@ -33,8 +37,15 @@ func BuildData(p *player.Player) (*pb_equipment.RoleEquipmentData, pb_common.Err
 		if config == nil || glconf.GetEquipmentSlotCfg(config.GetSlot()) == nil {
 			return nil, pb_common.ErrCode_CONFIG_UNAVAILABLE
 		}
-		entry := &pb_equipment.EquipmentItem{InstanceId: item.GetID(), ConfigId: configID, Level: item.GetLevel(), RefineLevel: item.GetRefineLevel(), Buffs: attr.Pack(itemBuffs(item))}
-		_, entry.Equipped = equipped[item.GetID()]
+		buffs := glconf.GetBattleEquipBuffs(config)
+		entry := &pb_equipment.EquipmentItem{
+			InstanceId: item.GetID(), ConfigId: configID, Level: item.GetLevel(), RefineLevel: item.GetRefineLevel(),
+			Equipped: equipped[item], Buffs: loadout.PackBuffs(buffs),
+		}
+		if entry.Equipped {
+			bonuses.AddBuffs(buffs)
+			delete(equipped, item)
+		}
 		entries = append(entries, entry)
 	}
 	sort.Slice(entries, func(i, j int) bool {
@@ -44,6 +55,8 @@ func BuildData(p *player.Player) (*pb_equipment.RoleEquipmentData, pb_common.Err
 		}
 		return left.GetConfigId() < right.GetConfigId()
 	})
-	data.Items = entries
-	return data, pb_common.ErrCode_OK
+	return &pb_equipment.RoleEquipmentData{
+		RoleId: character.GetID(), RoleLevel: character.GetLevel(),
+		Items: entries, Buffs: loadout.PackBuffs(bonuses.Buffs),
+	}, pb_common.ErrCode_OK
 }

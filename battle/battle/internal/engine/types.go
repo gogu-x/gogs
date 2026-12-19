@@ -2,6 +2,9 @@ package engine
 
 import (
 	"fmt"
+
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger/charge"
 	"github.com/gogu-x/gogs/battle/robot/strategy"
 
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
@@ -46,12 +49,27 @@ type SkillConfig struct {
 
 // ChargeEffectConfig 表示一次有效命中对出手单位积攒值的贡献和满值效果。
 type ChargeEffectConfig struct {
+	PassiveID     int32         // 通用被动配置编号，技能自带积攒效果时为零。
 	Kind          pb.EffectType // 冰爆或天雷效果类型。
-	Threshold     int64         // 触发所需的积攒值。
-	Gain          int64         // 每命中一个目标增加的积攒值。
-	Trigger       bool          // 当前技能是否能在满值时触发。
+	Condition     charge.Rule   // 自身攻击命中时的积攒、阈值及触发条件。
 	TargetRule    pb.TargetRule // 满值效果的目标规则；未指定时为敌方全体。
 	TriggerEffect EffectConfig  // 积攒满值时执行的效果配置。
+}
+
+// PassiveConfig 将触发条件和独立的效果处理器绑定到被动编号。
+type PassiveConfig struct {
+	ID        int32          // 通用被动配置编号。
+	Condition trigger.Rule   // 事件、来源、次数及时间限制。
+	Handler   PassiveHandler `json:"-"` // 开战时绑定的效果处理器。
+
+	EffectType                pb.EffectType // 追加伤害使用的战报类型。
+	TargetRule                pb.TargetRule // 伤害或治疗的目标规则。
+	DamageCoefficientPermille int64         // 额外伤害系数，千分比。
+	BonusDamagePermille       int64         // 核心伤害追加系数，千分比。
+	HealCoefficientPermille   int64         // 治疗系数，千分比。
+	Status                    *StatusConfig // 附加状态配置。
+	StatusTargetRule          pb.TargetRule // 附加状态目标规则。
+	BonusChargeGain           int64         // 为另一核心补充的积攒值。
 }
 
 // UnitConfig 表示 BattleActor 已从 glconf 还原的运行时单位。
@@ -72,7 +90,9 @@ type UnitConfig struct {
 	ActiveSkills    []SkillConfig
 	CarriedItems    []*pb.BattleCarriedItem
 	InitialStatus   []StatusConfig
-	PassiveCharges  []ChargeEffectConfig // 该角色装备魂玉提供的积攒效果。
+
+	PassiveCharges   []ChargeEffectConfig // 该角色携带的通用积攒类被动效果。
+	PassiveSynergies []PassiveConfig      // 按携带顺序执行的事件被动。
 }
 
 // Rules 表示 BattleActor 已从 glconf 读取的本场规则。
@@ -157,7 +177,15 @@ func (s Setup) validate() error {
 				return invalid("unit.passive_charge.kind", "duplicate kind")
 			}
 			seenPassive[charge.Kind] = true
-			thresholds[charge.Kind] = charge.Threshold
+			thresholds[charge.Kind] = charge.Condition.Threshold
+		}
+		for _, cfg := range unit.PassiveSynergies {
+			if !cfg.Condition.Valid() {
+				return invalid("unit.passive.condition", fmt.Sprintf("invalid condition for id=%d", cfg.ID))
+			}
+			if cfg.Handler.Modify == nil && cfg.Handler.Trigger == nil {
+				return invalid("unit.passive_synergy", fmt.Sprintf("missing handler for id=%d", cfg.ID))
+			}
 		}
 		for _, skill := range allSkills {
 			for _, effect := range skill.Effects {
@@ -181,7 +209,7 @@ func (s Setup) validate() error {
 			}
 			seenCharges := make(map[pb.EffectType]bool)
 			for _, charge := range skill.Charges {
-				kind, threshold := charge.Kind, charge.Threshold
+				kind, threshold := charge.Kind, charge.Condition.Threshold
 				if err := validateChargeEffect(charge); err != nil {
 					return err
 				}
@@ -207,10 +235,11 @@ func validateChargeEffect(charge ChargeEffectConfig) error {
 	if charge.Kind != pb.EffectType_EFFECT_TYPE_ICE_BURST && charge.Kind != pb.EffectType_EFFECT_TYPE_THUNDER {
 		return invalid("unit.charge.kind", "must be ice burst or thunder")
 	}
-	if charge.Threshold <= 0 || charge.Gain < 0 || (!charge.Trigger && charge.Gain == 0) {
+	rule := charge.Condition
+	if rule.Threshold <= 0 || rule.Gain < 0 || (!rule.Trigger && rule.Gain == 0) {
 		return invalid("unit.charge", "threshold must be positive and charge must gain or trigger")
 	}
-	if charge.Trigger && (charge.TriggerEffect.Kind != charge.Kind || charge.TriggerEffect.CoefficientPermille <= 0) {
+	if rule.Trigger && (charge.TriggerEffect.Kind != charge.Kind || charge.TriggerEffect.CoefficientPermille <= 0) {
 		return invalid("unit.charge.trigger_effect", "trigger requires a matching effect and positive coefficient")
 	}
 	switch charge.TargetRule {

@@ -427,20 +427,25 @@ func (as *ActvService) StartDueActvs(now int64) {
 		return
 	}
 	for _, actv := range as.ListAllActvs() {
-		if actv == nil || actv.GetMeta() == nil || actv.GetExt() == nil || actv.IsEnded() {
-			continue
-		}
-		meta := actv.GetMeta()
-		if !actv.IsDataReady() || meta.IsExpired(now) || meta.Started || (meta.GetStartTs() > 0 && now < meta.GetStartTs()) || (meta.GetEndTs() > 0 && now >= meta.GetEndTs()) {
-			continue
-		}
-		actv.GetExt().OnStart()
-		as.attachTasks(actv, now)
-		meta.Started = true
-		meta.MarkDirty()
-		tlog.Log.Info("[actv/ActvService.StartDueActvs] 活动启动, actv=%v scope=%v owner=%v",
-			meta.GetActvID(), meta.GetOwnerScope(), meta.GetOwnerID())
+		as.startDueActv(actv, now)
 	}
+}
+
+// startDueActv 对单个到期实例执行一次启动流程。
+func (as *ActvService) startDueActv(actv *Actv, now int64) {
+	if actv == nil || actv.GetMeta() == nil || actv.GetExt() == nil || actv.IsEnded() {
+		return
+	}
+	meta := actv.GetMeta()
+	if !actv.IsDataReady() || meta.IsExpired(now) || meta.Started || (meta.GetStartTs() > 0 && now < meta.GetStartTs()) || (meta.GetEndTs() > 0 && now >= meta.GetEndTs()) {
+		return
+	}
+	actv.GetExt().OnStart()
+	as.attachTasks(actv, now)
+	meta.Started = true
+	meta.MarkDirty()
+	tlog.Log.Info("[actv/ActvService.StartDueActvs] 活动启动, actv=%v scope=%v owner=%v",
+		meta.GetActvID(), meta.GetOwnerScope(), meta.GetOwnerID())
 }
 
 // HandleTicker 将生命周期定时回调分发给已启动的活动模板。

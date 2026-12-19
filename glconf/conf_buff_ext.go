@@ -22,14 +22,21 @@ func ValidPermilleBuff(id int32) bool {
 	return ValidBuff(id) && GetBuffCfgNoErr(id).GetValueType() == BuffValuePermille
 }
 
+// RangeConfigBuffs 逐条读取配置中的属性加成，便于多个天赋节点直接累加到同一份结果。
+func RangeConfigBuffs(modifiers []*pb_common.TypIDVal, add func(int32, int64)) {
+	for _, modifier := range modifiers {
+		if modifier.GetTyp() == buffModifierType {
+			add(modifier.GetId(), modifier.GetVal())
+		}
+	}
+}
+
 // ConfigBuffs 把配置中的属性词条列表按编号汇总，忽略非属性词条的条目，返回的 map 由调用方持有。
 func ConfigBuffs(modifiers []*pb_common.TypIDVal) map[int32]int64 {
 	result := make(map[int32]int64, len(modifiers))
-	for _, modifier := range modifiers {
-		if modifier.GetTyp() == buffModifierType {
-			result[modifier.GetId()] += modifier.GetVal()
-		}
-	}
+	RangeConfigBuffs(modifiers, func(id int32, value int64) {
+		result[id] += value
+	})
 	return result
 }
 

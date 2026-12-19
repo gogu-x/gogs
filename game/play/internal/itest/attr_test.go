@@ -3,7 +3,6 @@ package itest
 import (
 	"testing"
 
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
@@ -39,34 +38,4 @@ func buffValues(buffs []*pb_common.BuffValue) map[int32]int64 {
 		result[buff.GetBuffId()] = buff.GetValue()
 	}
 	return result
-}
-
-// TestAttrMgrReplacesAndRemovesBySource 验证同一来源整体替换旧词条，删除来源后词条从汇总中消失，不同模块分别汇总。
-func TestAttrMgrReplacesAndRemovesBySource(t *testing.T) {
-	m := attr.New()
-	jade := attr.Source{Kind: attr.KindSoulJade, ID: "a"}
-	m.Set(jade, map[int32]int64{buffAttackPermille: 5})
-	m.Set(attr.Source{Kind: attr.KindTalent, ID: "1"}, map[int32]int64{buffAttackPermille: 8})
-	m.Set(attr.Source{Kind: attr.KindEquipment, ID: "e"}, map[int32]int64{buffHP: 20, buffAttack: 0})
-
-	if got := buffValues(m.Totals()); len(got) != 2 || got[buffAttackPermille] != 13 || got[buffHP] != 20 {
-		t.Fatalf("汇总错误: %v", got)
-	}
-	// 魂玉 A 洗练后攻击词条变成防御词条，旧词条必须被替换掉
-	m.Set(jade, map[int32]int64{buffDefPermille: 9})
-	if got := buffValues(m.TotalsOf(attr.KindSoulJade)); len(got) != 1 || got[buffDefPermille] != 9 {
-		t.Fatalf("洗练后魂玉词条未被替换: %v", got)
-	}
-	if got := buffValues(m.Totals()); got[buffAttackPermille] != 8 {
-		t.Fatalf("洗练后旧攻击词条仍在汇总中: %v", got)
-	}
-	m.Remove(jade)
-	m.RemoveKind(attr.KindTalent)
-	if got := buffValues(m.Totals()); len(got) != 1 || got[buffHP] != 20 {
-		t.Fatalf("删除来源后汇总错误: %v", got)
-	}
-	var empty *attr.Mgr
-	if len(empty.Totals()) != 0 {
-		t.Fatal("空管理器应返回空汇总")
-	}
 }

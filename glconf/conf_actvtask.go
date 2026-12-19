@@ -126,7 +126,7 @@ func loadActvTaskCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetActvTaskCfg 按配置键查询记录；不存在时返回 nil。
 func GetActvTaskCfg(id int32) *ActvTaskCfg {
-	if table := asCsv(csvActvTaskCfg); table != nil {
+	if table, _ := csvActvTaskCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*ActvTaskCfg)
 		}
@@ -136,7 +136,7 @@ func GetActvTaskCfg(id int32) *ActvTaskCfg {
 
 // GetActvTaskCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetActvTaskCfgNoErr(id int32) *ActvTaskCfg {
-	if table := asCsv(csvActvTaskCfg); table != nil {
+	if table, _ := csvActvTaskCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*ActvTaskCfg)
 		}
@@ -146,7 +146,7 @@ func GetActvTaskCfgNoErr(id int32) *ActvTaskCfg {
 
 // GetAllActvTaskCfg 返回当前表的全部配置记录。
 func GetAllActvTaskCfg() []*ActvTaskCfg {
-	table := asCsv(csvActvTaskCfg)
+	table, _ := csvActvTaskCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -159,7 +159,7 @@ func GetAllActvTaskCfg() []*ActvTaskCfg {
 
 // GetActvTaskCfgInterface 按 ID 查询配置并返回通用接口。
 func GetActvTaskCfgInterface(id int32) interface{} {
-	if table := asCsv(csvActvTaskCfg); table != nil {
+	if table, _ := csvActvTaskCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

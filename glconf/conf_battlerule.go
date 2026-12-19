@@ -32,7 +32,7 @@ func loadBattleRuleCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetBattleRuleCfg 按配置键查询记录；不存在时返回 nil。
 func GetBattleRuleCfg(id int32) *BattleRuleCfg {
-	if table := asCsv(csvBattleRuleCfg); table != nil {
+	if table, _ := csvBattleRuleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*BattleRuleCfg)
 		}
@@ -42,7 +42,7 @@ func GetBattleRuleCfg(id int32) *BattleRuleCfg {
 
 // GetBattleRuleCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetBattleRuleCfgNoErr(id int32) *BattleRuleCfg {
-	if table := asCsv(csvBattleRuleCfg); table != nil {
+	if table, _ := csvBattleRuleCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*BattleRuleCfg)
 		}
@@ -52,7 +52,7 @@ func GetBattleRuleCfgNoErr(id int32) *BattleRuleCfg {
 
 // GetAllBattleRuleCfg 返回当前表的全部配置记录。
 func GetAllBattleRuleCfg() []*BattleRuleCfg {
-	table := asCsv(csvBattleRuleCfg)
+	table, _ := csvBattleRuleCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -65,7 +65,7 @@ func GetAllBattleRuleCfg() []*BattleRuleCfg {
 
 // GetBattleRuleCfgInterface 按 ID 查询配置并返回通用接口。
 func GetBattleRuleCfgInterface(id int32) interface{} {
-	if table := asCsv(csvBattleRuleCfg); table != nil {
+	if table, _ := csvBattleRuleCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

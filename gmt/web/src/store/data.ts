@@ -26,14 +26,54 @@ export interface LogEntry {
   target: string
   detail: string
   reason: string
+  operator?: string
+}
+export type Scope = 'player' | 'server' | 'global'
+export type Mode = 'per_player' | 'per_server' | 'per_node' | 'once'
+export const scopeNames: Record<Scope, string> = { player:'玩家', server:'区服', global:'全服' }
+export const modeNames: Record<Mode, string> = { per_player:'每位玩家一次', per_server:'每个区服一次', per_node:'每个节点一次', once:'整个项目一次' }
+export interface Command {
+  name: string
+  title: string
+  description: string
+  scopes: Scope[]
+  mode: Mode
+  params: { name: string; title: string; type: 'int32' | 'int64' | 'string'; required: boolean }[]
+  readOnly: boolean
+  needApprove: boolean
+  permission: string
+}
+export interface CommandInput {
+  scope: Scope
+  command: string
+  rows?: Pick<Player, 'uid'|'sid'>[]
+  servers?: number[]
+  reason: string
+}
+export interface Execution {
+  uid?: number
+  sid: number
+  node?: number
+  executionId?: string
+  result?: string
+  output?: string
+  expected?: number
 }
 export interface Task {
   id: string
   time: string
-  rows: { uid: number; sid: number; result?: string; output?: string; expected?:number }[]
+  rows: Execution[]
   command: string
   reason: string
-  status: '执行中' | '待审批' | '已完成' | '已驳回' | '执行失败' | '待核实'
+  status: '执行中' | '待审批' | '已完成' | '已驳回' | '执行失败' | '待核实' | '部分成功' | '已过期'
+  scope?: Scope
+  mode?: Mode
+  environment?: string
+  submitter?: string
+  approver?: string
+  expiresAt?: number
+  preview?: string
+  total?: number
 }
 export interface Project {
   username?:string

@@ -38,6 +38,7 @@ func InitGameCfg() {
 			{source: BattleEquipCfgKey, loader: loadBattleEquipCfg},
 			{source: BattleMonsterCfgKey, loader: loadBattleMonsterCfg},
 			{source: BattleMonsterGroupCfgKey, loader: loadBattleMonsterGroupCfg},
+			{source: BattlePassiveCfgKey, loader: loadBattlePassiveCfg},
 			{source: BattleRoleCfgKey, loader: loadBattleRoleCfg},
 			{source: BattleRuleCfgKey, loader: loadBattleRuleCfg},
 			{source: BattleSkillCfgKey, loader: loadBattleSkillCfg},

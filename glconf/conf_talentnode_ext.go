@@ -7,16 +7,12 @@ import (
 
 // TalentCatalog 保存已校验的天赋目录，返回的配置行和列表供只读使用。
 type TalentCatalog struct {
-	nodes    []*TalentNodeCfg
-	branches []*TalentBranchCfg
-	roots    []int32
+	nodes []*TalentNodeCfg
+	roots []int32
 }
 
 // GetNodes 按编号升序返回天赋节点。
 func (catalog *TalentCatalog) GetNodes() []*TalentNodeCfg { return catalog.nodes }
-
-// GetBranches 按编号升序返回天赋分支。
-func (catalog *TalentCatalog) GetBranches() []*TalentBranchCfg { return catalog.branches }
 
 // GetRoots 返回所有免费根节点编号。
 func (catalog *TalentCatalog) GetRoots() []int32 {
@@ -59,13 +55,10 @@ func loadTalentBranches(branches *CsvConf) {
 	talentCatalog.Store(buildTalentCatalog(nodes, branches))
 }
 
+// buildTalentCatalog 校验节点的分支、属性和前置路径，收集根节点并按编号排列节点。
 func buildTalentCatalog(nodes, branches *CsvConf) *TalentCatalog {
 	if nodes.NumRecord() == 0 || branches.NumRecord() == 0 {
 		return nil
-	}
-	branchRows := make([]*TalentBranchCfg, 0, branches.NumRecord())
-	for index := range branches.NumRecord() {
-		branchRows = append(branchRows, branches.Record(index).(*TalentBranchCfg))
 	}
 	nodeRows := make([]*TalentNodeCfg, 0, nodes.NumRecord())
 	var roots []int32
@@ -81,8 +74,7 @@ func buildTalentCatalog(nodes, branches *CsvConf) *TalentCatalog {
 		}
 	}
 	sort.Slice(nodeRows, func(i, j int) bool { return nodeRows[i].GetCfgID() < nodeRows[j].GetCfgID() })
-	sort.Slice(branchRows, func(i, j int) bool { return branchRows[i].GetCfgID() < branchRows[j].GetCfgID() })
-	return &TalentCatalog{nodes: nodeRows, branches: branchRows, roots: roots}
+	return &TalentCatalog{nodes: nodeRows, roots: roots}
 }
 
 func validTalentPath(node *TalentNodeCfg, nodes *CsvConf) bool {

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Alert, App as AntApp, Avatar, Badge, Button, Drawer, Dropdown, Tooltip } from 'antd'
 import {
-  AuditOutlined, CloudServerOutlined, DownOutlined, FileTextOutlined,
+  AuditOutlined, CloudServerOutlined, CodeOutlined, DownOutlined, FileTextOutlined,
   MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, ReloadOutlined,
   TeamOutlined, ThunderboltOutlined, UserOutlined,
 } from '@ant-design/icons'
@@ -13,6 +13,7 @@ import { logout } from './api/client'
 import { Card } from 'antd'
 import { Panel } from './components/Panel'
 import { Lists } from './components/Lists'
+import { Commands } from './components/Commands'
 
 const ListView = observer(Lists)
 type Props = { c: ConsoleModel }
@@ -21,6 +22,7 @@ const links: Record<Page, [string, ReactNode, string]> = {
   zones: ['区服管理', <CloudServerOutlined />, '管理项目下全部区服的开放状态、维护与登录规则'],
   log: ['操作日志', <FileTextOutlined />, '查看区服操作、任务审批和执行记录'],
   players: ['玩家管理', <UserOutlined />, '按 UID 或完整账号查询玩家，再向目标区服发送指令'],
+  commands: ['GM 指令', <CodeOutlined />, '选择玩家、区服或全服，查询实时数据或预览变更'],
   tasks: ['指令任务', <AuditOutlined />, '审批指令并查看各区服执行回执'],
 }
 
@@ -40,7 +42,6 @@ const Navigation = observer(function Navigation({ c }: Props) {
       <div className="mast-inner">
         <div className="wordmark">
           <Logo size={24} />
-          <span>GoTree</span>
         </div>
         <nav className="crumbs" aria-label="当前位置">
           <span>GMT 游戏管理</span>
@@ -86,10 +87,7 @@ function RailBrand() {
   return (
     <div className="rail-brand">
       <Logo />
-      <span className="rail-label">
-        <b>GoTree</b>
-        <small>GMT 游戏管理</small>
-      </span>
+      <b className="rail-label">GMT 游戏管理</b>
     </div>
   )
 }
@@ -122,7 +120,7 @@ const Kpis = observer(function Kpis({ c }: Props) {
 
 const ProjectMenu = observer(function ProjectMenu({ c, onNavigate, collapsed = false }: Props & { onNavigate?: () => void; collapsed?: boolean }) {
   const groups: [string, Page[]][] = [
-    ['游戏管理', ['zones', 'players', 'tasks']],
+    ['游戏管理', ['zones', 'players', 'commands', 'tasks']],
     ['审计', ['log']],
   ]
   return (
@@ -190,7 +188,7 @@ const Workspace = observer(function Workspace({ c, showMenu }: Props & { showMen
         )}
       </div>
       {c.page === 'players' && <Kpis c={c} />}
-      {c.page==='zones'?<Zones c={c}/>:<ListView c={c} />}
+      {c.page === 'zones' ? <Zones c={c} /> : c.page === 'commands' ? <Commands c={c} /> : <ListView c={c} />}
     </>
   )
 })

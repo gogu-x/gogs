@@ -107,7 +107,7 @@ func loadBattleEquipCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetBattleEquipCfg 按配置键查询记录；不存在时返回 nil。
 func GetBattleEquipCfg(id int32) *BattleEquipCfg {
-	if table := asCsv(csvBattleEquipCfg); table != nil {
+	if table, _ := csvBattleEquipCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*BattleEquipCfg)
 		}
@@ -117,7 +117,7 @@ func GetBattleEquipCfg(id int32) *BattleEquipCfg {
 
 // GetBattleEquipCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetBattleEquipCfgNoErr(id int32) *BattleEquipCfg {
-	if table := asCsv(csvBattleEquipCfg); table != nil {
+	if table, _ := csvBattleEquipCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*BattleEquipCfg)
 		}
@@ -127,7 +127,7 @@ func GetBattleEquipCfgNoErr(id int32) *BattleEquipCfg {
 
 // GetAllBattleEquipCfg 返回当前表的全部配置记录。
 func GetAllBattleEquipCfg() []*BattleEquipCfg {
-	table := asCsv(csvBattleEquipCfg)
+	table, _ := csvBattleEquipCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -140,7 +140,7 @@ func GetAllBattleEquipCfg() []*BattleEquipCfg {
 
 // GetBattleEquipCfgInterface 按 ID 查询配置并返回通用接口。
 func GetBattleEquipCfgInterface(id int32) interface{} {
-	if table := asCsv(csvBattleEquipCfg); table != nil {
+	if table, _ := csvBattleEquipCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

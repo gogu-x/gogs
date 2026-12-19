@@ -1,8 +1,8 @@
 package talent
 
 import (
+	"github.com/gogu-x/gogs/game/play/internal/logic/loadout"
 	"github.com/gogu-x/gogs/game/play/internal/player"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_talent"
 )
@@ -26,5 +26,8 @@ func BuildData(p *player.Player) *pb_talent.RoleTalentData {
 			owned = append(owned, definition.GetCfgID())
 		}
 	}
-	return &pb_talent.RoleTalentData{EarnedPoints: earned, SpentPoints: spent, AvailablePoints: available, LearnedNodeIds: owned, Buffs: p.GetAttrMgr().TotalsOf(attr.KindTalent), RoleId: character.GetID()}
+	return &pb_talent.RoleTalentData{
+		EarnedPoints: earned, SpentPoints: spent, AvailablePoints: available,
+		LearnedNodeIds: owned, Buffs: loadout.PackBuffs(BattleBonuses(p).Buffs), RoleId: character.GetID(),
+	}
 }

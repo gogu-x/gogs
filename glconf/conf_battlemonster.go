@@ -40,7 +40,7 @@ func loadBattleMonsterCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetBattleMonsterCfg 按配置键查询记录；不存在时返回 nil。
 func GetBattleMonsterCfg(id int32) *BattleMonsterCfg {
-	if table := asCsv(csvBattleMonsterCfg); table != nil {
+	if table, _ := csvBattleMonsterCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*BattleMonsterCfg)
 		}
@@ -50,7 +50,7 @@ func GetBattleMonsterCfg(id int32) *BattleMonsterCfg {
 
 // GetBattleMonsterCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetBattleMonsterCfgNoErr(id int32) *BattleMonsterCfg {
-	if table := asCsv(csvBattleMonsterCfg); table != nil {
+	if table, _ := csvBattleMonsterCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*BattleMonsterCfg)
 		}
@@ -60,7 +60,7 @@ func GetBattleMonsterCfgNoErr(id int32) *BattleMonsterCfg {
 
 // GetAllBattleMonsterCfg 返回当前表的全部配置记录。
 func GetAllBattleMonsterCfg() []*BattleMonsterCfg {
-	table := asCsv(csvBattleMonsterCfg)
+	table, _ := csvBattleMonsterCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -73,7 +73,7 @@ func GetAllBattleMonsterCfg() []*BattleMonsterCfg {
 
 // GetBattleMonsterCfgInterface 按 ID 查询配置并返回通用接口。
 func GetBattleMonsterCfgInterface(id int32) interface{} {
-	if table := asCsv(csvBattleMonsterCfg); table != nil {
+	if table, _ := csvBattleMonsterCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

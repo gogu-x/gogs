@@ -46,15 +46,25 @@ func (u *unit) statusIndex(id uint64) int {
 	return -1
 }
 
-// applyStatus 统一处理初始状态和技能状态，同来源限时状态刷新，其他状态独立加入。
+// applyStatus 施加没有被动来源的初始状态或战中增益。
 func (b *Battle) applyStatus(
 	source, target *unit, skillID string, config StatusConfig,
+) error {
+	return b.applyStatusFrom(source, target, skillID, config, nil)
+}
+
+// applyStatusFrom 同来源限时状态刷新时一并更新被动编号，其他状态独立加入。
+func (b *Battle) applyStatusFrom(
+	source, target *unit, skillID string, config StatusConfig, passive *passiveReport,
 ) error {
 	if err := config.Validate(); err != nil {
 		return err
 	}
 	old := b.attackInterval(target)
 	instance := StatusInstance{Config: config, Remaining: config.DurationTurns, SourceID: source.Config.InstanceID, SkillID: skillID, Version: 1}
+	if passive != nil {
+		instance.PassiveID = passive.id
+	}
 	if config.DurationMS > 0 {
 		durationMS := config.DurationMS
 		if b.elapsedMS > math.MaxInt64-durationMS {
@@ -67,8 +77,10 @@ func (b *Battle) applyStatus(
 				instance.Version = previous.Version + 1
 				target.Statuses[index] = instance
 				b.scheduleStatus(target, instance)
-				b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED, target, instance)
-				b.syncStatusSpeed(target, old)
+				report := b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED, target, instance)
+				passive.record(report)
+				b.syncStatusSpeed(target, old, report)
+				b.notifyStatus(source, target, skillID, config.ID)
 				return nil
 			}
 		}
@@ -78,6 +90,7 @@ func (b *Battle) applyStatus(
 		return err
 	}
 	target.Statuses = statuses
+	var report *pb.BattleEvent
 	for index, status := range statuses {
 		if status.InstanceID != 0 {
 			continue
@@ -88,9 +101,11 @@ func (b *Battle) applyStatus(
 		instance.Config, instance.Remaining = status.Config, status.Remaining
 		target.Statuses[index] = instance
 		b.scheduleStatus(target, instance)
-		b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED, target, instance)
+		report = b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED, target, instance)
+		passive.record(report)
 	}
-	b.syncStatusSpeed(target, old)
+	b.syncStatusSpeed(target, old, report)
+	b.notifyStatus(source, target, skillID, config.ID)
 	return nil
 }
 
@@ -153,23 +168,25 @@ func (b *Battle) removeStatus(target *unit, instanceID uint64) bool {
 	last := len(target.Statuses) - 1
 	target.Statuses[last] = StatusInstance{}
 	target.Statuses = target.Statuses[:last]
-	b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED, target, status)
-	b.syncStatusSpeed(target, old)
+	report := b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED, target, status)
+	b.syncStatusSpeed(target, old, report)
 	return true
 }
 
 // emitStatus 记录施加、刷新或移除事件，客户端通过实例编号区分同名状态。
-func (b *Battle) emitStatus(kind pb.BattleEventType, target *unit, status StatusInstance) {
+func (b *Battle) emitStatus(kind pb.BattleEventType, target *unit, status StatusInstance) *pb.BattleEvent {
 	event := b.emit(
 		kind, status.SourceID, target.Config.InstanceID, status.SkillID, status.Config.ID,
 		0, target.HP, target.HP,
 		eventInfo{EffectType: pb.EffectType_EFFECT_TYPE_APPLY_STATUS, StatusType: status.Config.Kind}, nil,
 	)
 	setStatusEvent(event, status)
+	return event
 }
 
-// setStatusEvent 附加状态实例、到期时间和版本，不影响原有伤害字段。
+// setStatusEvent 保留状态来源和版本，周期与移除事件不重复提示被动。
 func setStatusEvent(event *pb.BattleEvent, status StatusInstance) {
+	event.PassiveId = status.PassiveID
 	event.StatusInstanceId = status.InstanceID
 	event.StatusExpireMs = status.ExpireMs
 	event.StatusVersion = status.Version
@@ -188,6 +205,9 @@ func (b *Battle) applyPeriodicStatus(target *unit, status StatusInstance) {
 			amount, before, target.HP, eventInfo{StatusType: status.Config.Kind}, nil,
 		)
 		setStatusEvent(event, status)
+		if source := b.inputs[status.SourceID]; source != nil {
+			b.notifyDamage(source.actor, target, status.SkillID, status.Config.ID, amount, false)
+		}
 	}
 	if result.Heal > 0 && target.alive() {
 		before := target.HP
@@ -199,5 +219,8 @@ func (b *Battle) applyPeriodicStatus(target *unit, status StatusInstance) {
 			amount, before, target.HP, eventInfo{StatusType: status.Config.Kind}, nil,
 		)
 		setStatusEvent(event, status)
+		if source := b.inputs[status.SourceID]; source != nil {
+			b.notifyHeal(source.actor, target, status.SkillID, status.Config.ID, amount)
+		}
 	}
 }

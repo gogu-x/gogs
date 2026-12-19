@@ -5,7 +5,6 @@ import (
 
 	"github.com/gogu-x/gogs/game/play/internal/logic"
 	"github.com/gogu-x/gogs/game/play/internal/logic/talent"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
@@ -13,6 +12,14 @@ import (
 // TestTalentAttrsFollowLearnAndReset 验证学习天赋加入节点词条，重置分支删除已学节点词条并保留根节点词条。
 func TestTalentAttrsFollowLearnAndReset(t *testing.T) {
 	installBuffConfig(t)
+	previousRules := glconf.GetAllTalentRuleCfg()
+	previousBranches := glconf.GetAllTalentBranchCfg()
+	previousNodes := glconf.GetAllTalentNodeCfg()
+	t.Cleanup(func() {
+		_ = glconf.SetTalentRuleCfgForTest(previousRules)
+		_ = glconf.SetTalentBranchCfgForTest(previousBranches)
+		_ = glconf.SetTalentNodeCfgForTest(previousNodes)
+	})
 	steps := []error{
 		glconf.SetTalentRuleCfgForTest([]*glconf.TalentRuleCfg{{CfgID: 1, BasePoints: 10, MaxPoints: 10}}),
 		glconf.SetTalentBranchCfgForTest([]*glconf.TalentBranchCfg{{CfgID: 0}}),
@@ -27,7 +34,7 @@ func TestTalentAttrsFollowLearnAndReset(t *testing.T) {
 		}
 	}
 	p := logic.NewPlayerData(testUID)
-	talents := func() map[int32]int64 { return buffValues(p.GetAttrMgr().TotalsOf(attr.KindTalent)) }
+	talents := func() map[int32]int64 { return buffValues(talent.BuildData(p).GetBuffs()) }
 	if got := talents(); len(got) != 1 || got[buffHP] != 5 {
 		t.Fatalf("新玩家应只有根节点词条: %v", got)
 	}

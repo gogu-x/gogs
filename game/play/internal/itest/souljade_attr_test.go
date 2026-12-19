@@ -7,7 +7,7 @@ import (
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
 	"github.com/gogu-x/gogs/game/play/internal/logic"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
+	jadelogic "github.com/gogu-x/gogs/game/play/internal/logic/souljade"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
@@ -16,7 +16,7 @@ import (
 	"github.com/gogu-x/tree"
 )
 
-// TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip 验证魂玉镶嵌、升级、洗练、卸下时属性管理器同步替换或删除对应词条，玩家加载时按镶嵌状态重建。
+// TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip 验证魂玉属性随镶嵌、升级、洗练和卸下变化，仅凭存档即可读出相同词条。
 func TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip(t *testing.T) {
 	installSoulJadeConfig(t)
 	// 洗练数值固定为 50，洗练池为攻击加成和防御加成
@@ -48,7 +48,7 @@ func TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip(t *testing.T) {
 		tree.Send(pid, &ipb.PlayerInbound{UID: testUID, Generation: 1, Message: message})
 		return receive[*ipb.PushToMsg](t, agent).Msg
 	}
-	jadeBuffs := func() map[int32]int64 { return buffValues(data.GetAttrMgr().TotalsOf(attr.KindSoulJade)) }
+	jadeBuffs := func() map[int32]int64 { return jadelogic.BattleBonuses(data).Buffs }
 
 	if ack := send(&pb_souljade.ChangeRoleSoulJadeReq{UID: testUID, RequestId: 1, Slot: 1, InstanceId: "a"}).(*pb_souljade.ChangeRoleSoulJadeAck); ack.GetCode() != pb_common.ErrCode_OK {
 		t.Fatal(ack)
@@ -85,9 +85,8 @@ func TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip(t *testing.T) {
 		t.Fatalf("洗练后旧词条未删除或新词条未加入: %v affix=%v", got, affix)
 	}
 
-	logic.RebuildAttrs(data)
-	if got := jadeBuffs(); len(got) != 1 || got[affix.GetAttribute()] != 50 {
-		t.Fatalf("按存档重建的词条与增量结果不一致: %v", got)
+	if got := jadelogic.BattleBonuses(data.DeepCopy()).Buffs; len(got) != 1 || got[affix.GetAttribute()] != 50 {
+		t.Fatalf("存档快照中的魂玉词条与洗练结果不一致: %v", got)
 	}
 
 	if ack := send(&pb_souljade.ChangeRoleSoulJadeReq{UID: testUID, RequestId: 4, Slot: 1}).(*pb_souljade.ChangeRoleSoulJadeAck); ack.GetCode() != pb_common.ErrCode_OK || len(ack.GetData().GetBuffs()) != 0 {

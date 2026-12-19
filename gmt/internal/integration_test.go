@@ -10,20 +10,22 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gogu-x/gogs/conf"
 	"github.com/gogu-x/gogs/def"
 	gamecmd "github.com/gogu-x/gogs/game/cmd"
+	"github.com/gogu-x/gogs/gmt/gm"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/natsrpc"
 	_ "github.com/gogu-x/gogs/pb"
 	"github.com/gogu-x/gogs/pb/sspb"
 	"github.com/gogu-x/tree"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"sync/atomic"
 )
 
 // TestGMTWebBoundary 公开项目编号，业务接口仍需凭证，源码不可下载。
@@ -83,7 +85,7 @@ func TestGMTIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	client, err := mongo.Connect(options.Client().ApplyURI("mongodb://127.0.0.1:37117/?directConnection=true"))
+	client, err := mongo.Connect(options.Client().ApplyURI(testMongoURL))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +93,10 @@ func TestGMTIntegration(t *testing.T) {
 	key := strings.Repeat("x", 32)
 
 	db := &storage{gmt: client.Database("gmt_test")}
+	// 所有子进程只从本次联测的临时库加载这条模拟配置。
+	if _, err := db.gmt.Collection("ItemCfg").InsertOne(ctx, bson.M{"id": int32(2001), "type": int32(1)}); err != nil {
+		t.Fatal(err)
+	}
 	var lookups atomic.Int32
 	var synced atomic.Int32
 	platform := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -263,17 +269,124 @@ func TestGMTIntegration(t *testing.T) {
 	wait(func(v view) bool {
 		return len(v.Tasks) == 1 && v.Tasks[0].Status == completed && v.Tasks[0].Rows[0].Output == "101" && v.Tasks[0].Rows[1].Output == "102"
 	})
+	// 全服查询直接从三个节点获取回执，不进入任务审批队列。
+	var queryResult task
+	if err := json.Unmarshal([]byte(call("query", "approver", `{"scope":"global","command":"server.online"}`, 200)), &queryResult); err != nil ||
+		queryResult.Status != completed || queryResult.Total == nil || *queryResult.Total != 2 || len(queryResult.Rows) != 3 {
+		t.Fatalf("全服汇总异常 %+v %v", queryResult, err)
+	}
+	var playerQuery task
+	if err := json.Unmarshal([]byte(call("query", "operator", `{"scope":"player","rows":[{"sid":1,"uid":101}],"command":"player.info"}`, 200)), &playerQuery); err != nil ||
+		playerQuery.Status != completed || playerQuery.Rows[0].Output != "101" {
+		t.Fatal("正式服只读查询失败", playerQuery, err)
+	}
+	call("query", "operator", `{"scope":"server","servers":[1],"command":"config.reload ItemCfg","reason":"拒绝绕过审批"}`, 400)
+	call("preview", "approver", `{"scope":"global","command":"config.reload ItemCfg","reason":"拒绝审批员提交"}`, 403)
+	// 先验证预览、重复确认和驳回。
+	payload := map[string]any{"scope": "global", "command": "config.reload ItemCfg", "reason": "冻结目标"}
+	body, _ := json.Marshal(payload)
+	var preview task
+	if err := json.Unmarshal([]byte(call("preview", "operator", string(body), 200)), &preview); err != nil || preview.Status != pending || len(preview.Rows) != 3 || preview.Preview == "" {
+		t.Fatal(preview, err)
+	}
+	payload["preview"] = preview.Preview
+	body, _ = json.Marshal(payload)
+	var global, duplicate task
+	if err := json.Unmarshal([]byte(call("tasks", "operator", string(body), 200)), &global); err != nil || global.Status != pending || len(global.Rows) != 3 {
+		t.Fatal(global, err)
+	}
+	if err := json.Unmarshal([]byte(call("tasks", "operator", string(body), 200)), &duplicate); err != nil || duplicate.ID != global.ID {
+		t.Fatal("重复确认产生了新任务", duplicate, err)
+	}
+	call("tasks/"+global.ID+"/reject", "approver", "{}", 200)
+	// 目录外指令也能完成预览和调度，由真实 Game 路由返回未注册结果。
+	manual := map[string]any{"scope": "server", "servers": []int{2}, "command": "unregistered.example 3", "reason": "执行端校验"}
+	body, _ = json.Marshal(manual)
+	var unknown task
+	if err := json.Unmarshal([]byte(call("preview", "operator", string(body), 200)), &unknown); err != nil || unknown.Preview == "" || unknown.ReadOnly {
+		t.Fatal("手动指令被提前拒绝", unknown, err)
+	}
+	manual["preview"] = unknown.Preview
+	body, _ = json.Marshal(manual)
+	if err := json.Unmarshal([]byte(call("tasks", "operator", string(body), 200)), &unknown); err != nil || unknown.ID == "" {
+		t.Fatal("手动指令任务创建失败", unknown, err)
+	}
+	tree.Send(s.self, &dispatch{})
+	wait(func(v view) bool {
+		for _, current := range v.Tasks {
+			if current.ID == unknown.ID && current.Status != queued {
+				if current.Status != failed || len(current.Rows) != 1 || current.Rows[0].Result != "unsupported_command" {
+					t.Fatal("未收到 Game 未注册回执", current)
+				}
+				return true
+			}
+		}
+		return false
+	})
+	// 再次预览并批准临时表重载，提交后新增的区服不得加入原任务。
+	delete(payload, "preview")
+	body, _ = json.Marshal(payload)
+	if err := json.Unmarshal([]byte(call("preview", "operator", string(body), 200)), &preview); err != nil {
+		t.Fatal(err)
+	}
+	payload["preview"] = preview.Preview
+	body, _ = json.Marshal(payload)
+	var reload task
+	if err := json.Unmarshal([]byte(call("tasks", "operator", string(body), 200)), &reload); err != nil || reload.Status != pending || reload.ID == global.ID {
+		t.Fatal("重载任务未待审批", reload, err)
+	}
+	call("servers", "operator", `{"id":3,"name":"Three","endpoint":"game3","open":true,"reason":"新增区服"}`, 200)
+	call("tasks/"+reload.ID+"/approve", "approver", "{}", 200)
+	tree.Send(s.self, &dispatch{})
+	wait(func(v view) bool {
+		for _, current := range v.Tasks {
+			if current.ID != reload.ID || current.Status == queued {
+				continue
+			}
+			if current.Status != completed || len(current.Rows) != 3 {
+				t.Fatalf("全服重载目标异常 %+v", current)
+			}
+			for _, row := range current.Rows {
+				if row.SID == 3 || row.Node == nil || row.ExecutionID != gm.ExecutionID(current.ID, gm.PerNode, row.SID, *row.Node, 0) || row.Output != "ItemCfg" {
+					t.Fatalf("全服重载回执异常 %+v", row)
+				}
+			}
+			return true
+		}
+		return false
+	})
 	call("servers/1", "operator", `{"id":1,"name":"One","endpoint":"game1","version":1,"open":false,"reason":"test"}`, 200)
 	wait(func(v view) bool {
 		return synced.Load() == 1 && !v.Servers[0].Pending && !v.Servers[0].Open && v.Servers[0].Online == 0 && v.Servers[0].Nodes == 2
 	})
 	restarted := &GMTActor{store: db, zones: map[int]zone{}, tasks: map[string]task{}}
-	if err := restarted.load(ctx); err != nil || restarted.tasks[task1.ID].Status != completed || restarted.zones[1].Open || restarted.zones[1].Pending || len(restarted.logs) == 0 {
+	if err := restarted.load(ctx); err != nil || restarted.tasks[task1.ID].Status != completed || restarted.tasks[global.ID].Status != rejected || len(restarted.tasks[global.ID].Rows) != 3 || restarted.tasks[reload.ID].Status != completed || restarted.tasks[unknown.ID].Status != failed || len(restarted.tasks) != 4 || restarted.zones[1].Open || restarted.zones[1].Pending || len(restarted.logs) == 0 {
 		t.Fatal("restart failed", err)
 	}
 	call("snapshot", "operator", "", http.StatusOK)
+	checkLostDispatchAck(t, ctx, restarted)
 }
 
+// checkLostDispatchAck 模拟登记成功后数据库回执丢失，后续调度不能重复下发。
+func checkLostDispatchAck(t *testing.T, ctx context.Context, s *GMTActor) {
+	t.Helper()
+	job := task{Status: queued, RowCount: 1, Command: "asset.adjust 2001 1", Scope: gm.Player, Mode: gm.PerPlayer,
+		Environment: conf.Env, CatalogVersion: gm.CatalogVersion, Rows: []target{{UID: 102, SID: 2, Result: queued}}}
+	job.identify("lost-ack", time.Hour)
+	if err := s.persistTask(job); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.store.gmt.Collection("executions").UpdateOne(ctx, bson.M{"_id": job.Rows[0].ExecutionID}, bson.M{"$set": bson.M{"result": sending}}); err != nil {
+		t.Fatal(err)
+	}
+	job.Rows = append([]target(nil), job.Rows...)
+	job.Rows[0].Result = sending
+	if err := s.persistExecution(job, 0); err == nil || s.tasks[job.ID].Status != uncertain {
+		t.Fatalf("重复下发未拦截 %+v %v", s.tasks[job.ID], err)
+	}
+}
+
+const testMongoURL = "mongodb://127.0.0.1:37117/?directConnection=true"
 const testURL = "nats://127.0.0.1:34222"
 
 // TestGameNode 在独立进程中运行游戏服真实的命令入口及 RPC，只替换玩家网关。
@@ -282,6 +395,7 @@ func TestGameNode(t *testing.T) {
 	if err != nil || os.Getenv("GMT_ISOLATED_TEST") != "1" {
 		t.Skip("仅供联测子进程使用")
 	}
+	conf.GconfDbUri, conf.GconfDb = testMongoURL, "gmt_test"
 	conf.PlatformProjectID = "TEST"
 	conf.GMT.Secret = strings.Repeat("x", 32)
 	conf.ServerID = id

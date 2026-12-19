@@ -15,11 +15,14 @@ import (
 func (s *GMTActor) router() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/gmt/lookup", s.lookup)
-	mux.HandleFunc("GET /api/v1/gmt/snapshot", s.endpoint(s.snapshot, false))
-	mux.HandleFunc("POST /api/v1/gmt/servers", s.endpoint(s.saveZone, false))
-	mux.HandleFunc("PUT /api/v1/gmt/servers/{id}", s.endpoint(s.saveZone, false))
-	mux.HandleFunc("POST /api/v1/gmt/tasks", s.endpoint(s.submit, false, s.verifyTargets))
-	mux.HandleFunc("POST /api/v1/gmt/tasks/{id}/{decision}", s.endpoint(s.review, true))
+	mux.HandleFunc("GET /api/v1/gmt/commands", s.endpoint(s.catalog, readAccess))
+	mux.HandleFunc("POST /api/v1/gmt/preview", s.endpoint(s.preview, readAccess, s.verifyTargets))
+	mux.HandleFunc("POST /api/v1/gmt/query", s.endpoint(s.query, readAccess, s.verifyTargets))
+	mux.HandleFunc("GET /api/v1/gmt/snapshot", s.endpoint(s.snapshot, readAccess))
+	mux.HandleFunc("POST /api/v1/gmt/servers", s.endpoint(s.saveZone, operatorAccess))
+	mux.HandleFunc("PUT /api/v1/gmt/servers/{id}", s.endpoint(s.saveZone, operatorAccess))
+	mux.HandleFunc("POST /api/v1/gmt/tasks", s.endpoint(s.submit, operatorAccess, s.verifyTargets))
+	mux.HandleFunc("POST /api/v1/gmt/tasks/{id}/{decision}", s.endpoint(s.review, reviewAccess))
 	site := http.NewServeMux()
 	static := web.Handler()
 	site.Handle("GET /{$}", static)
@@ -59,7 +62,17 @@ func (s *GMTActor) router() http.Handler {
 	})
 }
 
+type access uint8
+
+const (
+	readAccess access = iota
+	operatorAccess
+	reviewAccess
+)
+
 type webRequest struct {
+	user                   centerUser
+	input                  commandInput
 	accounts               map[uint64]role            // 仅当前任务的归属校验。
 	action                 func(*webRequest) response // 已通过认证的固定路由。
 	body                   []byte                     // HTTP 层完成读取，避免网络阻塞 Actor。
@@ -67,17 +80,18 @@ type webRequest struct {
 	create, approver       bool
 }
 type response struct {
+	async  func(func(response))
 	data   any
 	code   string
 	status int
 }
 
 // endpoint 读取有限长度的请求体，等待业务结果后在 HTTP 协程写回。
-func (s *GMTActor) endpoint(action func(*webRequest) response, review bool, prepare ...func(*http.Request, *webRequest) response) http.HandlerFunc {
+func (s *GMTActor) endpoint(action func(*webRequest) response, role access, prepare ...func(*http.Request, *webRequest) response) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(identityKey{}).(centerUser)
 		approver := user.Approver
-		if r.Method != "GET" && approver != review {
+		if role != readAccess && approver != (role == reviewAccess) {
 			http.Error(w, "forbidden", 403)
 			return
 		}
@@ -86,7 +100,7 @@ func (s *GMTActor) endpoint(action func(*webRequest) response, review bool, prep
 			http.Error(w, "invalid", 400)
 			return
 		}
-		msg := &webRequest{username: user.Username, action: action, body: body, id: r.PathValue("id"), decision: r.PathValue("decision"), create: r.Method == "POST", approver: approver}
+		msg := &webRequest{user: user, username: user.Username, action: action, body: body, id: r.PathValue("id"), decision: r.PathValue("decision"), create: r.Method == "POST", approver: approver}
 		for _, check := range prepare {
 			if result := check(r, msg); result.code != "" {
 				http.Error(w, result.code, result.status)
@@ -107,6 +121,3 @@ func (s *GMTActor) endpoint(action func(*webRequest) response, review bool, prep
 		_ = json.NewEncoder(w).Encode(result.data)
 	}
 }
-
-// onWeb 在管理 Actor 上下文中执行已认证的操作。
-func (s *GMTActor) onWeb(ctx tree.Context, r *webRequest) { ctx.Response(r.action(r), nil) }

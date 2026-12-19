@@ -2,6 +2,20 @@ package souljade
 
 import "sort"
 
+// CountByConfigID 统计玩家拥有的同配置魂玉数量，包含已镶嵌的魂玉。
+func (mgr *Mgr) CountByConfigID(configID int32) int64 {
+	if mgr == nil || configID <= 0 {
+		return 0
+	}
+	var count int64
+	for _, item := range mgr.GetItems() {
+		if item.GetConfigID() == configID {
+			count++
+		}
+	}
+	return count
+}
+
 // IsEquipped 判断魂玉实例是否装备在任一槽位上。
 func IsEquipped(mgr *Mgr, instanceID string) bool {
 	for _, id := range mgr.GetSlots() {

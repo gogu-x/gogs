@@ -12,7 +12,7 @@ func (DefaultSkillExecutor) Execute(context SkillExecutionContext) ([]EffectReso
 	for _, effect := range context.Skill.Effects {
 		result, err := context.Effects.Resolve(EffectContext{
 			Actor: context.Actor, Target: context.Target, Skill: context.Skill,
-			Effect: effect, Rules: context.Rules, Damage: context.Damage, RNG: context.RNG,
+			Effect: effect, Rules: context.Rules, RNG: context.RNG,
 		})
 		if err != nil {
 			return results, err

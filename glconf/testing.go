@@ -34,6 +34,13 @@ func interfacesOf[T any](values []*T) []interface{} {
 	return records
 }
 
+// SetBattlePassiveCfgForTest 安装通用战斗被动测试配置。
+func SetBattlePassiveCfgForTest(records []*BattlePassiveCfg) error {
+	return installRecordsForTest(&BattlePassiveCfg{}, interfacesOf(records), func(table *CsvConf) {
+		csvBattlePassiveCfg.Store(table)
+	})
+}
+
 // SetSoulJadeEffectAffixCfgForTest 安装魂玉效果词条测试配置。
 func SetSoulJadeEffectAffixCfgForTest(records []*SoulJadeEffectAffixCfg) error {
 	return installRecordsForTest(&SoulJadeEffectAffixCfg{}, interfacesOf(records), func(table *CsvConf) {

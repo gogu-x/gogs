@@ -7,7 +7,7 @@ import (
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
-// Registry routes each status kind to its own lifecycle policy.
+// Registry 按状态类型注册施加和周期处理器，控制与属性效果分别由 Restrictions 和 Modifier 汇总。
 type Registry map[pb.StatusType]engine.StatusPolicy
 
 // Default 构造内置策略的注册表。

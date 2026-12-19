@@ -95,6 +95,9 @@ func (a *BattleActor) onGrant(ctx tree.Context, req *sspb.ApplyBattleGrantReq) {
 		tlog.Log.Info("[战斗/onGrant] 处理战中增益, battle=%v unit=%v grant=%v accepted=%v reason=%v pid=%v", req.GetBattleId(), req.GetUnitId(), req.GetGrant().GetGrantId(), ack.GetAccepted(), ack.GetReason(), req.GetUid())
 	}
 	ctx.Response(ack, nil)
+	if a.p.Battle != nil && a.p.Battle.InputDone() {
+		a.completeLive(ctx)
+	}
 }
 
 // onClaim 按参战成员的归属和服务端候选记录执行领取。
@@ -113,4 +116,7 @@ func (a *BattleActor) onClaim(ctx tree.Context, req *pb.ClaimBattleGrantReq) {
 		)
 	}
 	ctx.Response(ack, nil)
+	if a.p.Battle != nil && a.p.Battle.InputDone() {
+		a.completeLive(ctx)
+	}
 }

@@ -9,11 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogu-x/gogs/def"
-	"github.com/gogu-x/gogs/natsrpc"
-	"github.com/gogu-x/gogs/pb/sspb"
+	"github.com/gogu-x/gogs/gmt/gm"
 	"github.com/gogu-x/tree"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // snapshot 只展示区服统计、任务和审计，账号必须按需查询。
@@ -35,13 +32,41 @@ func (s *GMTActor) snapshot(r *webRequest) response {
 	}
 	tasks := make([]task, 0, len(s.tasks))
 	for _, t := range s.tasks {
-		tasks = append(tasks, t)
+		if r.user.canView(t) {
+			tasks = append(tasks, t)
+		}
 	}
 	logs := s.logs
+	if r.user.Permissions != nil {
+		logs = make([]entry, 0, len(s.logs))
+		for _, e := range s.logs {
+			switch e.Type {
+			case "zone_create", "zone_update", "maintenance", "open":
+			case "query":
+				if e.Permission == "" || !r.user.allows(e.Permission) {
+					continue
+				}
+			default:
+				if !r.user.canView(s.tasks[e.Target]) {
+					continue
+				}
+			}
+			logs = append(logs, e)
+		}
+	}
 
 	sort.Slice(zones, func(i, j int) bool { return zones[i].ID < zones[j].ID })
 	sort.Slice(tasks, func(i, j int) bool { return tasks[i].Time > tasks[j].Time })
 	return response{data: map[string]any{"id": s.project, "name": s.project, "enabled": true, "servers": zones, "tasks": tasks, "log": logs, "approver": r.approver, "username": r.username}}
+}
+
+// canView 使用与指令入口相同的权限过滤存档任务及其审计明细。
+func (u centerUser) canView(t task) bool {
+	if u.Permissions == nil {
+		return true
+	}
+	name, _, code := gm.Split(t.Command)
+	return code == "" && u.allows(name)
 }
 
 type accountQuery struct {
@@ -60,32 +85,12 @@ func (s *GMTActor) findAccounts(parent context.Context, q accountQuery) ([]role,
 	return out.Accounts, err
 }
 
-// verifyTargets 在提交前批量核实归属，不信任浏览器传入的区服。
-func (s *GMTActor) verifyTargets(r *http.Request, msg *webRequest) response {
-	var in struct{ Rows []target }
-	if json.Unmarshal(msg.body, &in) != nil || len(in.Rows) == 0 || len(in.Rows) > 500 {
-		return response{code: "invalid", status: 400}
-	}
-	q := accountQuery{}
-	for _, row := range in.Rows {
-		if row.UID == 0 {
-			return response{code: "invalid_target", status: 400}
-		}
-		q.UIDs = append(q.UIDs, row.UID)
-	}
-	rows, err := s.findAccounts(r.Context(), q)
-	if err != nil {
-		return response{code: "platform_unavailable", status: 503}
-	}
-	msg.accounts = make(map[uint64]role, len(rows))
-	for _, row := range rows {
-		msg.accounts[row.UID] = row
-	}
-	return response{}
-}
-
 // lookup 仅按确切账号或指定 UID 查询。查询结果只随本次请求返回。
 func (s *GMTActor) lookup(w http.ResponseWriter, r *http.Request) {
+	if !r.Context().Value(identityKey{}).(centerUser).allows("player.info") {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	var q accountQuery
 	if json.NewDecoder(r.Body).Decode(&q) != nil {
 		http.Error(w, "invalid", 400)
@@ -115,52 +120,4 @@ func (s *GMTActor) lookup(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-// onLookup 通过目标 Game 查询实时角色，节点不可达时只返回已确认的账号信息。
-func (s *GMTActor) onLookup(ctx tree.Context, q *lookupResult) {
-	request := ctx.RequestEnvelope()
-	left := len(q.rows)
-	if left == 0 {
-		request.Respond(q.rows, nil)
-		return
-	}
-	finish := func() {
-		left--
-		if left == 0 {
-			request.Respond(q.rows, nil)
-		}
-	}
-	for i, row := range q.rows {
-		if _, ok := s.zones[row.SID]; !ok {
-			finish()
-			continue
-		}
-		keys, _ := s.candidates(row.SID)
-		s.locate(target{SID: row.SID, UID: row.UID}, keys, func(key string, online bool) {
-			if key == "" {
-				finish()
-				return
-			}
-			p := s.nodes[key].presence
-			q.rows[i].Online = online
-			cmd := &sspb.GMCommand{UID: row.UID, Task: "lookup-" + bson.NewObjectID().Hex(), Line: "player.info"}
-			req := &sspb.GMExecuteReq{Auth: &sspb.GMAuth{}, Server: p.GetServer(), Node: p.GetNode(), Command: cmd}
-			s.identity.Sign(req, nil)
-			err := natsrpc.CallSync(natsrpc.GMTModule(s.project), natsrpc.Game, def.GMT, def.GMT, row.SID, int(p.GetNode()), req, s.self,
-				func(_ tree.Context, v any, err error) {
-					reply, ok := v.(*sspb.GMExecuteAck)
-					if err == nil && ok && s.identity.Verify(reply, req.GetAuth().GetSignature()) && reply.GetCode() == "ok" {
-						var detail role
-						if json.Unmarshal([]byte(reply.GetOutput()), &detail) == nil && detail.UID == row.UID {
-							q.rows[i].Name, q.rows[i].Level, q.rows[i].Available = detail.Name, detail.Level, true
-						}
-					}
-					finish()
-				})
-			if err != nil {
-				finish()
-			}
-		})
-	}
 }

@@ -31,6 +31,7 @@ func (b *Battle) emitActionEvent(action *battleAction, kind pb.BattleEventType) 
 func (b *Battle) emitSkillUsed(action *battleAction) {
 	event := b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_SKILL_USED)
 	event.StartMs = b.elapsedMS
-	event.ImpactMs = b.elapsedMS + action.Skill.WindupMS
-	event.EndMs = event.GetImpactMs()
+	impact := b.elapsedMS + action.Skill.WindupMS
+	event.ImpactMs = impact
+	event.EndMs = impact
 }

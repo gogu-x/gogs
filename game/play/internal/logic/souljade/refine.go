@@ -94,7 +94,6 @@ func Refine(
 	}
 
 	mgr.ApplyRefinement(target, material, updated.GetAffixes())
-	syncEquipped(p, target)
 	p.MarkDirty()
 	task.Publish(p, task.Event{Goal: def.TaskRefineSoulJade, Count: 1})
 	return pb_common.ErrCode_OK

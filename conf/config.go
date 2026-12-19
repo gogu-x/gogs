@@ -68,7 +68,7 @@ var (
 	PlatformHTTPURL = "http://127.0.0.1:7000"
 
 	// PlatformProjectID 当前游戏服/网关所属的项目 ID（由 platform.yaml 加载）
-	PlatformProjectID = "G1"
+	PlatformProjectID = ""
 
 	// PlatformAppKey 平台服务端鉴权 AppKey（由 platform.yaml 加载）
 	PlatformAppKey = ""

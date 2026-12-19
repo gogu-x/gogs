@@ -56,7 +56,7 @@ func loadLoadoutInitCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetLoadoutInitCfg 按配置键查询记录；不存在时返回 nil。
 func GetLoadoutInitCfg(id int32) *LoadoutInitCfg {
-	if table := asCsv(csvLoadoutInitCfg); table != nil {
+	if table, _ := csvLoadoutInitCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*LoadoutInitCfg)
 		}
@@ -66,7 +66,7 @@ func GetLoadoutInitCfg(id int32) *LoadoutInitCfg {
 
 // GetLoadoutInitCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetLoadoutInitCfgNoErr(id int32) *LoadoutInitCfg {
-	if table := asCsv(csvLoadoutInitCfg); table != nil {
+	if table, _ := csvLoadoutInitCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*LoadoutInitCfg)
 		}
@@ -76,7 +76,7 @@ func GetLoadoutInitCfgNoErr(id int32) *LoadoutInitCfg {
 
 // GetAllLoadoutInitCfg 返回当前表的全部配置记录。
 func GetAllLoadoutInitCfg() []*LoadoutInitCfg {
-	table := asCsv(csvLoadoutInitCfg)
+	table, _ := csvLoadoutInitCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -89,7 +89,7 @@ func GetAllLoadoutInitCfg() []*LoadoutInitCfg {
 
 // GetLoadoutInitCfgInterface 按 ID 查询配置并返回通用接口。
 func GetLoadoutInitCfgInterface(id int32) interface{} {
-	if table := asCsv(csvLoadoutInitCfg); table != nil {
+	if table, _ := csvLoadoutInitCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil

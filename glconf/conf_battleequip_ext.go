@@ -1,27 +1,21 @@
 package glconf
 
 import (
-	"sort"
 	"sync/atomic"
 
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
-type equipmentSlots []*EquipmentSlotCfg
 type equipmentBuffs map[*BattleEquipCfg]map[int32]int64
 type statusAttributes map[*BattleStatusCfg][4]int64
 
-var orderedEquipmentSlots atomic.Pointer[equipmentSlots]
 var battleEquipBuffs atomic.Pointer[equipmentBuffs]
 var battleStatusAttributes atomic.Pointer[statusAttributes]
 
-func loadEquipmentSlots(table *CsvConf) {
-	slots := make(equipmentSlots, 0, table.NumRecord())
-	for index := range table.NumRecord() {
-		slots = append(slots, table.Record(index).(*EquipmentSlotCfg))
-	}
-	sort.Slice(slots, func(i, j int) bool { return slots[i].GetCfgID() < slots[j].GetCfgID() })
-	orderedEquipmentSlots.Store(&slots)
+// GetEquipmentSlotCount 返回当前装备槽位配置的记录数，未加载时返回 0。
+func GetEquipmentSlotCount() int {
+	table, _ := csvEquipmentSlotCfg.Load().(*CsvConf)
+	return table.NumRecord()
 }
 
 // loadBattleEquipBuffs 预先汇总每件装备配置的属性词条。
@@ -48,14 +42,6 @@ func (row *BattleStatusCfg) configModifiers() []*pb_common.TypIDVal {
 		return nil
 	}
 	return row.Modifier
-}
-
-// GetOrderedEquipmentSlots 返回按编号排序的装备槽位，列表供只读使用。
-func GetOrderedEquipmentSlots() []*EquipmentSlotCfg {
-	if slots := orderedEquipmentSlots.Load(); slots != nil {
-		return *slots
-	}
-	return nil
 }
 
 // GetBattleEquipBuffs 返回装备配置的属性词条汇总，键为 BuffCfg.id，返回的 map 只读。

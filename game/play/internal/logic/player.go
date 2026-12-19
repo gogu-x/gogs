@@ -3,12 +3,9 @@ package logic
 import (
 	"fmt"
 
-	"github.com/gogu-x/gogs/game/play/internal/logic/asset"
-	equipmentlogic "github.com/gogu-x/gogs/game/play/internal/logic/equipment"
-	souljadelogic "github.com/gogu-x/gogs/game/play/internal/logic/souljade"
+	"github.com/gogu-x/gogs/game/play/internal/logic/assets"
 	talentlogic "github.com/gogu-x/gogs/game/play/internal/logic/talent"
 	"github.com/gogu-x/gogs/game/play/internal/player"
-	"github.com/gogu-x/gogs/game/play/internal/player/attr"
 	"github.com/gogu-x/gogs/game/play/internal/player/bag"
 	"github.com/gogu-x/gogs/game/play/internal/player/cardgroup"
 	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
@@ -24,7 +21,7 @@ import (
 func NewPlayerData(uid uint64) *player.Player {
 	p := &player.Player{
 		UID:          uid,
-		AssetMgr:     asset.New(),
+		AssetMgr:     assets.New(),
 		BagMgr:       &bag.Mgr{},
 		CardGroupMgr: cardgroup.New(),
 		RoleMgr:      role.New(),
@@ -43,15 +40,6 @@ func NewPlayerData(uid uint64) *player.Player {
 	} else {
 		tlog.Log.Error("[player/NewPlayerData] 初始角色配置不可用, pid=%v", uid)
 	}
-	RebuildAttrs(p)
 	p.MarkDirty()
 	return p
-}
-
-// RebuildAttrs 按装备、魂玉、天赋的当前数据重建属性词条管理器，玩家数据加载后调用。
-func RebuildAttrs(p *player.Player) {
-	p.AttrMgr = attr.New()
-	equipmentlogic.RebuildAttrs(p)
-	souljadelogic.RebuildAttrs(p)
-	talentlogic.RebuildAttrs(p)
 }

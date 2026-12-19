@@ -20,7 +20,7 @@ const (
 func (b *Battle) startGuard(state *inputState, req *pb.BattleInputReq, ack *pb.BattleInputAck) {
 	actor, now := state.actor, b.elapsedMS
 	if !actor.Config.GuardEnabled || actor.Config.Team != pb.BattleTeam_BATTLE_TEAM_ATTACKER ||
-		req.GetTargetId() != "" || now < actor.guardReady || b.hasStatus(actor, pb.StatusType_STATUS_TYPE_STUN) {
+		req.GetTargetId() != "" || now < actor.guardReady || b.strategies.Statuses.Restrictions(actor.Statuses).BlockGuard {
 		return
 	}
 	b.beginAction()
@@ -56,6 +56,33 @@ func (b *Battle) landStrike(action *battleAction) {
 	b.impactAction(action)
 	b.endAction(action)
 	b.action = previous
+}
+
+// strike 保存原技能对单个目标的命中情况，各段伤害共用本次格挡和反击判定。
+type strike struct {
+	blocked bool
+	counter bool
+	damaged bool
+}
+
+// confirm 在实际扣血后确认命中和防守状态，有战报时一并写入展示字段。
+func (hit *strike) confirm(actor, target *unit, report *pb.BattleEvent) {
+	hit.damaged = true
+	if hit.blocked {
+		target.guardUntil = 0
+		target.counterReady = true
+		if report != nil {
+			report.Guarded = true
+			report.UpdatedUnit = target.healthSnapshot()
+		}
+	}
+	if hit.counter {
+		actor.counterReady = false
+		if report != nil {
+			report.Counter = true
+			report.UpdatedUnit = actor.healthSnapshot()
+		}
+	}
 }
 
 // strikeDamage 计算格挡后的三成伤害或反击的一点五倍伤害，并限制整数边界。

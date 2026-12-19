@@ -39,8 +39,9 @@ func centerRequest(ctx context.Context, base, path, auth, project string) (cente
 
 type identityKey struct{}
 type centerUser struct {
-	Username string `json:"username"`
-	Approver bool   `json:"approver"`
+	Username    string   `json:"username"`
+	Approver    bool     `json:"approver"`
+	Permissions []string `json:"permissions"` // 中心未下发细分授权时沿用原角色权限。
 }
 type centerReply struct {
 	Token string     `json:"token"`

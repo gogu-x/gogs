@@ -76,7 +76,7 @@ func loadActvRewardCfg(dbURI, dbName, confName string) (*CsvConf, error) {
 
 // GetActvRewardCfg 按配置键查询记录；不存在时返回 nil。
 func GetActvRewardCfg(id int32) *ActvRewardCfg {
-	if table := asCsv(csvActvRewardCfg); table != nil {
+	if table, _ := csvActvRewardCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.Get(id); cfg != nil {
 			return cfg.(*ActvRewardCfg)
 		}
@@ -86,7 +86,7 @@ func GetActvRewardCfg(id int32) *ActvRewardCfg {
 
 // GetActvRewardCfgNoErr 按 ID 查询配置；不存在时返回 nil。
 func GetActvRewardCfgNoErr(id int32) *ActvRewardCfg {
-	if table := asCsv(csvActvRewardCfg); table != nil {
+	if table, _ := csvActvRewardCfg.Load().(*CsvConf); table != nil {
 		if cfg := table.GetNoErr(id); cfg != nil {
 			return cfg.(*ActvRewardCfg)
 		}
@@ -96,7 +96,7 @@ func GetActvRewardCfgNoErr(id int32) *ActvRewardCfg {
 
 // GetAllActvRewardCfg 返回当前表的全部配置记录。
 func GetAllActvRewardCfg() []*ActvRewardCfg {
-	table := asCsv(csvActvRewardCfg)
+	table, _ := csvActvRewardCfg.Load().(*CsvConf)
 	if table == nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func GetAllActvRewardCfg() []*ActvRewardCfg {
 
 // GetActvRewardCfgInterface 按 ID 查询配置并返回通用接口。
 func GetActvRewardCfgInterface(id int32) interface{} {
-	if table := asCsv(csvActvRewardCfg); table != nil {
+	if table, _ := csvActvRewardCfg.Load().(*CsvConf); table != nil {
 		return table.GetNoErr(id)
 	}
 	return nil
