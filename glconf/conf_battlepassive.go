@@ -36,6 +36,8 @@ type BattlePassiveCfg struct {
 	TriggerCooldownMS         int32   `bson:"trigger_cooldown_ms"`         // 模式4和5触发冷却毫秒数，0=无限制
 	HealBasis                 int32   `bson:"heal_basis"`                  // 模式4治疗基数，0=自身攻击，1=事件实际数值（仅受伤、暴击、回血、死亡），2=自身最大生命值
 	Params                    []int32 `bson:"params"`                      // 模式 5 的参数按参数说明顺序填写
+	GrowthField               string  `bson:"growth_field"`                // 随魂玉等级增强的效果参数，param 从 0 开始，extra 表示多充能或多选一个目标的概率
+	GrowthStep                int32   `bson:"growth_step"`                 // 每升一级的增量，系数和概率为千分比，时间为毫秒，冷却为负值
 }
 
 func loadBattlePassiveCfg(dbURI, dbName, confName string) (*CsvConf, error) {

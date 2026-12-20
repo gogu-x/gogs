@@ -49,11 +49,14 @@ func (b *Battle) modifiedTriggerEffect(actor, target *unit, effect EffectConfig,
 }
 
 // AddCharge 为已携带的核心被动补充积攒值，补满时仍按正常结算顺序触发。
-func (ctx PassiveContext) AddCharge(id int32, gain int64) {
+func (ctx PassiveContext) AddCharge(id int32, gain int64, extraChance int32) {
 	for _, core := range ctx.actor.Config.PassiveCharges {
 		if core.PassiveID == id && gain > 0 {
 			current := ctx.actor.getCharge(core.Kind)
 			next := charge.Add(current, core.Condition.Threshold, gain, 1)
+			if next < core.Condition.Threshold {
+				next += ctx.battle.extraCount(extraChance)
+			}
 			ctx.actor.setCharge(core.Kind, next)
 			if next > current {
 				ctx.core.announce(ctx.report.id)

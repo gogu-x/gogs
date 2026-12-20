@@ -162,8 +162,13 @@ func (b *Battle) jadeSeal(owner, target *unit) {
 		break
 	}
 	immune := target.aura(jadeImmunity, nil) != nil
-	if !dispelled || owner.jade(jadeCurse) != nil {
-		b.putAura(target, &jadeAura{owner: owner, id: jadeSeal}, j.p[0], pb.StatusType_STATUS_TYPE_SILENCE, AttributeModifier{})
+	curse := owner.jade(jadeCurse)
+	if !dispelled || curse != nil {
+		duration := j.p[0]
+		if dispelled {
+			duration = curse.p[0]
+		}
+		b.putAura(target, &jadeAura{owner: owner, id: jadeSeal}, duration, pb.StatusType_STATUS_TYPE_SILENCE, AttributeModifier{})
 		if dispelled && !immune {
 			b.jadeNotice(owner, target, jadeCurse)
 		}
@@ -234,7 +239,7 @@ func (b *Battle) jadeDeath(target *unit) {
 				continue
 			}
 			b.removeAura(target, j)
-			left := branch.p[0]
+			left := branch.p[0] + b.extraCount(branch.extraChance)
 			for _, enemy := range b.jadeOrder(j.owner, false, false, nil) {
 				if enemy.aura(jadeIgnite, nil) != nil {
 					continue

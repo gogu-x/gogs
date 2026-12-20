@@ -141,6 +141,7 @@ func (c *Compiler) Compile(battleID string, seed uint64, request *pb.StartBattle
 
 	opponentPositions := make(map[int32]struct{})
 	if scenario.MonsterGroupConfigID != 0 {
+		boss := isBossEncounter(request)
 		members, err := glconf.GetBattleMonsterMembers(scenario.MonsterGroupConfigID)
 		if err != nil {
 			return engine.Setup{}, err
@@ -158,6 +159,7 @@ func (c *Compiler) Compile(battleID string, seed uint64, request *pb.StartBattle
 			if err := configureMonsterAI(member.GetID(), &unit); err != nil {
 				return engine.Setup{}, err
 			}
+			unit.Boss = boss && position == 1
 			units = append(units, unit)
 		}
 	}
@@ -178,6 +180,27 @@ func (c *Compiler) Compile(battleID string, seed uint64, request *pb.StartBattle
 		DamageVariancePermille: battleRule.DamageVariancePermille, CritChancePermille: battleRule.CritChancePermille,
 		CritMultiplierPermille: battleRule.CritMultiplierPermille,
 	}, Units: units, Strategies: c.strategies}, nil
+}
+
+// isBossEncounter 根据玩法或秘境入口对应的实际点位识别首领，同一怪物组也可作为普通遭遇使用。
+func isBossEncounter(request *pb.StartBattleReq) bool {
+	switch request.GetBattleType() {
+	case pb.BattleType_BATTLE_TYPE_BOSS:
+		return true
+	case pb.BattleType_BATTLE_TYPE_REALM:
+		for _, realm := range glconf.GetAllRealmMapCfg() {
+			if realm.GetRealmID() != request.GetRealmId() {
+				continue
+			}
+			for _, point := range glconf.GetAllRealmPointCfg() {
+				if point.GetLayoutID() == realm.GetLayoutID() && point.GetPointID() == request.GetRealmPointId() {
+					return point.GetKind() == "boss" && point.GetMonsterGroupID() == request.GetMonsterGroupConfigId()
+				}
+			}
+			return false
+		}
+	}
+	return false
 }
 
 // BuildRoleUnit 单独编译角色单位，创建整场战斗时通过 Compile 完成完整校验。

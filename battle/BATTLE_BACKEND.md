@@ -221,7 +221,7 @@ Game 按战斗编号和收件人 UID 去重。首次收到结束通知时，先�
 | `BattleRoleCfg`、`BattleEquipCfg` | 角色基础属性、站位、默认技能与装备加值 |
 | `BattleMonsterGroupCfg`、`BattleMonsterCfg` | 怪物组合、站位、属性及技能 |
 | `BattleSkillCfg`、`BattleStatusCfg` | 技能目标、冷却、效果与状态配置 |
-| `SoulJadeCfg`、`SoulJadeEffectAffixCfg`、`BattlePassiveCfg` | Game 汇总六槽的天生效果、分支与通用词条，Battle 编译并按持有者独立结算 |
+| `SoulJadeCfg`、`SoulJadeLevelCfg`、`BuffCfg`、`BattlePassiveCfg` | Game 汇总六槽的固定被动与数值词条，Battle 编译并按持有者独立结算 |
 | `RoleStatCalculator` | 可替换的角色属性计算 |
 | `RoleSkillProgression` | 可替换的技能成长处理，默认实现直接返回原技能 |
 | `Strategies` | 目标选择、技能执行、效果解析与应用、状态处理接口 |
@@ -252,11 +252,19 @@ Game 按战斗编号和收件人 UID 去重。首次收到结束通知时，先�
 
 #### 魂玉与战斗快照
 
-每颗魂玉通过 [SoulJadeCfg](../../glconf/SoulJadeCfg.tsv) 的 `innate_effect_id` 绑定一个天生效果。它随镶嵌生效，不占实例词条位。1 级获得主属性，5 级开启本玉第二格，10 和 15 级各开启一个通用位置。分支二选一，可免费切换。升级只提高属性值，品质不放大被动倍率。
+每颗魂玉通过 [SoulJadeCfg](../../glconf/SoulJadeCfg.tsv) 的 `innate_effect_id` 绑定一个固定被动。它随镶嵌生效，不占实例词条位。升级只增强该被动，不增加或修改任何数值词条。1 级获得主属性。[等级表](../../glconf/SoulJadeLevelCfg.tsv) 的 `affix_count` 限制词条数量，当前 5、10、15 级分别可通过洗练增加到 2、3、4 条。
 
-[SoulJadeEffectAffixCfg](../../glconf/SoulJadeEffectAffixCfg.tsv) 的 `pool` 为 1、2 时分别进入单人、协作洗练池，3 是本玉分支，4 兼容已有冰爆和天雷。洗练请求的 `pool` 则按协议区分 0 全部、1 属性、2 单人、3 协作。新客户端先消耗一颗未镶嵌魂玉生成候选，确认使用新词条前仍按原词条开战。断线后可通过魂玉查询恢复候选，保留原词条不退材料。
+Game 在角色快照 `Role.passive_levels` 中按被动编号传递对应魂玉的等级。Battle 在角色私有配置上按 `growth_field` 调整指定的效果参数，增量等于 `(等级 - 1) × growth_step`。没有等级的被动使用一级基础值。伤害、治疗和概率使用千分比，时间使用毫秒，触发冷却的增量为负。霜雷引、开路、燎原提高额外充能或额外命中一人的概率。客户端按同一增量和一级值 `growth_base` 展示当前效果与升级预览。
 
-[Game](../game/play/internal/logic/souljade/effects.go) 按槽位去重被动，属性分别累加。旧分支与本玉第二格冲突时优先采用本玉选择。图鉴的推荐搭配只用于展示。已有实例继续使用原词条，代码不会批量覆盖角色存档。
+80 种魂玉分别对应 80 个战斗被动。强化或联动效果需要的核心被动由 [BattlePassiveCfg](../../glconf/BattlePassiveCfg.tsv) 的 `source_passive_ids` 指定。例如，装备冰爆后可以同时搭配冰锥和玄冰甲。所有固定被动都不能通过洗练获得。
+
+洗练请求只指定目标魂玉和材料魂玉，`attribute`、`pool`、`branch_id`、`refine_action` 均为 0。Game 在有合法候选的已有位置和下一个可追加位置中等概率抽取一个，再按该位置的候选权重随机抽取词条。达到等级上限允许的词条数量后只会重置已有位置。成功时消耗一颗未镶嵌的材料魂玉，结果立即生效。客户端展示的可能词条仅供查阅。
+
+洗练池只包含攻击、防御、吸血、对首领增伤、冰爆伤害加成、天雷伤害加成、速度和合道。同一枚玉的词条不能重复。合道的洗练数值使用等级表数值的 10 倍，1 级可洗出 10% 至 18%。等级提高只影响后续洗练的取值范围，已有词条和合道加成保持不变。
+
+[Game](../game/play/internal/logic/souljade/effects.go) 先用合道放大同玉其余每条数值属性，分别四舍五入至千分位，再汇总各玉并去重固定被动。合道自身不写入角色属性，也不影响固定被动。洗练没有待确认阶段，旧版特效和生命不再是有效的魂玉词条。
+
+Battle 按对敌实际扣血量计算吸血，护盾吸收和溢出伤害不计入。对首领增伤只作用于首领战与秘境首领点的 1 号位怪物。该加成与适用的冰爆或天雷加成相加，在护盾吸收前计算。冰爆和天雷加成只放大相应积攒核心的伤害，追击等独立效果另行结算。
 
 模式 5 的 68 项机制由 [jade.go](battle/internal/engine/jade.go) 按编号绑定，参数顺序看被动表的 `param_notes`，数值来自 `params`，触发冷却使用 `trigger_cooldown_ms`。新增机制时需要同步处理器和参数校验。队友排除自身，友方包括自身，按存活单位判断。留锋以有效治疗量计，持续治疗不递归触发治疗联动。归墟计入建标普攻的直接伤害，持续伤害不计入记录。
 

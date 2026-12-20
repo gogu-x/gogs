@@ -24,9 +24,17 @@ func (c *Compiler) buildRolePassives(role *pb.Role) ([]engine.ChargeEffectConfig
 			return nil, nil, fmt.Errorf("role id=%s has duplicate battle passive id=%d", role.GetRoleId(), id)
 		}
 		seenIDs[id] = true
-		config := glconf.GetValidBattlePassive(id)
-		if config == nil {
+		base := glconf.GetValidBattlePassive(id)
+		if base == nil {
 			return nil, nil, fmt.Errorf("role id=%s has invalid battle passive id=%d", role.GetRoleId(), id)
+		}
+		level, ok := role.GetPassiveLevels()[id]
+		if !ok {
+			level = 1
+		}
+		config, err := passiveAtLevel(base, level)
+		if err != nil {
+			return nil, nil, fmt.Errorf("role id=%s passive id=%d: %w", role.GetRoleId(), id, err)
 		}
 		switch config.GetTriggerMode() {
 		case glconf.PassiveTriggerJade:
@@ -34,6 +42,7 @@ func (c *Compiler) buildRolePassives(role *pb.Role) ([]engine.ChargeEffectConfig
 			if err != nil {
 				return nil, nil, fmt.Errorf("role id=%s: %w", role.GetRoleId(), err)
 			}
+			special.ExtraChancePermille = config.extraChance
 			synergies = append(synergies, special)
 		case glconf.PassiveTriggerCharge:
 			kind := config.GetEffectType()
@@ -92,10 +101,14 @@ func (c *Compiler) buildRolePassives(role *pb.Role) ([]engine.ChargeEffectConfig
 				HealCoefficientPermille:   int64(config.GetHealCoefficientPermille()),
 				StatusTargetRule:          config.GetStatusTargetRule(),
 				BonusChargeGain:           int64(config.GetBonusChargeGain()),
+				ExtraChancePermille:       config.extraChance,
 			}
 			if statusID := config.GetStatusID(); statusID > 0 {
 				status, err := c.buildStatus(statusID)
 				if err != nil {
+					return nil, nil, fmt.Errorf("role id=%s passive id=%d: %w", role.GetRoleId(), id, err)
+				}
+				if err := config.growStatus(&status); err != nil {
 					return nil, nil, fmt.Errorf("role id=%s passive id=%d: %w", role.GetRoleId(), id, err)
 				}
 				synergy.Status = &status
@@ -103,6 +116,11 @@ func (c *Compiler) buildRolePassives(role *pb.Role) ([]engine.ChargeEffectConfig
 			synergies = append(synergies, synergy)
 		default:
 			return nil, nil, fmt.Errorf("role id=%s has unsupported battle passive mode=%d for id=%d", role.GetRoleId(), config.GetTriggerMode(), id)
+		}
+	}
+	for id := range role.GetPassiveLevels() {
+		if !seenIDs[id] {
+			return nil, nil, fmt.Errorf("role id=%s has level for missing passive id=%d", role.GetRoleId(), id)
 		}
 	}
 	return charges, synergies, nil

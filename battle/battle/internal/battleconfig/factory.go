@@ -43,7 +43,8 @@ func (c *Compiler) buildRoleUnit(role *pb.Role, team pb.BattleTeam) (engine.Unit
 	return engine.UnitConfig{
 		InstanceID: role.GetRoleId(), Team: team, Position: config.DefaultPosition,
 		MaxHP: attributes.MaxHP, Attack: attributes.Attack, Defense: attributes.Defense, Speed: attributes.Speed,
-		BasicSkill: basic, ActiveSkills: active, InitialStatus: statuses,
+		DamageModifiers: attributes.DamageModifiers,
+		BasicSkill:      basic, ActiveSkills: active, InitialStatus: statuses,
 		PassiveCharges: charges, PassiveSynergies: synergies,
 		CultivationRealmID: role.GetCultivationRealmId(),
 	}, nil

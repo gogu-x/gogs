@@ -14,10 +14,11 @@ import (
 //
 //go:generate accessor-gen
 type RoleAttributes struct {
-	MaxHP   int64 // Maximum health.
-	Attack  int64 // Attack power.
-	Defense int64 // Defense.
-	Speed   int64 // Action speed.
+	MaxHP           int64                  // Maximum health.
+	Attack          int64                  // Attack power.
+	Defense         int64                  // Defense.
+	Speed           int64                  // Action speed.
+	DamageModifiers engine.DamageModifiers // 战斗中根据伤害来源和目标结算的千分比属性。
 }
 
 // RoleStatCalculator 在编译时按角色快照计算一次参战属性。
@@ -60,16 +61,16 @@ func (configuredRoleStatCalculator) Calculate(roleState *pb.Role, role *glconf.B
 	return applyBuffs(base, roleState.GetBuffs())
 }
 
-// attributeCount 是战斗服支持的角色属性数量，下标 0 到 3 依次为 BuffCfg.attr 的 1 生命、2 攻击、3 防御、4 速度。
+// attributeCount 是具有基础值的属性数量，依次为生命、攻击、防御、速度。
 const attributeCount = 4
 
 // applyBuffs 在基础属性上叠加属性词条，词条编号不存在、数值为负或计算溢出时返回错误。
 func applyBuffs(base [attributeCount]int64, buffs []*common.BuffValue) (RoleAttributes, error) {
-	flat, permille := base, [attributeCount]int64{}
+	flat, permille := base, [glconf.BuffAttrThunderDamage]int64{}
 	for _, buff := range buffs {
 		config := glconf.GetBuffCfgNoErr(buff.GetBuffId())
 		index := int(config.GetAttr()) - 1
-		if config == nil || index < 0 || index >= attributeCount {
+		if config == nil || index < 0 || index >= len(permille) {
 			return RoleAttributes{}, fmt.Errorf("unknown buff id=%d", buff.GetBuffId())
 		}
 		value := buff.GetValue()
@@ -78,6 +79,9 @@ func applyBuffs(base [attributeCount]int64, buffs []*common.BuffValue) (RoleAttr
 		}
 		switch config.GetValueType() {
 		case glconf.BuffValueFlat:
+			if index >= attributeCount {
+				return RoleAttributes{}, fmt.Errorf("buff id=%d requires a permille value", buff.GetBuffId())
+			}
 			if flat[index] > math.MaxInt64-value {
 				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows attribute", buff.GetBuffId())
 			}
@@ -99,7 +103,16 @@ func applyBuffs(base [attributeCount]int64, buffs []*common.BuffValue) (RoleAttr
 		}
 		result[index] = value
 	}
-	return RoleAttributes{MaxHP: result[0], Attack: result[1], Defense: result[2], Speed: result[3]}, nil
+	modifiers := engine.DamageModifiers{
+		Lifesteal: permille[glconf.BuffAttrLifesteal-1],
+		Boss:      permille[glconf.BuffAttrBossDamage-1],
+		IceBurst:  permille[glconf.BuffAttrIceDamage-1],
+		Thunder:   permille[glconf.BuffAttrThunderDamage-1],
+	}
+	if !modifiers.Valid() {
+		return RoleAttributes{}, fmt.Errorf("damage modifier out of range")
+	}
+	return RoleAttributes{MaxHP: result[0], Attack: result[1], Defense: result[2], Speed: result[3], DamageModifiers: modifiers}, nil
 }
 
 // scalePermille 按千分比放大属性并检查数值范围，结果为 base × (1000 + permille) / 1000。

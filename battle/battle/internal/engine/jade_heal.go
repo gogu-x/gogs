@@ -39,7 +39,9 @@ func (b *Battle) jadeHeal(owner, target *unit, id int32, amount int64, direct bo
 	amount = min(target.Config.MaxHP-before, b.jadeHealingAmount(target, amount))
 	target.HP += amount
 	report := b.emit(pb.BattleEventType_BATTLE_EVENT_TYPE_HEAL, owner.Config.InstanceID, target.Config.InstanceID, "", "", amount, before, target.HP, eventInfo{EffectType: pb.EffectType_EFFECT_TYPE_HEAL}, nil)
-	b.jadeReport(report, id, status)
+	if id > 0 || status != nil {
+		b.jadeReport(report, id, status)
+	}
 	if amount > 0 {
 		b.notifyHeal(owner, target, "", report.StatusId, amount)
 		if status == nil {

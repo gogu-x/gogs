@@ -22,13 +22,13 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// 魂玉词条
-// 属性类型：1 生命、2 攻击、3 防御、4 速度；加成使用千分比
+// 魂玉数值词条。战斗被动固定绑定在对应魂玉上，不参与洗练
 type SoulJadeAffix struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 词条编号：千分比类型的 BuffCfg.id，或 SoulJadeEffectAffixCfg.id
+	// BuffCfg.id，202 攻击、302 防御、402 速度、502 吸血、602 对首领增伤、
+	// 702 冰爆伤害加成、802 天雷伤害加成、902 合道
 	Attribute int32 `protobuf:"varint,1,opt,name=attribute,proto3" json:"attribute,omitempty"`
-	// 属性词条的千分比数值，效果词条为 0
+	// 原始千分比数值。合道仅放大本玉的其他数值词条
 	Permille      int32 `protobuf:"varint,2,opt,name=permille,proto3" json:"permille,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -91,23 +91,23 @@ type SoulJadeItem struct {
 	Level int32 `protobuf:"varint,4,opt,name=level,proto3" json:"level,omitempty"`
 	// 等级上限
 	MaxLevel int32 `protobuf:"varint,5,opt,name=max_level,json=maxLevel,proto3" json:"max_level,omitempty"`
-	// 词条列表
+	// 当前生效的词条列表，数量不超过本等级上限
 	Affixes []*SoulJadeAffix `protobuf:"bytes,6,rep,name=affixes,proto3" json:"affixes,omitempty"`
 	// 升级消耗
 	UpgradeCost int64 `protobuf:"varint,7,opt,name=upgrade_cost,json=upgradeCost,proto3" json:"upgrade_cost,omitempty"`
-	// 洗炼消耗
+	// 停用，洗练消耗一枚材料魂玉
 	RefineCost int64 `protobuf:"varint,8,opt,name=refine_cost,json=refineCost,proto3" json:"refine_cost,omitempty"`
 	// 稀有度标识
 	Rarity string `protobuf:"bytes,9,opt,name=rarity,proto3" json:"rarity,omitempty"`
 	// 图标资源标识
 	IconKey string `protobuf:"bytes,10,opt,name=icon_key,json=iconKey,proto3" json:"icon_key,omitempty"`
-	// 当前等级可重铸出的属性（含效果词条）。
+	// 可洗练的词条编号范围，仅供展示，客户端不能指定词条或范围
 	RefineAttributes []int32 `protobuf:"varint,11,rep,packed,name=refine_attributes,json=refineAttributes,proto3" json:"refine_attributes,omitempty"`
-	// 待确认洗练的原词条编号，确认前仍按 affixes 生效
+	// 停用，洗练结果立即生效
 	PendingAttribute int32 `protobuf:"varint,12,opt,name=pending_attribute,json=pendingAttribute,proto3" json:"pending_attribute,omitempty"`
-	// 已消耗的材料实例编号，确认时用于匹配本次结果
+	// 停用
 	PendingMaterialId string `protobuf:"bytes,13,opt,name=pending_material_id,json=pendingMaterialId,proto3" json:"pending_material_id,omitempty"`
-	// 待确认的新词条，没有待确认洗练时为空
+	// 停用
 	PendingAffix  *SoulJadeAffix `protobuf:"bytes,14,opt,name=pending_affix,json=pendingAffix,proto3" json:"pending_affix,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

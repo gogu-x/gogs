@@ -60,20 +60,20 @@ func TestSoulJadeAttrsFollowEquipUpgradeRefineAndUnequip(t *testing.T) {
 		t.Fatal(ack)
 	}
 	receive[*ipb.PushToMsg](t, agent) // 玉髓变化推送
-	if got := jadeBuffs(); len(got) != 1 || got[buffAttackPermille] != 15 {
-		t.Fatalf("升级后词条数值未更新: %v", got)
+	if got := jadeBuffs(); len(got) != 1 || got[buffAttackPermille] != 10 {
+		t.Fatalf("升级不应改变词条数值: %v", got)
 	}
 
 	// 已镶嵌的魂玉不能作为材料，两件实例和属性都应保持原样。
 	revision := data.Revision()
-	rejected := send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, TargetInstanceId: "m", MaterialInstanceId: "a", Attribute: buffAttackPermille}).(*pb_souljade.RefineRoleSoulJadeAck)
+	rejected := send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, TargetInstanceId: "m", MaterialInstanceId: "a"}).(*pb_souljade.RefineRoleSoulJadeAck)
 	mgr := data.GetSoulJadeMgr()
 	if rejected.GetCode() != pb_common.ErrCode_INVALID_ITEM_STATE || data.Revision() != revision ||
-		mgr.Item("m").GetAffixes()[0].GetPermille() != 10 || mgr.Item("a").GetAffixes()[0].GetPermille() != 15 {
+		mgr.Item("m").GetAffixes()[0].GetPermille() != 10 || mgr.Item("a").GetAffixes()[0].GetPermille() != 10 {
 		t.Fatalf("洗练失败应保留目标词条和材料: %v", rejected)
 	}
 
-	ack := send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, RequestId: 3, TargetInstanceId: "a", MaterialInstanceId: "m", Attribute: buffAttackPermille}).(*pb_souljade.RefineRoleSoulJadeAck)
+	ack := send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, RequestId: 3, TargetInstanceId: "a", MaterialInstanceId: "m"}).(*pb_souljade.RefineRoleSoulJadeAck)
 	if ack.GetCode() != pb_common.ErrCode_OK {
 		t.Fatal(ack)
 	}

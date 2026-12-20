@@ -227,9 +227,11 @@ func (b *Battle) applyPeriodicStatus(target *unit, status StatusInstance) {
 	result := b.strategies.Statuses.Tick(status)
 	if result.Damage > 0 {
 		var broken []*jadeAura
-		if b.jadeEnabled {
-			if src := b.inputs[status.SourceID]; src != nil {
-				result.Damage, broken = b.jadeAbsorb(src.actor, target, result.Damage)
+		source := b.inputs[status.SourceID]
+		if source != nil {
+			result.Damage = source.actor.damageAgainst(target, result.Damage, pb.EffectType_EFFECT_TYPE_UNSPECIFIED)
+			if b.jadeEnabled {
+				result.Damage, broken = b.jadeAbsorb(source.actor, target, result.Damage)
 			}
 		}
 		before := target.HP
@@ -241,7 +243,7 @@ func (b *Battle) applyPeriodicStatus(target *unit, status StatusInstance) {
 			amount, before, target.HP, eventInfo{StatusType: status.Config.Kind}, nil,
 		)
 		setStatusEvent(event, status)
-		if source := b.inputs[status.SourceID]; source != nil {
+		if source != nil {
 			b.notifyDamage(source.actor, target, status.SkillID, status.Config.ID, amount, false)
 		}
 		for _, shield := range broken {

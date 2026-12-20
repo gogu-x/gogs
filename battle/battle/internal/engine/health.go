@@ -42,6 +42,13 @@ func (b *Battle) notifyDamage(source, target *unit, skillID, statusID string, am
 			b.jadeCritical(source)
 		}
 	}
+	if !b.lifestealing && source.Config.DamageModifiers.Lifesteal > 0 && source.Config.Team != target.Config.Team &&
+		source.alive() && source.HP < source.Config.MaxHP {
+		// 只按实际扣血量回复，吸血无独立被动编号，不触发直接治疗联动。
+		b.lifestealing = true
+		b.jadeHeal(source, source, 0, jadeScale(amount, source.Config.DamageModifiers.Lifesteal), false, nil)
+		b.lifestealing = false
+	}
 }
 
 // notifyHeal 将实际恢复量交给已注册的治疗处理函数，溢出治疗不计入。

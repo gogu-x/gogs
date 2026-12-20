@@ -8,6 +8,16 @@ const (
 	BuffValuePermille = 2 // 千分比，按 (1 + 千分比/1000) 放大属性。
 )
 
+// BuffCfg.attr 中的战斗加成与魂玉局部属性。
+const (
+	BuffAttrLifesteal     = 5
+	BuffAttrBossDamage    = 6
+	BuffAttrIceDamage     = 7
+	BuffAttrThunderDamage = 8
+	BuffAttrHedao         = 9
+	SoulJadeHedaoID       = BuffAttrHedao*100 + BuffValuePermille
+)
+
 // buffModifierType 是配置中属性词条使用的 TypIDVal.typ 取值。
 const buffModifierType = "buff"
 

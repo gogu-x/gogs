@@ -15,7 +15,7 @@ var csvBuffCfg atomic.Value
 type BuffCfg struct {
 	CfgID     int32  `bson:"id"`         // 属性词条编号，属性编号×100+数值类型
 	Name      string `bson:"name"`       // 词条名称
-	Attr      int32  `bson:"attr"`       // 作用的战斗属性，对应 BattleAttributeDisplayCfg.id
+	Attr      int32  `bson:"attr"`       // 属性编号。1 至 4 对应 BattleAttributeDisplayCfg.id，5 吸血，6 对首领增伤，7 冰爆伤害加成，8 天雷伤害加成，9 合道，仅放大同玉其他数值词条
 	ValueType int32  `bson:"value_type"` // 数值类型：1=固定值；2=千分比加成
 	IconKey   string `bson:"icon_key"`   // 图标
 }

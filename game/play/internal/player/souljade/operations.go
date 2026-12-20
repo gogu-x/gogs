@@ -41,12 +41,6 @@ func (mgr *Mgr) SetSlot(slot int32, instanceID string) {
 	}
 }
 
-// ApplyUpgrade 一起保存新等级和对应词条。
-func (item *Item) ApplyUpgrade(level int32, affixes []*Affix) {
-	item.SetLevel(level)
-	item.SetAffixes(affixes)
-}
-
 // ReplaceAffix 用新词条替换已定位的词条。
 func (item *Item) ReplaceAffix(index int, replacement *Affix) {
 	item.GetAffixes()[index] = replacement
@@ -56,20 +50,4 @@ func (item *Item) ReplaceAffix(index int, replacement *Affix) {
 func (mgr *Mgr) ApplyRefinement(target, material string, affixes []*Affix) {
 	mgr.Item(target).SetAffixes(affixes)
 	delete(mgr.GetItems(), material)
-}
-
-// StageRefinement 扣除材料并暂存待选词条，正在生效的词条不变。
-func (mgr *Mgr) StageRefinement(target, material string, attribute int32, candidate *Affix) {
-	item := mgr.Item(target)
-	item.SetPendingAttribute(attribute)
-	item.SetPendingMaterialID(material)
-	item.SetPendingAffix(candidate)
-	delete(mgr.GetItems(), material)
-}
-
-// ClearPendingRefinement 清除已处理的候选及其原词条编号、材料实例编号。
-func (item *Item) ClearPendingRefinement() {
-	item.SetPendingAttribute(0)
-	item.SetPendingMaterialID("")
-	item.SetPendingAffix(nil)
 }

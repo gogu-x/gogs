@@ -11,9 +11,22 @@ import (
 
 // Bonuses 只保存本次查询的结果，技能顺序决定同编号技能的优先级。
 type Bonuses struct {
-	Buffs        map[int32]int64
-	ActiveSkills []*pb_battle.RoleSkill
-	PassiveIDs   []int32
+	Buffs         map[int32]int64
+	ActiveSkills  []*pb_battle.RoleSkill
+	PassiveIDs    []int32
+	PassiveLevels map[int32]int32
+}
+
+// AddPassive 按来源顺序记录被动和等级，相同编号只保留首次加入的等级。
+func (b *Bonuses) AddPassive(id, level int32) {
+	if id <= 0 || level <= 0 || b.PassiveLevels[id] > 0 {
+		return
+	}
+	if b.PassiveLevels == nil {
+		b.PassiveLevels = make(map[int32]int32)
+	}
+	b.PassiveIDs = append(b.PassiveIDs, id)
+	b.PassiveLevels[id] = level
 }
 
 // AddBuff 按词条编号累加数值，正向溢出时保留上限交给战斗属性计算器校验。

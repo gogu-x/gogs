@@ -73,6 +73,7 @@ type PassiveConfig struct {
 	Status                    *StatusConfig // 附加状态配置。
 	StatusTargetRule          pb.TargetRule // 附加状态目标规则。
 	BonusChargeGain           int64         // 为另一核心补充的积攒值。
+	ExtraChancePermille       int32         // 额外增加一个目标或一点积攒值的概率，零为不追加。
 }
 
 // UnitConfig 表示 BattleActor 已从 glconf 还原的运行时单位。
@@ -89,6 +90,8 @@ type UnitConfig struct {
 	Attack          int64
 	Defense         int64
 	Speed           int64
+	Boss            bool            // 首领战或秘境首领点的主怪。
+	DamageModifiers DamageModifiers // 吸血和条件伤害加成，单位为千分比。
 	BasicSkill      SkillConfig
 	ActiveSkills    []SkillConfig
 	CarriedItems    []*pb.BattleCarriedItem
@@ -162,6 +165,9 @@ func (s Setup) validate() error {
 		teams[unit.Team] = true
 		if unit.MaxHP <= 0 || unit.Speed <= 0 {
 			return invalid("unit.attributes", "max hp and speed must be positive")
+		}
+		if !unit.DamageModifiers.Valid() {
+			return invalid("unit.damage_modifiers", "invalid permille values")
 		}
 		if unit.BasicSkill.ID == "" {
 			return invalid("unit.basic_skill", "required")

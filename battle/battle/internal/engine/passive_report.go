@@ -36,6 +36,7 @@ func (p *passiveReport) announce(id int32) {
 
 // effectSource 区分原技能的命中记录和被动的展示信息，强化编号只对应本次目标。
 type effectSource struct {
+	charge    pb.EffectType // 仅积攒核心伤害携带，区分沿用冰爆战报类型的冰锥。
 	hit       *strike
 	passive   *passiveReport
 	modifiers []int32

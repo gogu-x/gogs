@@ -57,16 +57,13 @@ func installCombatSnapshotConfig(t *testing.T) {
 			&ice, &otherIce,
 			{CfgID: 1004, TriggerMode: glconf.PassiveTriggerModify, SourcePassiveIDs: []int32{1101}, TriggerEveryN: 1, BonusDamagePermille: 800},
 		}),
-		glconf.SetSoulJadeEffectAffixCfgForTest([]*glconf.SoulJadeEffectAffixCfg{
-			{CfgID: 9001, PassiveID: 1101, RollWeight: 1},
-			{CfgID: 9002, PassiveID: 1001, RollWeight: 1},
-			{CfgID: 9003, PassiveID: 1004, RollWeight: 1},
-		}),
 		glconf.SetSoulJadeLevelCfgForTest([]*glconf.SoulJadeLevelCfg{
 			glconf.GetSoulJadeLevelCfg(1),
 			{CfgID: 2, AffixCount: 2, NewAffixPermille: 5, RefineMinPermille: 1, RefineMaxPermille: 100, AllowedAttributes: []int32{buffAttackPermille, buffDefPermille}},
 		}),
-		glconf.SetSoulJadeCfgForTest([]*glconf.SoulJadeCfg{{CfgID: testSoulJadeID}, {CfgID: 5002}, {CfgID: 5003}}),
+		glconf.SetSoulJadeCfgForTest([]*glconf.SoulJadeCfg{
+			{CfgID: testSoulJadeID, InnateEffectID: 1101}, {CfgID: 5002, InnateEffectID: 1004}, {CfgID: 5003, InnateEffectID: 1001},
+		}),
 	}
 	for _, err := range steps {
 		if err != nil {
@@ -82,11 +79,11 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1, EquipmentIDs: []string{"sword"}})
 	p.GetEquipmentMgr().AddItem(&equipment.Item{ID: "sword", ConfigID: 4001})
 	p.GetTalentMgr().RecordLearned(2, nil)
-	// 两种冰爆保留槽位靠前的 1101，两颗魂玉都有的修饰被动 1004 只生效一次。
+	// 两种冰爆保留槽位靠前的 1101，1004 由第二颗玉独立提供。
 	for i, item := range []*souljade.Item{
 		{ID: "a", ConfigID: testSoulJadeID, Level: 1, Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 40}}},
-		{ID: "b", ConfigID: 5002, Level: 2, Affixes: []*souljade.Affix{{Attribute: 9001}, {Attribute: 9003}}},
-		{ID: "c", ConfigID: 5003, Level: 2, Affixes: []*souljade.Affix{{Attribute: 9002}, {Attribute: 9003}}},
+		{ID: "b", ConfigID: 5002, Level: 2, Affixes: []*souljade.Affix{{Attribute: buffDefPermille, Permille: 10}}},
+		{ID: "c", ConfigID: 5003, Level: 2, Affixes: []*souljade.Affix{{Attribute: buffDefPermille, Permille: 15}}},
 	} {
 		p.GetSoulJadeMgr().AddItem(item)
 		p.GetSoulJadeMgr().SetSlot(int32(i+1), item.GetID())
@@ -94,14 +91,15 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 	equipped, code := equiplogic.BuildData(p)
 	jades, talents := jadelogic.BuildData(p), talent.BuildData(p)
 	if code != pb_common.ErrCode_OK || !maps.Equal(buffValues(equipped.GetBuffs()), map[int32]int64{buffHP: 25, buffAttack: 20}) ||
-		!maps.Equal(buffValues(jades.GetBuffs()), map[int32]int64{buffAttackPermille: 40}) ||
+		!maps.Equal(buffValues(jades.GetBuffs()), map[int32]int64{buffAttackPermille: 40, buffDefPermille: 25}) ||
 		!maps.Equal(buffValues(talents.GetBuffs()), map[int32]int64{buffAttackPermille: 60}) {
 		t.Fatalf("模块属性错误，装备 %v，魂玉 %v，天赋 %v", equipped, jades, talents)
 	}
 	want := &pb_battle.Role{
 		RoleId: "hero", RoleConfigId: 1, Equips: []*pb_battle.RoleEquip{{EquipId: "sword", EquipConfigId: 4001}},
 		Skills: []*pb_battle.RoleSkill{{SkillConfigId: 6, Level: 1}, {SkillConfigId: 3, Level: 1}}, PassiveIds: []int32{1101, 1004},
-		Buffs: []*pb_common.BuffValue{{BuffId: buffHP, Value: 25}, {BuffId: buffAttack, Value: 20}, {BuffId: buffAttackPermille, Value: 100}},
+		PassiveLevels: map[int32]int32{1101: 1, 1004: 2},
+		Buffs:         []*pb_common.BuffValue{{BuffId: buffHP, Value: 25}, {BuffId: buffAttack, Value: 20}, {BuffId: buffAttackPermille, Value: 100}, {BuffId: buffDefPermille, Value: 25}},
 	}
 	first, code := combat.BuildRole(p)
 	if code != pb_common.ErrCode_OK || !proto.Equal(first, want) {
@@ -114,6 +112,18 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 		t.Fatalf("从玩家副本直接组装的快照不一致，code=%v role=%v", code, restored)
 	}
 
+	// 被去重的冰爆不携带等级，升级也只能提升同一枚玉的被动。
+	p.GetAssetMgr().Add(testEssenceID, 10)
+	if code := jadelogic.Upgrade(p, "a"); code != pb_common.ErrCode_OK {
+		t.Fatalf("升级失败 %v", code)
+	}
+	upgraded, code := combat.BuildRole(p)
+	wantUpgrade := proto.Clone(want).(*pb_battle.Role)
+	wantUpgrade.PassiveLevels[1101] = 2
+	if code != pb_common.ErrCode_OK || !proto.Equal(upgraded, wantUpgrade) {
+		t.Fatalf("升级后应仅改变对应被动的等级 %v %v", code, upgraded)
+	}
+
 	// 存档技能覆盖默认列表，和装备同号时保留存档等级。卸下魂玉后只剩天赋的攻击加成。
 	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1, EquipmentIDs: []string{"sword"}, Skills: []role.Skill{{ConfigID: 3, Level: 7}}})
 	for slot := int32(1); slot <= 3; slot++ {
@@ -121,7 +131,8 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 	}
 	next, code := combat.BuildRole(p)
 	if code != pb_common.ErrCode_OK || len(next.GetSkills()) != 1 || next.GetSkills()[0].GetSkillConfigId() != 3 ||
-		next.GetSkills()[0].GetLevel() != 7 || len(next.GetPassiveIds()) != 0 || buffValues(next.GetBuffs())[buffAttackPermille] != 60 {
+		next.GetSkills()[0].GetLevel() != 7 || len(next.GetPassiveIds()) != 0 || len(next.GetPassiveLevels()) != 0 ||
+		buffValues(next.GetBuffs())[buffAttackPermille] != 60 {
 		t.Fatalf("养成变化后快照错误，code=%v role=%v", code, next)
 	}
 	if !proto.Equal(first, want) {

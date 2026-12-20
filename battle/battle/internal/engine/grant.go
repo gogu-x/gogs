@@ -66,6 +66,7 @@ func (b *Battle) updateGrantLoadout(actor *unit, config *UnitConfig) error {
 	}
 	missing := next.MaxHP - actor.HP
 	next.MaxHP, next.Attack, next.Defense, next.Speed = config.MaxHP, config.Attack, config.Defense, config.Speed
+	next.DamageModifiers = config.DamageModifiers
 	next.ActiveSkills = config.ActiveSkills
 	next.CarriedItems = config.CarriedItems
 	setup := b.setup

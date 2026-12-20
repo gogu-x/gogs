@@ -69,6 +69,7 @@ func (u *unit) resetCharge(kind pb.EffectType) { u.charges[kind] = 0 }
 // 全部可变状态都在本结构体上，因此可以按输入及到期状态推进而不丢状态。
 type Battle struct {
 	jadeEnabled    bool
+	lifestealing   bool // 吸血触发的治疗联动不能再递归吸血。
 	inputs         map[string]*inputState
 	setup          Setup
 	rng            *RNG
@@ -403,11 +404,14 @@ func (b *Battle) applyResolution(
 	applied := &effectTarget{unit: target}
 	var report *pb.BattleEvent
 	var broken []*jadeAura
-	if b.jadeEnabled {
-		switch resolution.Kind {
-		case pb.EffectType_EFFECT_TYPE_DAMAGE, pb.EffectType_EFFECT_TYPE_ICE_BURST, pb.EffectType_EFFECT_TYPE_THUNDER:
+	switch resolution.Kind {
+	case pb.EffectType_EFFECT_TYPE_DAMAGE, pb.EffectType_EFFECT_TYPE_ICE_BURST, pb.EffectType_EFFECT_TYPE_THUNDER:
+		resolution.Amount = actor.damageAgainst(target, resolution.Amount, source.charge)
+		if b.jadeEnabled {
 			broken = b.jadeBeforeDamage(actor, target, &resolution, source.hit)
-		case pb.EffectType_EFFECT_TYPE_HEAL:
+		}
+	case pb.EffectType_EFFECT_TYPE_HEAL:
+		if b.jadeEnabled {
 			resolution.Amount = b.jadeHealingAmount(target, resolution.Amount)
 		}
 	}
@@ -541,7 +545,7 @@ func (b *Battle) triggerCharge(
 			)
 			continue
 		}
-		b.applyResolution(actor, target, skill, result, b.strategies.Effects, effectSource{passive: core, modifiers: modifiers})
+		b.applyResolution(actor, target, skill, result, b.strategies.Effects, effectSource{charge: charge.Kind, passive: core, modifiers: modifiers})
 	}
 	if charge.PassiveID > 0 {
 		b.dispatchTrigger(pendingTrigger{context: ctx, skill: skill, core: core})

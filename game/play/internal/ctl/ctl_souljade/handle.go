@@ -59,7 +59,7 @@ func OnUpgradeSoulJade(ctx *core.Context, req *pb_souljade.UpgradeRoleSoulJadeRe
 	tlog.Log.Info("[ctl_souljade/OnUpgradeSoulJade] 魂玉升级成功, pid=%v instance=%v", uid, instanceID)
 }
 
-// OnRefineSoulJade 处理分支切换或词条洗练，成功时返回最新魂玉数据，失败时只返回错误码。
+// OnRefineSoulJade 处理随机洗练，成功时返回最新魂玉数据，失败时只返回错误码。
 func OnRefineSoulJade(ctx *core.Context, req *pb_souljade.RefineRoleSoulJadeReq) {
 	uid := ctx.PlayerID()
 	p := ctx.GetPlayer()

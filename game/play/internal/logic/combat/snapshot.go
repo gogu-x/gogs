@@ -36,6 +36,7 @@ func BuildRole(p *player.Player) (*pb_battle.Role, pb_common.ErrCode) {
 		Skills:             bonuses.ActiveSkills,
 		Equips:             equips,
 		PassiveIds:         bonuses.PassiveIDs,
+		PassiveLevels:      bonuses.PassiveLevels,
 		Buffs:              loadout.PackBuffs(bonuses.Buffs),
 	}, pb_common.ErrCode_OK
 }
@@ -44,7 +45,6 @@ func BuildRole(p *player.Player) (*pb_battle.Role, pb_common.ErrCode) {
 func mergeBonuses(sources ...loadout.Bonuses) loadout.Bonuses {
 	var result loadout.Bonuses
 	seenSkills := make(map[int32]bool)
-	seenPassives := make(map[int32]bool)
 	seenCharges := make(map[pb_battle.EffectType]bool)
 	for _, source := range sources {
 		result.AddBuffs(source.Buffs)
@@ -57,7 +57,8 @@ func mergeBonuses(sources ...loadout.Bonuses) loadout.Bonuses {
 		}
 		for _, id := range source.PassiveIDs {
 			passive := glconf.GetValidBattlePassive(id)
-			if passive == nil || seenPassives[id] {
+			level := source.PassiveLevels[id]
+			if passive == nil || level <= 0 {
 				continue
 			}
 			if passive.GetTriggerMode() == glconf.PassiveTriggerCharge {
@@ -67,8 +68,7 @@ func mergeBonuses(sources ...loadout.Bonuses) loadout.Bonuses {
 				}
 				seenCharges[kind] = true
 			}
-			seenPassives[id] = true
-			result.PassiveIDs = append(result.PassiveIDs, id)
+			result.AddPassive(id, level)
 		}
 	}
 	return result

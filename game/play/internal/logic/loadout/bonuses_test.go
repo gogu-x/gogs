@@ -1,9 +1,28 @@
 package loadout
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"testing"
 )
+
+// TestAddPassive 验证未佩戴时不分配等级表，重复被动沿用最先加入的等级。
+func TestAddPassive(t *testing.T) {
+	var bonuses Bonuses
+	bonuses.AddPassive(0, 12)
+	bonuses.AddPassive(1101, 0)
+	if bonuses.PassiveLevels != nil || len(bonuses.PassiveIDs) != 0 {
+		t.Fatalf("无效被动被写入快照 %+v", bonuses)
+	}
+	bonuses.AddPassive(1101, 3)
+	bonuses.AddPassive(1001, 9)
+	bonuses.AddPassive(1101, 20)
+	if !slices.Equal(bonuses.PassiveIDs, []int32{1101, 1001}) ||
+		!maps.Equal(bonuses.PassiveLevels, map[int32]int32{1101: 3, 1001: 9}) {
+		t.Fatalf("被动顺序或等级错误 %+v", bonuses)
+	}
+}
 
 // TestAddBuffs 验证相同编号累加、溢出保护、零值过滤、稳定排序和来源数据隔离。
 func TestAddBuffs(t *testing.T) {

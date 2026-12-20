@@ -15,7 +15,6 @@ func registerConfigCallbacks() {
 	RegisterAfterLoad(LoadoutInitCfgKey, loadSoulJadeInit)
 	RegisterAfterLoad(BattlePassiveCfgKey, loadBattlePassives)
 	RegisterAfterLoad(SoulJadeLevelCfgKey, loadSoulJadeLevels)
-	RegisterAfterLoad(SoulJadeEffectAffixCfgKey, loadSoulJadeEffects)
 	RegisterAfterLoad(BuffCfgKey, rebuildBuffDependents)
 	RegisterAfterLoad(BattleEquipCfgKey, loadBattleEquipBuffs)
 	RegisterAfterLoad(BattleStatusCfgKey, loadBattleStatusAttributes)

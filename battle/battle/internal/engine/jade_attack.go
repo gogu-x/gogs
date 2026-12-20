@@ -78,6 +78,7 @@ func (b *Battle) jadeHurt(actor, target *unit, id int32, amount int64, critical 
 	}
 	var broken []*jadeAura
 	if id != jadeDeferWound {
+		amount = actor.damageAgainst(target, amount, pb.EffectType_EFFECT_TYPE_UNSPECIFIED)
 		amount, broken = b.jadeAbsorb(actor, target, amount)
 	}
 	before := target.HP
@@ -172,8 +173,9 @@ func (b *Battle) jadeBreak(owner, target *unit, counter bool) {
 		b.jadeNotice(owner, target, jadeRend)
 	}
 	if branch := owner.jade(jadeClearPath); branch != nil {
+		limit := branch.p[0] + b.extraCount(branch.extraChance)
 		for i, enemy := range b.jadeOrder(owner, false, false, target) {
-			if int64(i) >= branch.p[0] {
+			if int64(i) >= limit {
 				break
 			}
 			b.jadeBuff(owner, enemy, jadeBreakLine, duration, 0, mod)

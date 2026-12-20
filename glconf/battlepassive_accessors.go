@@ -353,7 +353,7 @@ func validPassiveTarget(rule pb.TargetRule, required bool) bool {
 	}
 }
 
-// loadBattlePassives 在 BattlePassiveCfg 加载后构建有效被动目录，并刷新依赖它的魂玉词条目录。
+// loadBattlePassives 在 BattlePassiveCfg 加载后构建有效被动目录。
 func loadBattlePassives(table *CsvConf) {
 	valid := make(map[int32]*BattlePassiveCfg, table.NumRecord())
 	for index := range table.NumRecord() {
@@ -363,9 +363,6 @@ func loadBattlePassives(table *CsvConf) {
 		}
 	}
 	battlePassiveCatalog.Store(&valid)
-	if effects, ok := csvSoulJadeEffectAffixCfg.Load().(*CsvConf); ok {
-		loadSoulJadeEffects(effects)
-	}
 }
 
 // GetValidBattlePassive 返回通过校验的通用战斗被动配置。

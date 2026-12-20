@@ -11,57 +11,26 @@ func validItem(item *souljade.Item) bool {
 	return instance.ValidItem(item)
 }
 
-const (
-	refineAll int32 = iota
-	refineAttribute
-	refineSolo
-	refineTeam
-)
-
-// allowCommonEffects 判断目标位置能否洗出通用特效。旧版第一、第二格的通用特效也计入每玉两条的上限。
-func allowCommonEffects(item *souljade.Item, index int) bool {
-	if glconf.GetSoulJadeCfgNoErr(item.GetConfigID()).GetInnateEffectID() == 0 {
-		return true
-	}
-	if index <= instance.BranchIndex {
-		return false
-	}
-	count := 0
-	for i, affix := range item.GetAffixes() {
-		if i == index {
-			continue
-		}
-		pool := glconf.GetValidSoulJadeEffectAffix(affix.GetAttribute()).GetPool()
-		if pool == glconf.SoulJadePoolSolo || pool == glconf.SoulJadePoolTeam {
-			count++
-		}
-	}
-	return count < 2
+// refineSlotCount 返回当前可重置的已有位置数，加上未达本级上限时可追加的一个位置。
+func refineSlotCount(item *souljade.Item) int {
+	limit := glconf.GetValidSoulJadeLevel(item.GetLevel()).GetAffixCount()
+	return min(len(item.GetAffixes())+1, int(limit))
 }
 
-// refinePool 按养成位置和指定洗练范围过滤候选，剔除当前魂玉上其他位置已拥有的词条。
-func refinePool(item *souljade.Item, index int, pool int32) []glconf.SoulJadeRefineCandidate {
+// refinePool 收集该位置全部合法候选，剔除当前魂玉其他位置已拥有的词条。
+func refinePool(item *souljade.Item, index int) []glconf.SoulJadeRefineCandidate {
+	if index < 0 || index >= refineSlotCount(item) {
+		return nil
+	}
 	retained := make(map[int32]bool)
 	for i, affix := range item.GetAffixes() {
 		if i != index {
 			retained[affix.GetAttribute()] = true
 		}
 	}
-	allowEffects := pool != refineAttribute && allowCommonEffects(item, index)
 	var candidates []glconf.SoulJadeRefineCandidate
 	for _, candidate := range glconf.GetSoulJadeRefinePool(item.GetLevel()) {
 		if retained[candidate.GetID()] {
-			continue
-		}
-		if candidate.GetEffect() {
-			if !allowEffects {
-				continue
-			}
-			group := glconf.GetValidSoulJadeEffectAffix(candidate.GetID()).GetPool()
-			if (pool == refineSolo && group != glconf.SoulJadePoolSolo) || (pool == refineTeam && group != glconf.SoulJadePoolTeam) {
-				continue
-			}
-		} else if pool != refineAll && pool != refineAttribute {
 			continue
 		}
 		candidates = append(candidates, candidate)

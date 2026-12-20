@@ -20,6 +20,9 @@ TABLES = (
 ITEM_NORMAL, ITEM_EQUIPMENT, ITEM_SOUL_JADE = 1, 2, 3
 # BuffCfg.value_type 取值，与 glconf 常量一致。
 BUFF_FLAT, BUFF_PERMILLE = 1, 2
+# 魂玉只允许八种数值词条。合道只放大所在魂玉的其他数值词条。
+JADE_ATTRIBUTES = {202, 302, 402, 502, 602, 702, 802, 902}
+JADE_HEDAO = 902
 INTEGER = re.compile(r"^[+-]?[0-9]+$")
 
 
@@ -77,7 +80,7 @@ def load_table(root: Path, name: str) -> dict[int, dict]:
         reader = csv.reader(source, delimiter="\t", strict=True)
         for row in reader:
             physical.append((reader.line_num, row))
-    require(len(physical) >= 10, f"{path}: missing metadata or data")
+    require(len(physical) >= 9, f"{path}: missing metadata")
     headers = [row for _, row in physical[:7]]
     width = len(headers[0])
     # 无自定义类型时参数行允许整行留空，与配置加载器的空列补齐规则一致。
@@ -103,14 +106,54 @@ def load_table(root: Path, name: str) -> dict[int, dict]:
         require(len(row) == width, f"{path}:{line}: expected {width} columns, got {len(row)}")
         for index, raw in enumerate(row):
             value_type(raw, headers[2][index], f"{path}:{line}:{headers[4][index]}")
-    parsed = config_records(read_config(path))
+    fields = read_config(path)
+    if name == "BattlePassiveCfg":
+        # 只在本次校验中读取客户端列，确保展示的成长基值与服务器实际参数一致。
+        fields["domain"] = ["cs" if domain == "c" else domain for domain in fields["domain"]]
+    parsed = config_records(fields)
     result = {}
     for record in parsed:
         record_id = record["id"]
         require(record_id not in result, f"{path}: duplicate id {record_id}")
         result[record_id] = record
-    require(bool(result), f"{path}: empty table")
+    if name == "SoulJadeEffectAffixCfg":
+        require(not result, f"{path}: discontinued effect affix table must be empty")
+    else:
+        require(bool(result), f"{path}: empty table")
     return result
+
+
+def validate_passive_growth(passive, durations, max_level):
+    where = f"BattlePassiveCfg id={passive['id']}"
+    field, base, step = (passive[k] for k in ("growth_field", "growth_base", "growth_step"))
+    unit = passive["growth_unit"]
+    require(field and passive["growth_label"].strip() and unit in ("%", "秒", "点"),
+            where + ": missing or invalid growth metadata")
+    require(step < 0 if field == "cooldown" else step > 0, where + ": invalid growth step")
+    final = base + (max_level - 1) * step
+    integer(final, 32, where + ": final growth value")
+    require(final >= 0, where + ": negative final growth value")
+    description = passive["description"]
+    require(description.count("{value}") == (0 if field == "cooldown" else 1)
+            and not re.search(r"[{}]", description.replace("{value}", "")),
+            where + ": invalid growth placeholder")
+    columns = {"damage": "damage_coefficient_permille", "bonus": "bonus_damage_permille",
+               "heal": "heal_coefficient_permille", "cooldown": "trigger_cooldown_ms"}
+    if field in columns:
+        expected = passive[columns[field]]
+        require(unit == ("秒" if field == "cooldown" else "%"), where + ": invalid growth unit")
+    elif field == "duration":
+        expected = durations.get(passive["status_id"])
+        require(unit == "秒", where + ": invalid duration unit")
+    elif field == "extra":
+        require(base == 0 and unit == "%" and step == 50 and final <= 1000,
+                where + ": invalid extra chance growth")
+        return
+    else:
+        match = re.fullmatch(r"param(0|[1-9][0-9]*)", field)
+        require(match and int(match[1]) < len(passive["params"]), where + ": invalid growth parameter")
+        expected = passive["params"][int(match[1])]
+    require(base == expected and base > 0, where + ": growth base differs from battle value")
 
 
 def validate(root: Path) -> dict[str, int]:
@@ -119,8 +162,10 @@ def validate(root: Path) -> dict[str, int]:
     role_ids = {row["id"] for row in config_records(read_config(root / "BattleRoleCfg.tsv"))}
     items, buffs = tables["ItemCfg"], tables["BuffCfg"]
     for buff_id, row in buffs.items():
-        require(buff_id > 0 and row["attr"] in (1, 2, 3, 4), f"BuffCfg id={buff_id}: unsupported battle attribute")
+        require(1 <= row["attr"] <= 9, f"BuffCfg id={buff_id}: unsupported battle attribute")
         require(row["value_type"] in (BUFF_FLAT, BUFF_PERMILLE), f"BuffCfg id={buff_id}: invalid value type")
+        require(buff_id == row["attr"] * 100 + row["value_type"], f"BuffCfg id={buff_id}: mismatched attribute or value type")
+        require(row["attr"] <= 4 or row["value_type"] == BUFF_PERMILLE, f"BuffCfg id={buff_id}: expected permille value")
         require(bool(row["name"]), f"BuffCfg id={buff_id}: missing name")
 
     def check_buffs(modifiers, where):
@@ -149,39 +194,40 @@ def validate(root: Path) -> dict[str, int]:
         attributes = row["allowed_attributes"]
         require(level > 0, where + ": invalid level")
         require(len(attributes) == len(set(attributes)) and set(attributes) <= permille_buffs, where + ": attribute pool must use permille BuffCfg ids")
+        require(set(attributes) <= JADE_ATTRIBUTES, where + ": unsupported soul jade attribute")
         require(1 <= row["affix_count"] <= len(attributes), where + ": affix count exceeds pool")
-        require(row["refine_cost"] > 0 and row["upgrade_cost"] >= 0, where + ": invalid material cost")
+        require(row["upgrade_cost"] >= 0, where + ": invalid material cost")
         require(level == max(levels) or row["upgrade_cost"] > 0, where + ": non-final upgrade is free")
-        require(0 <= row["refine_min_permille"] <= row["refine_max_permille"], where + ": invalid refine range")
-        require(row["new_affix_permille"] >= 0 and row["upgrade_permille"] >= 0, where + ": negative growth value")
+        maximum = row["refine_max_permille"]
+        require(0 < row["refine_min_permille"] <= maximum, where + ": invalid refine range")
+        require(row["upgrade_permille"] == 0, where + ": upgrading cannot change numerical affixes")
+        if JADE_HEDAO in attributes:
+            integer(maximum * 10, 32, where + ": scaled hedao value")
         if previous is not None:
             require(row["affix_count"] >= previous["affix_count"], where + ": upgrading removes affixes")
             require(set(previous["allowed_attributes"]) <= set(attributes), where + ": upgrading invalidates existing affixes")
         previous = row
-    passives, effects = tables["BattlePassiveCfg"], tables["SoulJadeEffectAffixCfg"]
-    for key, effect in effects.items():
-        require(effect["passive_id"] in passives, f"SoulJadeEffectAffixCfg id={key}: missing passive")
-        require(effect["pool"] in (1, 2, 3, 4) and effect["roll_weight"] > 0,
-                f"SoulJadeEffectAffixCfg id={key}: invalid pool or weight")
-    innate, branches_seen = set(), set()
+    passives = tables["BattlePassiveCfg"]
+    first = levels[min(levels)]
+    innate = set()
     for item_id, row in jades.items():
-        require(row["initial_attribute"] in permille_buffs and row["initial_permille"] >= 0,
+        scale = 10 if row["initial_attribute"] == JADE_HEDAO else 1
+        require(row["initial_attribute"] in first["allowed_attributes"] and
+                0 < row["initial_permille"] <= first["refine_max_permille"] * scale,
                 f"SoulJadeCfg id={item_id}: invalid initial affix")
         require(bool(row["rarity"]), f"SoulJadeCfg id={item_id}: missing rarity")
         require(items.get(item_id, {}).get("type") == ITEM_SOUL_JADE, f"SoulJadeCfg id={item_id}: missing soul jade entry in ItemCfg")
         core = row["innate_effect_id"]
-        require(core in passives and core not in innate and passives[core]["trigger_mode"] in (1, 5)
-                and not passives[core]["source_passive_ids"], f"SoulJadeCfg id={item_id}: invalid innate effect")
+        require(core in passives and core not in innate and passives[core]["trigger_mode"] in (1, 2, 3, 4, 5),
+                f"SoulJadeCfg id={item_id}: invalid innate effect")
         innate.add(core)
-        for key in (row["branch_a"], row["branch_b"]):
-            affix = effects.get(key, {})
-            require(affix.get("pool") == 3 and key not in branches_seen and
-                    passives[affix["passive_id"]]["source_passive_ids"] == [core],
-                    f"SoulJadeCfg id={item_id}: invalid branch {key}")
-            branches_seen.add(key)
-    require(branches_seen == {k for k, v in effects.items() if v["pool"] == 3}, "unbound soul jade branch")
-    require(not any(v["passive_id"] in innate and v["pool"] != 4 for v in effects.values()),
-            "innate effects cannot enter the refine pool")
+        require(row["branch_a"] == row["branch_b"] == 0, f"SoulJadeCfg id={item_id}: invalid branch")
+    require(innate == set(passives), "unbound soul jade passive")
+    durations = {r["id"]: r["duration_ms"] for r in config_records(read_config(root / "BattleStatusCfg.tsv"))}
+    for key in innate:
+        sources = set(passives[key]["source_passive_ids"])
+        require(key not in sources and sources <= innate, f"BattlePassiveCfg id={key}: invalid soul jade dependency")
+        validate_passive_growth(passives[key], durations, max(levels))
     for row in tables["LoadoutInitCfg"].values():
         require(row["soul_jade_slot_count"] > 0, "LoadoutInitCfg: invalid slot count")
         require(items.get(row["essence_item_id"], {}).get("type") == ITEM_NORMAL, "LoadoutInitCfg: essence_item_id must be a normal resource in ItemCfg")

@@ -5,6 +5,8 @@ import (
 	"math"
 	"math/bits"
 	"sort"
+
+	"github.com/gogu-x/gogs/battle/battle/internal/trigger/chance"
 )
 
 // 模式 5 对应的专属、分支与通用被动。冰雷的原始十二项仍由通用引擎编译。
@@ -115,7 +117,7 @@ var jadeArity = map[int32]int{
 	jadeAvert:         2, // 化劫 抵消千分比,生效次数
 	jadeChime:         2, // 钟鸣 暂缓量千分比,攻击上限千分比
 	jadeSeal:          1, // 封灵 沉默毫秒
-	jadeCurse:         0, // 禁咒 沿用封灵时长
+	jadeCurse:         1, // 禁咒 成功驱散后的沉默毫秒
 	jadeAcupoint:      2, // 封穴 减攻,持续毫秒
 	jadePoison:        3, // 蚀骨 层数上限,每层伤害千分比,持续秒数
 	jadeMarrow:        1, // 腐髓 减疗千分比
@@ -152,10 +154,11 @@ var jadeArity = map[int32]int{
 }
 
 type jadeEffect struct {
-	p        []int64
-	cooldown int64
-	ready    int64
-	count    int64
+	extraChance int32
+	p           []int64
+	cooldown    int64
+	ready       int64
+	count       int64
 }
 
 // NewJadePassive 在编译时校验配置并复制参数，运行中不访问配置表。
@@ -195,8 +198,17 @@ func (u *unit) initJades() {
 			u.jades.effects = make(map[int32]*jadeEffect)
 		}
 		j := *cfg.jade
+		j.extraChance = cfg.ExtraChancePermille
 		u.jades.effects[cfg.ID] = &j
 	}
+}
+
+// extraCount 按本场随机序列判定是否额外增加一份，一级没有额外概率且不消耗随机数。
+func (b *Battle) extraCount(permille int32) int64 {
+	if permille > 0 && chance.Match(permille, b.rng) {
+		return 1
+	}
+	return 0
 }
 
 // jade 返回已携带效果的战中数据，未携带时为 nil。

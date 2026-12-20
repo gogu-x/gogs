@@ -180,7 +180,7 @@ func (x *ChangeRoleSoulJadeReq) GetInstanceId() string {
 	return ""
 }
 
-// 升级角色魂玉请求
+// 升级角色魂玉请求，仅增强本玉的固定战斗特效，不改变或增加数值词条
 type UpgradeRoleSoulJadeReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 请求流水号
@@ -259,7 +259,8 @@ func (x *UpgradeRoleSoulJadeReq) GetInstanceId() string {
 	return ""
 }
 
-// 洗炼角色魂玉请求
+// 洗练角色魂玉请求，只传流水号、目标魂玉和材料魂玉的实例编号
+// 服务端随机重置一条数值词条，未达到本等级上限时也可能追加一条。结果立即生效
 type RefineRoleSoulJadeReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 请求流水号
@@ -269,16 +270,15 @@ type RefineRoleSoulJadeReq struct {
 	RequestId uint64 `protobuf:"varint,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// 目标魂玉实例编号
 	TargetInstanceId string `protobuf:"bytes,2,opt,name=target_instance_id,json=targetInstanceId,proto3" json:"target_instance_id,omitempty"`
-	// 要洗练的词条属性编号
+	// 保留字段，必须为 0，不能指定词条
 	Attribute int32 `protobuf:"varint,3,opt,name=attribute,proto3" json:"attribute,omitempty"`
-	// 作为材料消耗的魂玉实例编号。确认结果时传生成该候选时已消耗的实例编号
+	// 本次消耗的一枚材料魂玉实例编号
 	MaterialInstanceId string `protobuf:"bytes,4,opt,name=material_instance_id,json=materialInstanceId,proto3" json:"material_instance_id,omitempty"`
-	// 选择本玉第二格的分支词条编号，非零时不消耗材料，必须指定当前词条且 pool 为 0
+	// 保留字段，必须为 0
 	BranchId int32 `protobuf:"varint,5,opt,name=branch_id,json=branchId,proto3" json:"branch_id,omitempty"`
-	// 普通洗练范围，0 为当前格全部候选，1 为属性，2 为单人可用特效，3 为组队特效
+	// 保留字段，必须为 0，不能指定洗练范围
 	Pool int32 `protobuf:"varint,6,opt,name=pool,proto3" json:"pool,omitempty"`
-	// 0 兼容直接洗练或切换分支，1 消耗材料产生候选，2 采用候选，3 保留原词条
-	// 2、3 的 attribute 传原词条编号，branch_id 和 pool 都为 0，不再次消耗材料
+	// 保留字段，必须为 0
 	RefineAction  int32 `protobuf:"varint,7,opt,name=refine_action,json=refineAction,proto3" json:"refine_action,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

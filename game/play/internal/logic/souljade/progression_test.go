@@ -1,6 +1,7 @@
 package souljade
 
 import (
+	"bytes"
 	"reflect"
 	"slices"
 	"testing"
@@ -19,24 +20,23 @@ func preserveJadeCatalog(t *testing.T) {
 	t.Helper()
 	oldBuffs, oldInit, oldItems := glconf.GetAllBuffCfg(), glconf.GetAllLoadoutInitCfg(), glconf.GetAllItemCfg()
 	oldJades, oldLevels := glconf.GetAllSoulJadeCfg(), glconf.GetAllSoulJadeLevelCfg()
-	oldPassives, oldEffects := glconf.GetAllBattlePassiveCfg(), glconf.GetAllSoulJadeEffectAffixCfg()
+	oldPassives := glconf.GetAllBattlePassiveCfg()
 	t.Cleanup(func() {
 		_ = glconf.SetBuffCfgForTest(oldBuffs)
 		_ = glconf.SetLoadoutInitCfgForTest(oldInit)
 		_ = glconf.SetItemCfgForTest(oldItems)
 		_ = glconf.SetSoulJadeCfgForTest(oldJades)
 		_ = glconf.SetBattlePassiveCfgForTest(oldPassives)
-		_ = glconf.SetSoulJadeEffectAffixCfgForTest(oldEffects)
 		_ = glconf.SetSoulJadeLevelCfgForTest(oldLevels)
 	})
 }
 
-// newJadePlayer 安装两种有专属的魂玉、各一个可洗单人和组队特效，测试不依赖外部配置库。
+// newJadePlayer 安装两颗有固定被动的魂玉、八种可洗数值，测试不依赖外部配置库。
 func newJadePlayer(t *testing.T) *player.Player {
 	t.Helper()
 	preserveJadeCatalog(t)
 	var buffs []*glconf.BuffCfg
-	for i := int32(1); i <= 4; i++ {
+	for i := int32(1); i <= 9; i++ {
 		buffs = append(buffs, &glconf.BuffCfg{CfgID: i*100 + 2, Attr: i, ValueType: glconf.BuffValuePermille})
 	}
 	var levels []*glconf.SoulJadeLevelCfg
@@ -44,33 +44,25 @@ func newJadePlayer(t *testing.T) *player.Player {
 		levels = append(levels, &glconf.SoulJadeLevelCfg{
 			CfgID: i, UpgradeCost: 1, AffixCount: min(4, 1+i/5), UpgradePermille: 2,
 			NewAffixPermille: 10 + 2*i, RefineMinPermille: 8 + 2*i, RefineMaxPermille: 16 + 2*i,
-			AllowedAttributes: []int32{102, 202, 302, 402},
+			AllowedAttributes: []int32{202, 302, 402, 502, 602, 702, 802, 902},
 		})
 	}
 	var passives []*glconf.BattlePassiveCfg
-	for _, id := range []int32{1001, 1002, 1003, 1005, 1006, 1101, 1201, 1202, 2103} {
+	for _, id := range []int32{1001, 1101} {
 		passives = append(passives, &glconf.BattlePassiveCfg{
 			CfgID: id, TriggerMode: glconf.PassiveTriggerEvent, TriggerEvent: glconf.PassiveEventAttack,
 			TriggerRelation: glconf.PassiveRelationSelf, TargetRule: int32(pb_battle.TargetRule_TARGET_RULE_SELF), HealCoefficientPermille: 100,
 		})
-	}
-	var effects []*glconf.SoulJadeEffectAffixCfg
-	for id, pool := range map[int32]int32{
-		1001: glconf.SoulJadePoolLegacy, 1002: glconf.SoulJadePoolLegacy, 1003: glconf.SoulJadePoolSolo, 2103: glconf.SoulJadePoolTeam,
-		1005: glconf.SoulJadePoolBranch, 1006: glconf.SoulJadePoolBranch, 1201: glconf.SoulJadePoolBranch, 1202: glconf.SoulJadePoolBranch,
-	} {
-		effects = append(effects, &glconf.SoulJadeEffectAffixCfg{CfgID: id, PassiveID: id, RollWeight: 1, Pool: pool})
 	}
 	for _, err := range []error{
 		glconf.SetBuffCfgForTest(buffs),
 		glconf.SetLoadoutInitCfgForTest([]*glconf.LoadoutInitCfg{{CfgID: 1, EssenceItemID: 2001, SoulJadeSlotCount: 6}}),
 		glconf.SetItemCfgForTest([]*glconf.ItemCfg{{CfgID: 5001, Type: asset.ItemTypeSoulJade}, {CfgID: 5007, Type: asset.ItemTypeSoulJade}}),
 		glconf.SetSoulJadeCfgForTest([]*glconf.SoulJadeCfg{
-			{CfgID: 5001, InitialAttribute: 202, InitialPermille: 12, InnateEffectID: 1101, BranchA: 1201, BranchB: 1202},
-			{CfgID: 5007, InitialAttribute: 402, InitialPermille: 12, InnateEffectID: 1001, BranchA: 1005, BranchB: 1006},
+			{CfgID: 5001, InitialAttribute: 202, InitialPermille: 12, InnateEffectID: 1101},
+			{CfgID: 5007, InitialAttribute: 402, InitialPermille: 12, InnateEffectID: 1001},
 		}),
 		glconf.SetBattlePassiveCfgForTest(passives),
-		glconf.SetSoulJadeEffectAffixCfgForTest(effects),
 		glconf.SetSoulJadeLevelCfgForTest(levels),
 	} {
 		if err != nil {
@@ -95,6 +87,9 @@ func TestSoulJadeEquipUnique(t *testing.T) {
 	if code := Change(p, 1, "ice"); code != pb_common.ErrCode_OK {
 		t.Fatalf("混搭失败 %v", code)
 	}
+	if levels := BattleBonuses(p).PassiveLevels; !reflect.DeepEqual(levels, map[int32]int32{1001: 1, 1101: 2}) {
+		t.Fatalf("不同魂玉的被动等级错误 %v", levels)
+	}
 	before := mgr.DeepCopy()
 	for _, slot := range []int32{1, 2} {
 		if code := Change(p, slot, ids[1]); code != pb_common.ErrCode_DUPLICATE_JADE || !reflect.DeepEqual(mgr, before) {
@@ -104,12 +99,30 @@ func TestSoulJadeEquipUnique(t *testing.T) {
 	if code := Change(p, 6, ids[1]); code != pb_common.ErrCode_OK || mgr.SlotItemID(6) != ids[1] || mgr.SlotItemID(1) != "ice" {
 		t.Fatalf("原位替换同款魂玉失败 %v", code)
 	}
+	if levels := BattleBonuses(p).PassiveLevels; !reflect.DeepEqual(levels, map[int32]int32{1001: 1, 1101: 1}) {
+		t.Fatalf("同款魂玉替换后未使用新实例的等级 %v", levels)
+	}
 }
 
-// TestSoulJadeProgression 验证正常发放、激活专属、分支解锁和两种定向洗练，升级只增强属性。
+// TestSoulJadeUpgradeRejectsInvalidCount 验证空词条或超出当前等级上限时升级失败且不扣玉髓。
+func TestSoulJadeUpgradeRejectsInvalidCount(t *testing.T) {
+	p := newJadePlayer(t)
+	item := &souljade.Item{ID: "a", ConfigID: 5001, Level: 4}
+	p.GetSoulJadeMgr().AddItem(item)
+	for _, affixes := range [][]*souljade.Affix{nil, {{Attribute: 202, Permille: 18}, {Attribute: 302, Permille: 18}}} {
+		item.SetAffixes(affixes)
+		before := item.DeepCopy()
+		if Upgrade(p, "a") != pb_common.ErrCode_INVALID_ITEM_STATE || !reflect.DeepEqual(item, before) ||
+			p.GetAssetMgr().Get(2001) != 19 || p.Revision() != 0 {
+			t.Fatalf("未拦截词条数量异常的魂玉 %+v", item)
+		}
+	}
+}
+
+// TestSoulJadeProgression 验证被动随魂玉升级，已有和洗练追加的词条不变。
 func TestSoulJadeProgression(t *testing.T) {
 	p := newJadePlayer(t)
-	if code := assets.AddItem(p, 5001, 3); code != pb_common.ErrCode_OK {
+	if code := assets.AddItem(p, 5001, 1); code != pb_common.ErrCode_OK {
 		t.Fatal(code)
 	}
 	mgr := p.GetSoulJadeMgr()
@@ -121,123 +134,165 @@ func TestSoulJadeProgression(t *testing.T) {
 	if got := BattleBonuses(p); !slices.Equal(got.PassiveIDs, []int32{1101}) || got.Buffs[202] != 12 {
 		t.Fatalf("一级加成错误 %+v", got)
 	}
-	for level := int32(1); level <= 20; level++ {
-		if level > 1 && Upgrade(p, ids[0]) != pb_common.ErrCode_OK {
+	for level := int32(2); level <= 20; level++ {
+		before := item.DeepCopy()
+		if Upgrade(p, ids[0]) != pb_common.ErrCode_OK {
 			t.Fatalf("升至 %d 级失败", level)
 		}
 		view := BuildData(p).GetItems()[0]
-		if len(view.GetAffixes()) != min(4, 1+int(level)/5) || view.GetAffixes()[0].GetPermille() != 10+2*level {
-			t.Fatalf("等级或属性错误 %v", view)
+		if len(view.GetAffixes()) != len(before.GetAffixes()) || view.GetLevel() != level ||
+			BattleBonuses(p).PassiveLevels[1101] != level || !reflect.DeepEqual(item.GetAffixes(), before.GetAffixes()) {
+			t.Fatalf("升级后等级或词条数量错误 %v", view)
 		}
-		if level >= 5 && (view.GetAffixes()[1].GetAttribute() != 1201 || view.GetAffixes()[1].GetPermille() != 0) {
-			t.Fatalf("分支未按配置固定 %v", view)
-		}
-		want := []int32{102, 202, 302, 402}
-		if level >= 10 {
-			want = append(want, 1003, 2103)
-		}
-		if !slices.Equal(view.GetRefineAttributes(), want) {
-			t.Fatalf("等级 %d 的可洗范围错误 %v", level, view)
-		}
-		if level == 10 || level == 15 {
-			index := int(level / 5)
-			attribute := item.GetAffixes()[index].GetAttribute()
-			if code := RefineWithOptions(p, ids[0], ids[index-1], attribute, RefineOptions{Pool: int32(index)}); code != pb_common.ErrCode_OK {
-				t.Fatalf("定向洗练失败 %v", code)
+		for i, old := range before.GetAffixes() {
+			if affix := view.GetAffixes()[i]; affix.GetAttribute() != old.GetAttribute() || affix.GetPermille() != old.GetPermille() {
+				t.Fatalf("升级后词条或数值错误 %v", view)
 			}
+		}
+		// 模拟洗练已追加属性、吸血和首领增伤，逐级检查下一次升级。
+		switch level {
+		case 5:
+			item.AddAffix(&souljade.Affix{Attribute: 302, Permille: 25})
+		case 10:
+			item.AddAffix(&souljade.Affix{Attribute: 502, Permille: 30})
+		case 15:
+			item.AddAffix(&souljade.Affix{Attribute: 602, Permille: 40})
 		}
 	}
 	got := BattleBonuses(p.DeepCopy())
-	if len(mgr.GetItems()) != 1 || p.GetAssetMgr().Get(2001) != 0 || got.Buffs[202] != 50 ||
-		!slices.Equal(got.PassiveIDs, []int32{1101, 1201, 1003, 2103}) {
+	if len(mgr.GetItems()) != 1 || p.GetAssetMgr().Get(2001) != 0 || got.Buffs[202] != 12 ||
+		got.Buffs[302] != 25 || got.Buffs[502] != 30 || got.Buffs[602] != 40 || !slices.Equal(got.PassiveIDs, []int32{1101}) {
 		t.Fatalf("满级加成或消耗错误 %+v", got)
 	}
-	if Change(p, 1, "") != pb_common.ErrCode_OK || len(BattleBonuses(p).PassiveIDs) > 0 {
+	if Change(p, 1, "") != pb_common.ErrCode_OK || len(BattleBonuses(p).PassiveIDs) > 0 || len(BattleBonuses(p).PassiveLevels) > 0 {
 		t.Fatal("卸下后被动残留")
 	}
 }
 
-// TestSoulJadeBranchChoice 验证第二格只能明确重选本玉分支，不消耗材料、触发洗练任务或允许陈旧请求。
-func TestSoulJadeBranchChoice(t *testing.T) {
+// TestSoulJadeUpgradePreservesEveryAttribute 验证八种数值和合道结算均不随被动升级变化。
+func TestSoulJadeUpgradePreservesEveryAttribute(t *testing.T) {
 	p := newJadePlayer(t)
 	mgr := p.GetSoulJadeMgr()
-	item := &souljade.Item{ID: "a", ConfigID: 5001, Level: 5, Affixes: []*souljade.Affix{{Attribute: 202, Permille: 20}, {Attribute: 1201}}}
+	mgr.AddItem(&souljade.Item{ID: "a", ConfigID: 5001, Level: 19, Affixes: []*souljade.Affix{
+		{Attribute: 202, Permille: 46}, {Attribute: 302, Permille: 50},
+		{Attribute: 402, Permille: 54}, {Attribute: 502, Permille: 49},
+	}})
+	mgr.AddItem(&souljade.Item{ID: "b", ConfigID: 5007, Level: 19, Affixes: []*souljade.Affix{
+		{Attribute: 602, Permille: 54}, {Attribute: 702, Permille: 51},
+		{Attribute: 802, Permille: 52}, {Attribute: 902, Permille: 540},
+	}})
+	mgr.SetSlot(1, "a")
+	mgr.SetSlot(2, "b")
+	before, bonuses := mgr.DeepCopy(), BattleBonuses(p)
+	for _, id := range []string{"a", "b"} {
+		if code := Upgrade(p, id); code != pb_common.ErrCode_OK || mgr.Item(id).GetLevel() != 20 ||
+			!reflect.DeepEqual(mgr.Item(id).GetAffixes(), before.Item(id).GetAffixes()) {
+			t.Fatalf("升级到满级时不应修改任何词条 %v %v", code, mgr.Item(id))
+		}
+	}
+	after := BattleBonuses(p)
+	if !reflect.DeepEqual(bonuses.Buffs, after.Buffs) || len(after.Buffs) != 7 ||
+		!reflect.DeepEqual(bonuses.PassiveLevels, map[int32]int32{1101: 19, 1001: 19}) ||
+		!reflect.DeepEqual(after.PassiveLevels, map[int32]int32{1101: 20, 1001: 20}) {
+		t.Fatalf("升级前后被动等级或词条汇总错误 %+v %+v", bonuses, after)
+	}
+}
+
+// TestSoulJadeRejectsDirectedRefinement 验证指定词条、指定池、旧版免费切换和预览均被拒绝且不扣材料。
+func TestSoulJadeRejectsDirectedRefinement(t *testing.T) {
+	p := newJadePlayer(t)
+	mgr := p.GetSoulJadeMgr()
+	item := &souljade.Item{ID: "a", ConfigID: 5001, Level: 5, Affixes: []*souljade.Affix{{Attribute: 202, Permille: 20}, {Attribute: 502, Permille: 20}}}
 	mgr.AddItem(item)
 	mgr.AddItem(&souljade.Item{ID: "m", ConfigID: 5001, Level: 1, Affixes: []*souljade.Affix{{Attribute: 202, Permille: 12}}})
 	before := mgr.DeepCopy()
 	for _, bad := range []struct {
-		material                string
-		attribute, branch, pool int32
+		material                        string
+		attribute, branch, pool, action int32
 	}{
-		{"m", 1201, 0, 0}, {"m", 1201, 1202, 0}, {"", 1201, 1202, 2},
-		{"", 202, 1202, 0}, {"", 1201, 1006, 0}, {"", 1201, 1101, 0}, {"", 1201, 2103, 0},
-		{"m", 1101, 0, 0}, {"m", 202, 0, 2}, {"m", 202, 0, 3}, {"m", 202, 0, -1}, {"m", 202, 0, 4},
+		{"", 1201, 1202, 0, 0}, {"m", 0, 1202, 0, 0},
+		{"m", 202, 0, 0, 0}, {"m", 1201, 0, 0, 0}, {"m", -1, 0, 0, 0},
+		{"m", 0, 0, 1, 0}, {"m", 0, 0, 2, 0}, {"m", 0, 0, 3, 0}, {"m", 0, 0, 4, 0},
+		{"m", 0, 0, 0, 1}, {"m", 0, 0, 0, 2}, {"m", 0, 0, 0, 3}, {"m", 202, 0, 0, 1}, {"m", 1201, 0, 3, 1},
 	} {
-		if code := RefineWithOptions(p, "a", bad.material, bad.attribute, RefineOptions{BranchID: bad.branch, Pool: bad.pool}); code == pb_common.ErrCode_OK {
+		opts := RefineOptions{BranchID: bad.branch, Pool: bad.pool, Action: bad.action}
+		if code := RefineWithOptions(p, "a", bad.material, bad.attribute, opts); code == pb_common.ErrCode_OK {
 			t.Fatalf("接受了非法请求 %+v", bad)
 		}
 	}
 	if !reflect.DeepEqual(mgr, before) || p.Revision() != 0 {
 		t.Fatal("拒绝时不应改变存档")
 	}
-	if RefineWithOptions(p, "a", "", 1201, RefineOptions{BranchID: 1202}) != pb_common.ErrCode_OK ||
-		RefineWithOptions(p, "a", "", 1201, RefineOptions{BranchID: 1201}) == pb_common.ErrCode_OK ||
-		RefineWithOptions(p, "a", "", 1202, RefineOptions{BranchID: 1202}) != pb_common.ErrCode_OK ||
-		p.Revision() != 1 || item.GetAffixes()[1].GetAttribute() != 1202 || mgr.Item("m") == nil || p.GetTaskCenter() != nil {
-		t.Fatalf("切换或重复请求错误 %+v", item)
-	}
-	if code := Refine(p, "a", "m", 202); code != pb_common.ErrCode_OK || item.GetAffixes()[0].GetPermille() <= 0 {
-		t.Fatalf("首格默认洗练应只出属性 %v", code)
+}
+
+// TestSoulJadeRandomReset 用固定随机源验证词条满额时，每个位置均可被重置。
+func TestSoulJadeRandomReset(t *testing.T) {
+	newJadePlayer(t)
+	item := &souljade.Item{ID: "a", ConfigID: 5001, Level: 5, Affixes: []*souljade.Affix{{Attribute: 202, Permille: 20}, {Attribute: 502, Permille: 20}}}
+	for i, wantID := range []int32{202, 302} {
+		// 依次抽取被重置的位置、首个属性候选和最低数值。
+		affixes, code := rollRefinement(item, bytes.NewReader([]byte{byte(i), 0, 0}))
+		if code != pb_common.ErrCode_OK || len(affixes) != 2 || affixes[i].GetAttribute() != wantID || affixes[i].GetPermille() != 18 ||
+			!reflect.DeepEqual(affixes[1-i], item.GetAffixes()[1-i]) {
+			t.Fatalf("随机重置第 %d 格错误 %v %+v", i+1, code, affixes)
+		}
 	}
 }
 
-// TestSoulJadeLegacyEffects 验证旧核心跨槽去重、分支选择优先且升级不改写旧特效。
-func TestSoulJadeLegacyEffects(t *testing.T) {
+// TestSoulJadeRejectsInvalidAffixes 验证生命、特效和零值词条不参与展示、养成或战斗。
+func TestSoulJadeRejectsInvalidAffixes(t *testing.T) {
 	p := newJadePlayer(t)
 	mgr := p.GetSoulJadeMgr()
-	item := &souljade.Item{ID: "old", ConfigID: 5001, Level: 15, Affixes: []*souljade.Affix{
-		{Attribute: 1001}, {Attribute: 1002}, {Attribute: 1005}, {Attribute: 1006},
-	}}
+	item := &souljade.Item{ID: "a", ConfigID: 5001, Level: 5}
 	mgr.AddItem(item)
-	mgr.SetSlot(1, "old")
-	before := item.DeepCopy()
-	if Upgrade(p, "old") != pb_common.ErrCode_OK || !reflect.DeepEqual(before.GetAffixes(), item.GetAffixes()) ||
-		!slices.Equal(BattleBonuses(p).PassiveIDs, []int32{1101, 1001, 1002, 1005}) {
-		t.Fatal("旧核心或旧分支被覆盖")
-	}
-	ice := &souljade.Item{ID: "ice", ConfigID: 5007, Level: 4, Affixes: []*souljade.Affix{{Attribute: 1006}}}
-	mgr.AddItem(ice)
-	mgr.SetSlot(2, "ice")
-	if Upgrade(p, "ice") != pb_common.ErrCode_OK || ice.GetAffixes()[0].GetAttribute() != 402 ||
-		ice.GetAffixes()[1].GetAttribute() != 1006 || !slices.Equal(BattleBonuses(p).PassiveIDs, []int32{1101, 1001, 1002, 1006}) {
-		t.Fatalf("原有分支应保留并优先激活 %+v", BattleBonuses(p))
-	}
-	if RefineWithOptions(p, "old", "", 1002, RefineOptions{BranchID: 1202}) != pb_common.ErrCode_OK ||
-		!slices.Equal(BattleBonuses(p).PassiveIDs, []int32{1101, 1001, 1202, 1006}) {
-		t.Fatalf("明确替换后仍有旧词条 %+v", BattleBonuses(p))
-	}
-}
-
-// TestSoulJadeLegacyCommonLimit 验证旧首格通用词条计入两条上限，跨玉同名效果不重复，属性仍叠加。
-func TestSoulJadeLegacyCommonLimit(t *testing.T) {
-	p := newJadePlayer(t)
-	mgr := p.GetSoulJadeMgr()
-	mgr.AddItem(&souljade.Item{ID: "a", ConfigID: 5001, Level: 15, Affixes: []*souljade.Affix{
-		{Attribute: 1003}, {Attribute: 1201}, {Attribute: 2103}, {Attribute: 202, Permille: 40},
-	}})
-	mgr.AddItem(&souljade.Item{ID: "b", ConfigID: 5007, Level: 10, Affixes: []*souljade.Affix{
-		{Attribute: 202, Permille: 30}, {Attribute: 1005}, {Attribute: 1003},
-	}})
 	mgr.AddItem(&souljade.Item{ID: "m", ConfigID: 5007, Level: 1, Affixes: []*souljade.Affix{{Attribute: 402, Permille: 12}}})
 	mgr.SetSlot(1, "a")
+	for _, bad := range []*souljade.Affix{{Attribute: 102, Permille: 20}, {Attribute: 1001}, {Attribute: 2103}, {Attribute: 402}} {
+		item.SetAffixes([]*souljade.Affix{{Attribute: 202, Permille: 20}, bad})
+		before := mgr.DeepCopy()
+		got := BattleBonuses(p)
+		if validItem(item) || len(BuildData(p).GetItems()) != 1 || len(got.PassiveIDs) != 0 || len(got.Buffs) != 0 ||
+			Upgrade(p, "a") != pb_common.ErrCode_INVALID_ITEM_STATE || Refine(p, "a", "m", 0) != pb_common.ErrCode_INVALID_ITEM_STATE ||
+			!reflect.DeepEqual(mgr, before) || p.Revision() != 0 {
+			t.Fatalf("非法词条被接受或存档被改写 %v", bad)
+		}
+	}
+}
+
+// TestSoulJadeHedao 验证本玉四舍五入、跨玉隔离、原始词条与固定被动不被放大。
+func TestSoulJadeHedao(t *testing.T) {
+	p := newJadePlayer(t)
+	mgr := p.GetSoulJadeMgr()
+	a := &souljade.Item{ID: "a", ConfigID: 5001, Level: 15, Affixes: []*souljade.Affix{
+		{Attribute: 202, Permille: 41}, {Attribute: 702, Permille: 42},
+		{Attribute: 902, Permille: 250}, {Attribute: 802, Permille: 43},
+	}}
+	b := &souljade.Item{ID: "b", ConfigID: 5007, Level: 10, Affixes: []*souljade.Affix{
+		{Attribute: 202, Permille: 30}, {Attribute: 602, Permille: 33},
+	}}
+	mgr.AddItem(a)
+	mgr.AddItem(b)
+	mgr.SetSlot(1, "a")
 	mgr.SetSlot(2, "b")
-	if got := BattleBonuses(p); got.Buffs[202] != 70 || !slices.Equal(got.PassiveIDs, []int32{1101, 1003, 1201, 2103, 1001, 1005}) {
-		t.Fatalf("属性或通用词条重复计算 %+v", got)
+	before := mgr.DeepCopy()
+	if got := BattleBonuses(p); !reflect.DeepEqual(got.Buffs, map[int32]int64{202: 81, 702: 53, 802: 54, 602: 33}) ||
+		!slices.Equal(got.PassiveIDs, []int32{1101, 1001}) {
+		t.Fatalf("合道结算错误 %+v", got)
 	}
-	if code := RefineWithOptions(p, "a", "m", 202, RefineOptions{Pool: refineTeam}); code != pb_common.ErrCode_INVALID_ITEM_STATE || mgr.Item("m") == nil {
-		t.Fatalf("不应向第四格添加第三条特效 %v", code)
+	view := BuildData(p)
+	if len(view.GetBuffs()) != 4 || view.GetItems()[0].GetAffixes()[2].GetPermille() != 250 || !reflect.DeepEqual(before, mgr) {
+		t.Fatalf("汇总时不应放大合道本身、覆盖原始数值或保存结算结果 %v", view)
 	}
-	if code := RefineWithOptions(p, "a", "m", 202, RefineOptions{Pool: refineAttribute}); code != pb_common.ErrCode_OK || mgr.Item("m") != nil {
-		t.Fatalf("应保留第四格洗练属性的能力 %v", code)
+	a.SetAffixes([]*souljade.Affix{{Attribute: 902, Permille: 460}})
+	if got := BattleBonuses(p); !reflect.DeepEqual(got.Buffs, map[int32]int64{202: 30, 602: 33}) ||
+		!slices.Equal(got.PassiveIDs, []int32{1101, 1001}) {
+		t.Fatalf("仅有合道时不应加成本玉被动或其他玉 %+v", got)
+	}
+	if Upgrade(p, "a") != pb_common.ErrCode_OK || a.GetAffixes()[0].GetPermille() != 460 || len(a.GetAffixes()) != 1 {
+		t.Fatal("升级不应增加合道的数值或生成词条")
+	}
+	a.GetAffixes()[0].SetPermille(481)
+	if validItem(a) {
+		t.Fatal("合道不应超过普通属性上限的十倍")
 	}
 }

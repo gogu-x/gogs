@@ -11,7 +11,7 @@ type Handler struct{}
 func (Handler) Trigger(cfg engine.PassiveConfig, ctx engine.PassiveContext) {
 	for _, id := range cfg.Condition.SourcePassiveIDs {
 		if id != ctx.Event.PassiveID {
-			ctx.AddCharge(id, cfg.BonusChargeGain)
+			ctx.AddCharge(id, cfg.BonusChargeGain, cfg.ExtraChancePermille)
 		}
 	}
 }

@@ -13,11 +13,11 @@ var csvSoulJadeEffectAffixCfg atomic.Value
 
 // SoulJadeEffectAffixCfg 表示 SoulJadeEffectAffixCfg 配置记录。
 type SoulJadeEffectAffixCfg struct {
-	CfgID      int32  `bson:"id"`          // 魂玉效果词条 ID
-	Name       string `bson:"name"`        // 词条名称
-	PassiveID  int32  `bson:"passive_id"`  // 引用的通用战斗被动 ID，对应 BattlePassiveCfg.id
-	RollWeight int32  `bson:"roll_weight"` // 与基础属性词条共同洗练时的相对权重
-	Pool       int32  `bson:"pool"`        // 1 通用单人，2 通用组队，3 专属分支，4 兼容旧词条。3 和 4 不进入随机池
+	CfgID      int32  `bson:"id"`          // 本表已停用，仅保留表头
+	Name       string `bson:"name"`        // 停用
+	PassiveID  int32  `bson:"passive_id"`  // 战斗被动由 SoulJadeCfg.innate_effect_id 绑定
+	RollWeight int32  `bson:"roll_weight"` // 停用
+	Pool       int32  `bson:"pool"`        // 停用
 }
 
 func loadSoulJadeEffectAffixCfg(dbURI, dbName, confName string) (*CsvConf, error) {

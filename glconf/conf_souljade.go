@@ -17,9 +17,9 @@ type SoulJadeCfg struct {
 	Rarity           string `bson:"rarity"`            // 魂玉品质显示
 	InitialAttribute int32  `bson:"initial_attribute"` // 首次发放主词条，填千分比类型的 BuffCfg.id
 	InitialPermille  int32  `bson:"initial_permille"`  // 首次发放主词条千分比数值
-	InnateEffectID   int32  `bson:"innate_effect_id"`  // 自带战斗被动 BattlePassiveCfg.id，独立于词条，不参与升级洗练
-	BranchA          int32  `bson:"branch_a"`          // 第二格初始分支 SoulJadeEffectAffixCfg.id
-	BranchB          int32  `bson:"branch_b"`          // 第二格备选分支 SoulJadeEffectAffixCfg.id
+	InnateEffectID   int32  `bson:"innate_effect_id"`  // 本玉独有战斗被动 BattlePassiveCfg.id，随魂玉等级成长，不参与洗练
+	BranchA          int32  `bson:"branch_a"`          // 停用，填 0
+	BranchB          int32  `bson:"branch_b"`          // 停用，填 0
 }
 
 // GetCfgID returns the configured field value.

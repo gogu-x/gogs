@@ -820,8 +820,10 @@ type Role struct {
 	Buffs []*pb_common.BuffValue `protobuf:"bytes,8,rep,name=buffs,proto3" json:"buffs,omitempty"`
 	// 游戏服从玩家存档读取的修炼境界，供战斗头像展示。
 	CultivationRealmId int32 `protobuf:"varint,10,opt,name=cultivation_realm_id,json=cultivationRealmId,proto3" json:"cultivation_realm_id,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// 游戏服从已镶嵌魂玉组装的被动等级，键为 BattlePassiveCfg.id，值为对应的魂玉等级
+	PassiveLevels map[int32]int32 `protobuf:"bytes,11,rep,name=passive_levels,json=passiveLevels,proto3" json:"passive_levels,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Role) Reset() {
@@ -922,6 +924,13 @@ func (x *Role) GetCultivationRealmId() int32 {
 		return x.CultivationRealmId
 	}
 	return 0
+}
+
+func (x *Role) GetPassiveLevels() map[int32]int32 {
+	if x != nil {
+		return x.PassiveLevels
+	}
+	return nil
 }
 
 // 一条确定性战斗事件
@@ -1839,7 +1848,7 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\bequip_id\x18\x01 \x01(\tR\aequipId\x12&\n" +
 	"\x0fequip_config_id\x18\x02 \x01(\x05R\requipConfigId\x12\x14\n" +
 	"\x05level\x18\x03 \x01(\x05R\x05level\x12!\n" +
-	"\frefine_level\x18\x04 \x01(\x05R\vrefineLevel\"\xd0\x02\n" +
+	"\frefine_level\x18\x04 \x01(\x05R\vrefineLevel\"\xd3\x03\n" +
 	"\x04Role\x12\x17\n" +
 	"\arole_id\x18\x01 \x01(\tR\x06roleId\x12$\n" +
 	"\x0erole_config_id\x18\x02 \x01(\x05R\froleConfigId\x12\x14\n" +
@@ -1855,7 +1864,11 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\x05buffs\x18\b \x03(\v2\n" +
 	".BuffValueR\x05buffs\x120\n" +
 	"\x14cultivation_realm_id\x18\n" +
-	" \x01(\x05R\x12cultivationRealmId\"\x98\t\n" +
+	" \x01(\x05R\x12cultivationRealmId\x12?\n" +
+	"\x0epassive_levels\x18\v \x03(\v2\x18.Role.PassiveLevelsEntryR\rpassiveLevels\x1a@\n" +
+	"\x12PassiveLevelsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x98\t\n" +
 	"\vBattleEvent\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\x04R\x06action\x12\x1d\n" +
@@ -2029,7 +2042,7 @@ func file_cspb_battle_struct_proto_rawDescGZIP() []byte {
 }
 
 var file_cspb_battle_struct_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_cspb_battle_struct_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_cspb_battle_struct_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_cspb_battle_struct_proto_goTypes = []any{
 	(BattleType)(0),             // 0: BattleType
 	(BattleTeam)(0),             // 1: BattleTeam
@@ -2049,33 +2062,35 @@ var file_cspb_battle_struct_proto_goTypes = []any{
 	(*BattleGrant)(nil),         // 15: BattleGrant
 	(*BattleCarriedItem)(nil),   // 16: BattleCarriedItem
 	(*BattleControl)(nil),       // 17: BattleControl
-	nil,                         // 18: BattleControl.SkillReadyMsEntry
-	(*pb_common.BuffValue)(nil), // 19: BuffValue
+	nil,                         // 18: Role.PassiveLevelsEntry
+	nil,                         // 19: BattleControl.SkillReadyMsEntry
+	(*pb_common.BuffValue)(nil), // 20: BuffValue
 }
 var file_cspb_battle_struct_proto_depIdxs = []int32{
 	9,  // 0: Role.skills:type_name -> RoleSkill
 	10, // 1: Role.equips:type_name -> RoleEquip
-	19, // 2: Role.buffs:type_name -> BuffValue
-	6,  // 3: BattleEvent.type:type_name -> BattleEventType
-	4,  // 4: BattleEvent.effect_type:type_name -> EffectType
-	5,  // 5: BattleEvent.status_type:type_name -> StatusType
-	7,  // 6: BattleEvent.reason:type_name -> BattleEventReason
-	2,  // 7: BattleEvent.outcome:type_name -> BattleOutcome
-	14, // 8: BattleEvent.joined_unit:type_name -> BattleUnitResult
-	15, // 9: BattleEvent.grant:type_name -> BattleGrant
-	14, // 10: BattleEvent.updated_unit:type_name -> BattleUnitResult
-	17, // 11: BattleEvent.updated_control:type_name -> BattleControl
-	1,  // 12: BattleUnitResult.team:type_name -> BattleTeam
-	15, // 13: BattleUnitResult.received_grants:type_name -> BattleGrant
-	13, // 14: BattleUnitResult.windup:type_name -> BattleWindup
-	15, // 15: BattleControl.available_grants:type_name -> BattleGrant
-	16, // 16: BattleControl.carried_items:type_name -> BattleCarriedItem
-	18, // 17: BattleControl.skill_ready_ms:type_name -> BattleControl.SkillReadyMsEntry
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	20, // 2: Role.buffs:type_name -> BuffValue
+	18, // 3: Role.passive_levels:type_name -> Role.PassiveLevelsEntry
+	6,  // 4: BattleEvent.type:type_name -> BattleEventType
+	4,  // 5: BattleEvent.effect_type:type_name -> EffectType
+	5,  // 6: BattleEvent.status_type:type_name -> StatusType
+	7,  // 7: BattleEvent.reason:type_name -> BattleEventReason
+	2,  // 8: BattleEvent.outcome:type_name -> BattleOutcome
+	14, // 9: BattleEvent.joined_unit:type_name -> BattleUnitResult
+	15, // 10: BattleEvent.grant:type_name -> BattleGrant
+	14, // 11: BattleEvent.updated_unit:type_name -> BattleUnitResult
+	17, // 12: BattleEvent.updated_control:type_name -> BattleControl
+	1,  // 13: BattleUnitResult.team:type_name -> BattleTeam
+	15, // 14: BattleUnitResult.received_grants:type_name -> BattleGrant
+	13, // 15: BattleUnitResult.windup:type_name -> BattleWindup
+	15, // 16: BattleControl.available_grants:type_name -> BattleGrant
+	16, // 17: BattleControl.carried_items:type_name -> BattleCarriedItem
+	19, // 18: BattleControl.skill_ready_ms:type_name -> BattleControl.SkillReadyMsEntry
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_cspb_battle_struct_proto_init() }
@@ -2094,7 +2109,7 @@ func file_cspb_battle_struct_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cspb_battle_struct_proto_rawDesc), len(file_cspb_battle_struct_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

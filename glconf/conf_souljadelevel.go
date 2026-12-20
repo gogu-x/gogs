@@ -15,13 +15,13 @@ var csvSoulJadeLevelCfg atomic.Value
 type SoulJadeLevelCfg struct {
 	CfgID             int32   `bson:"id"`                  // 魂玉等级
 	UpgradeCost       int64   `bson:"upgrade_cost"`        // 当前等级升至下个配置等级的玉髓费用，最高等级为0
-	RefineCost        int64   `bson:"refine_cost"`         // 当前等级每次洗练玉髓费用
-	AffixCount        int32   `bson:"affix_count"`         // 本等级词条总数量
-	UpgradePermille   int32   `bson:"upgrade_permille"`    // 升级到本行等级时已有词条的增量
-	NewAffixPermille  int32   `bson:"new_affix_permille"`  // 本等级新解锁词条初始数值
-	RefineMinPermille int32   `bson:"refine_min_permille"` // 洗练随机数值下限，含边界
-	RefineMaxPermille int32   `bson:"refine_max_permille"` // 洗练随机数值上限，含边界
-	AllowedAttributes []int32 `bson:"allowed_attributes"`  // 本等级可生成的属性词条池，填千分比类型的 BuffCfg.id，不重复抽取
+	RefineCost        int64   `bson:"refine_cost"`         // 停用，填 0。洗练消耗一枚材料魂玉
+	AffixCount        int32   `bson:"affix_count"`         // 本等级词条数量上限，洗练可新增词条
+	UpgradePermille   int32   `bson:"upgrade_permille"`    // 停用，填 0。升级仅增强本玉的固定战斗特效，不改变数值词条
+	NewAffixPermille  int32   `bson:"new_affix_permille"`  // 停用，填 0。升级不新增词条
+	RefineMinPermille int32   `bson:"refine_min_permille"` // 洗练随机数值下限，含边界，合道按 10 倍计算
+	RefineMaxPermille int32   `bson:"refine_max_permille"` // 洗练随机数值上限，含边界，合道按 10 倍计算
+	AllowedAttributes []int32 `bson:"allowed_attributes"`  // 本等级可洗练的千分比属性 BuffCfg.id，同一枚魂玉不重复
 }
 
 // GetCfgID returns the configured field value.

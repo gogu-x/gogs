@@ -18,12 +18,12 @@ type Item struct {
 	ConfigID          int32    `bson:"config_id"`                     // Definition identifier.
 	Level             int32    `bson:"level"`                         // Configured progression level.
 	Affixes           []*Affix `bson:"affixes"`                       // Active rolled modifiers.
-	PendingAttribute  int32    `bson:"pending_attribute,omitempty"`   // 待确认洗练的原词条编号。
-	PendingMaterialID string   `bson:"pending_material_id,omitempty"` // 已消费的材料实例，确认时核对本次洗练。
-	PendingAffix      *Affix   `bson:"pending_affix,omitempty"`       // 已生成但未生效的候选，旧存档为空。
+	PendingAttribute  int32    `bson:"pending_attribute,omitempty"`   // 已停用，洗练不读取。
+	PendingMaterialID string   `bson:"pending_material_id,omitempty"` // 已停用，洗练不读取。
+	PendingAffix      *Affix   `bson:"pending_affix,omitempty"`       // 已停用，洗练不读取。
 }
 
-// AddAffix 添加新解锁的养成词条。
+// AddAffix 在末尾追加洗练所得的词条。
 func (item *Item) AddAffix(affix *Affix) { item.Affixes = append(item.GetAffixes(), affix) }
 
 // Mgr stores owned instances, materials and generic slots.
