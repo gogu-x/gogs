@@ -47,6 +47,39 @@ func (in *Player) DeepCopy() *Player {
 			out.GMReceipts[key5] = cloned7
 		}
 	}
+	if in.Realms != nil {
+		out.Realms = make(map[string]*RealmProgress, len(in.Realms))
+		for key8, value9 := range in.Realms {
+			var cloned10 *RealmProgress
+			cloned10 = value9.DeepCopy()
+			out.Realms[key8] = cloned10
+		}
+	}
 	out.TaskCenter = nil
+	return &out
+}
+
+// DeepCopy 返回 RealmProgress 的独立副本。
+func (in *RealmProgress) DeepCopy() *RealmProgress {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	if in.Cleared != nil {
+		out.Cleared = make(map[int32]bool, len(in.Cleared))
+		for key11, value12 := range in.Cleared {
+			var cloned13 bool
+			cloned13 = value12
+			out.Cleared[key11] = cloned13
+		}
+	}
+	if in.Claimed != nil {
+		out.Claimed = make(map[int32]bool, len(in.Claimed))
+		for key14, value15 := range in.Claimed {
+			var cloned16 bool
+			cloned16 = value15
+			out.Claimed[key14] = cloned16
+		}
+	}
 	return &out
 }

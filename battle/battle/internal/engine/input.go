@@ -8,9 +8,11 @@ import (
 )
 
 type inputState struct {
-	actor *unit
-	ready int64
-	last  *pb.BattleInputAck
+	actor      *unit
+	ready      int64              // 玩家下次普攻时刻，机器人下次出招时刻。
+	last       *pb.BattleInputAck // 全部输入共用的最新序号和回执。
+	lastBasic  *pb.BattleInputAck // 玩家普攻和主动技可能同时等待回执，分别保留供重发。
+	lastActive *pb.BattleInputAck
 }
 
 // Controls 返回客户端和机器人可使用的单位动作资料。
@@ -93,29 +95,39 @@ func (b *Battle) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) *pb.Batt
 	if state == nil || req.GetBattleId() != b.ID() || state.actor.Config.Team != team || req.GetSequence() == 0 {
 		return ack
 	}
-	if last := state.last; last != nil {
-		if req.GetSequence() == last.GetSequence() {
-			return last
+	ack.ReadyMs = state.ready
+	if ack.Sequence <= state.last.GetSequence() {
+		for _, cached := range [...]*pb.BattleInputAck{state.last, state.lastBasic, state.lastActive} {
+			if ack.Sequence == cached.GetSequence() {
+				return cached
+			}
 		}
-		if req.GetSequence() < last.GetSequence() {
-			return ack
-		}
+		return ack
 	}
 	state.last = ack
-	ack.ReadyMs = state.ready
-	if b.done || !state.actor.alive() {
+	actor := state.actor
+	basic := req.GetSkillId() == actor.Config.BasicSkill.ID
+	if team == pb.BattleTeam_BATTLE_TEAM_ATTACKER && req.GetSkillId() != guardSkillID {
+		if basic {
+			state.lastBasic = ack
+		} else {
+			state.lastActive = ack
+		}
+	}
+	if b.done || !actor.alive() {
 		return ack
 	}
 	if req.GetSkillId() == guardSkillID {
 		b.startGuard(state, req, ack)
 		return ack
 	}
-	if b.elapsedMS < state.ready || state.actor.windup != nil {
+	// 防守方由机器人按回执逐招调度。玩家主动技只检查自身冷却，不占用普攻。
+	usesAttackInterval := basic || team == pb.BattleTeam_BATTLE_TEAM_DEFENDER
+	if actor.windup != nil || (usesAttackInterval && b.elapsedMS < state.ready) {
 		return ack
 	}
-	actor := state.actor
 	skill := actor.Config.BasicSkill
-	if req.GetSkillId() != skill.ID {
+	if !basic {
 		found := false
 		for _, candidate := range actor.Config.ActiveSkills {
 			if candidate.ID == req.GetSkillId() && b.canCastActive(actor, candidate.ID) {
@@ -146,8 +158,10 @@ func (b *Battle) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) *pb.Batt
 		return ack
 	}
 	b.beginAction()
-	action := &battleAction{Number: b.action, Actor: actor, Skill: skill, Targets: targets, TargetIDs: targetIDs(targets), Basic: skill.ID == actor.Config.BasicSkill.ID}
-	state.ready = b.elapsedMS + b.attackInterval(actor)
+	action := &battleAction{Number: b.action, Actor: actor, Skill: skill, Targets: targets, TargetIDs: targetIDs(targets), Basic: basic}
+	if usesAttackInterval {
+		state.ready = b.elapsedMS + b.attackInterval(actor)
+	}
 	ack.Code = pb_common.ErrCode_OK
 	ack.Action = b.action
 	ack.ReadyMs = state.ready
@@ -197,7 +211,12 @@ func (b *Battle) RobotFirstDelay(unitID string) int64 {
 
 // canCastActive 按当前战斗时间和状态限制判断技能是否可用，到期当毫秒即可释放。
 func (b *Battle) canCastActive(actor *unit, id string) bool {
-	return b.elapsedMS >= actor.skillReadyMS[id] && !b.strategies.Statuses.Restrictions(actor.Statuses).BlockActiveSkill
+	if b.elapsedMS < actor.skillReadyMS[id] {
+		return false
+	}
+	restrictions := b.strategies.Statuses.Restrictions(actor.Statuses)
+	// 眩晕期间由普攻按原节奏结算跳过，不能反复提交无消耗的主动技来清除回合状态。
+	return !restrictions.BlockActiveSkill && (actor.Config.Team != pb.BattleTeam_BATTLE_TEAM_ATTACKER || !restrictions.SkipAction)
 }
 
 // RobotRules 返回开战后只读的施法策略。

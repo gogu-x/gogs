@@ -88,6 +88,9 @@ func (b *Battle) dispatchTrigger(trigger pendingTrigger) {
 
 // notifyStatus 在状态已写入、刷新和速度同步完成后发布事件。
 func (b *Battle) notifyStatus(source, target *unit, skillID, statusID string) {
+	if b.jadeEnabled && b.listeners != nil {
+		b.jadeEvade(target, statusID)
+	}
 	b.dispatch(event.Context{
 		Kind: event.StatusApplied, Source: source.eventUnit(), Target: target.eventUnit(),
 		SkillID: skillID, StatusID: statusID,

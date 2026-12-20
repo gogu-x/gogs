@@ -25,6 +25,7 @@ func (in *Item) DeepCopy() *Item {
 			out.Affixes[index1] = cloned3
 		}
 	}
+	out.PendingAffix = in.PendingAffix.DeepCopy()
 	return &out
 }
 

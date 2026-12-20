@@ -12,6 +12,7 @@ import (
 type activeStatus = StatusInstance
 
 type unit struct {
+	jades        jadeState
 	windup       *pb.BattleWindup  // 本单位已锁定目标但尚未落刀的重击。
 	guardUntil   int64             // 架势有效期末端，命中时刻严格小于此值才可格挡。
 	guardReady   int64             // 架势自身冷却的到期时间。
@@ -34,6 +35,7 @@ func newUnit(config UnitConfig, enteredMS int64) *unit {
 		charges:      make(map[pb.EffectType]int64),
 	}
 	actor.initSkillCooldowns()
+	actor.initJades()
 	return actor
 }
 
@@ -66,6 +68,7 @@ func (u *unit) resetCharge(kind pb.EffectType) { u.charges[kind] = 0 }
 // Battle 是不依赖外部服务的确定性战斗实例。
 // 全部可变状态都在本结构体上，因此可以按输入及到期状态推进而不丢状态。
 type Battle struct {
+	jadeEnabled    bool
 	inputs         map[string]*inputState
 	setup          Setup
 	rng            *RNG
@@ -117,7 +120,9 @@ func PrepareBattle(setup Setup) (*Battle, error) {
 	battle := &Battle{setup: setup, rng: NewRNG(setup.Seed), strategies: setup.Strategies}
 	battle.inputs = make(map[string]*inputState)
 	for _, config := range setup.Units {
-		battle.units = append(battle.units, newUnit(config, battle.elapsedMS))
+		actor := newUnit(config, battle.elapsedMS)
+		battle.units = append(battle.units, actor)
+		battle.jadeEnabled = battle.jadeEnabled || len(actor.jades.effects) != 0
 	}
 	for _, actor := range battle.units {
 		for _, status := range actor.Config.InitialStatus {
@@ -206,7 +211,15 @@ func (b *Battle) unitAttack(u *unit) int64 {
 
 // unitDefense 计算单位当前的防御力。
 func (b *Battle) unitDefense(u *unit) int64 {
-	return max(0, u.Config.Defense+b.unitModifier(u).DefenseFlat)
+	change := b.unitModifier(u).DefenseFlat
+	if b.jadeEnabled {
+		var reduction int64
+		for _, s := range u.Statuses {
+			reduction += min(0, s.Config.Modifier.DefenseFlat)
+		}
+		change += max(0, -20-reduction)
+	}
+	return max(0, u.Config.Defense+change)
 }
 
 // unitSpeed 计算单位当前的速度。
@@ -309,6 +322,20 @@ func (b *Battle) impactAction(action *battleAction) {
 	}
 	counter := action.Basic && actor.counterReady
 	successfulHits := 0
+	var hitUnits []*unit
+	var heals []jadeHealing
+	var bonuses []*jadeAura
+	if b.jadeEnabled {
+		ids := []int32{jadeBattleSong}
+		if action.Basic {
+			ids = []int32{jadeGift, jadeChargeStrike, jadeReplyShield, jadeReturnDragon}
+		}
+		for _, id := range ids {
+			if a := actor.aura(id, nil); a != nil {
+				bonuses = append(bonuses, a)
+			}
+		}
+	}
 	for _, target := range action.Targets {
 		if !target.alive() {
 			b.emit(
@@ -332,7 +359,7 @@ func (b *Battle) impactAction(action *battleAction) {
 			)
 			continue
 		}
-		hit := strike{blocked: action.Skill.WindupMS > 0 && b.elapsedMS < target.guardUntil, counter: counter}
+		hit := strike{blocked: action.Skill.WindupMS > 0 && b.elapsedMS < target.guardUntil, counter: counter, basic: action.Basic, heals: &heals}
 		for _, result := range results {
 			if result.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
 				result.Amount = strikeDamage(result.Amount, hit.blocked, hit.counter)
@@ -342,7 +369,20 @@ func (b *Battle) impactAction(action *battleAction) {
 		// 同一目标受到多段伤害也只记一次有效命中。
 		if hit.damaged {
 			successfulHits++
+			if b.jadeEnabled {
+				hitUnits = append(hitUnits, target)
+				if successfulHits == 1 && actor.alive() {
+					b.jadeFollowups(actor, target, bonuses)
+				}
+				if action.Basic && successfulHits == 1 && actor.alive() {
+					b.jadeBasic(actor, target, hit)
+				}
+			}
 		}
+	}
+	if b.jadeEnabled && actor.alive() {
+		b.jadeHealingLinks(actor, heals)
+		b.jadeAfterAction(action, hitUnits)
 	}
 	attack := event.Context{Kind: event.Attack, Source: actor.eventUnit(), SkillID: action.Skill.ID, Hits: successfulHits}
 	if successfulHits > 0 {
@@ -362,6 +402,15 @@ func (b *Battle) applyResolution(
 	}
 	applied := &effectTarget{unit: target}
 	var report *pb.BattleEvent
+	var broken []*jadeAura
+	if b.jadeEnabled {
+		switch resolution.Kind {
+		case pb.EffectType_EFFECT_TYPE_DAMAGE, pb.EffectType_EFFECT_TYPE_ICE_BURST, pb.EffectType_EFFECT_TYPE_THUNDER:
+			broken = b.jadeBeforeDamage(actor, target, &resolution, source.hit)
+		case pb.EffectType_EFFECT_TYPE_HEAL:
+			resolution.Amount = b.jadeHealingAmount(target, resolution.Amount)
+		}
+	}
 	err := handler.Apply(EffectApplyContext{
 		ActorID: actor.Config.InstanceID, SkillID: skill.ID, Target: applied, Statuses: b.strategies.Statuses,
 		ApplyStatus: func(config StatusConfig) error {
@@ -398,6 +447,10 @@ func (b *Battle) applyResolution(
 	}
 
 	// 只读取当前处理器直接写入的生命变化，避免把状态触发的连锁伤害重复计入。
+	hpAfter := target.HP
+	if b.jadeEnabled && source.hit != nil && resolution.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
+		b.jadeDirectHit(actor, target, source.hit, report, -applied.hpDelta, resolution.Critical)
+	}
 	if applied.hpDelta < 0 {
 		// 先完成格挡与反击，受伤被动才能看到正确的防守状态。
 		if source.hit != nil && resolution.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
@@ -407,6 +460,17 @@ func (b *Battle) applyResolution(
 	}
 	if applied.hpDelta > 0 {
 		b.notifyHeal(actor, target, skill.ID, "", applied.hpDelta)
+		if b.jadeEnabled {
+			b.jadeDirectHeal(actor, target, applied.hpDelta, source.hit)
+		}
+	}
+	if b.jadeEnabled {
+		for _, shield := range broken {
+			b.jadeShieldEnd(target, shield, true)
+		}
+		if source.hit != nil && resolution.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
+			b.jadeAfterDamage(target, source.hit, hpAfter, -applied.hpDelta)
+		}
 	}
 }
 
@@ -481,6 +545,9 @@ func (b *Battle) triggerCharge(
 	}
 	if charge.PassiveID > 0 {
 		b.dispatchTrigger(pendingTrigger{context: ctx, skill: skill, core: core})
+		if b.jadeEnabled {
+			b.jadeElement(actor, charge.PassiveID)
+		}
 	}
 }
 

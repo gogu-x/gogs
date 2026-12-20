@@ -34,6 +34,14 @@ func (b *Battle) notifyDamage(source, target *unit, skillID, statusID string, am
 	for _, handler := range b.onDamage {
 		handler(ctx)
 	}
+	if b.jadeEnabled {
+		if !target.alive() {
+			b.jadeDeath(target)
+		}
+		if critical && source.alive() {
+			b.jadeCritical(source)
+		}
+	}
 }
 
 // notifyHeal 将实际恢复量交给已注册的治疗处理函数，溢出治疗不计入。
@@ -49,6 +57,9 @@ func (b *Battle) notifyHeal(source, target *unit, skillID, statusID string, amou
 	}
 	for _, handler := range b.onHeal {
 		handler(ctx)
+	}
+	if b.jadeEnabled {
+		b.jadePulseOnHeal(target)
 	}
 }
 

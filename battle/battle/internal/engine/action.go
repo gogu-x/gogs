@@ -31,8 +31,13 @@ func (b *Battle) emitActionEvent(action *battleAction, kind pb.BattleEventType) 
 func (b *Battle) startSkill(action *battleAction) {
 	event := b.emitActionEvent(action, pb.BattleEventType_BATTLE_EVENT_TYPE_SKILL_USED)
 	event.StartMs = b.elapsedMS
-	if !action.Basic && action.Skill.CooldownMS > 0 {
-		ready := skillReadyAt(b.elapsedMS, action.Skill.CooldownMS)
+	cooldown := action.Skill.CooldownMS
+	if !action.Basic && cooldown == 0 && action.Actor.Config.Team == pb.BattleTeam_BATTLE_TEAM_ATTACKER {
+		// 零冷却技能原来受攻速限制，改为只限制本技能，防止同一技能无限连发。
+		cooldown = b.attackInterval(action.Actor)
+	}
+	if !action.Basic && cooldown > 0 {
+		ready := skillReadyAt(b.elapsedMS, cooldown)
 		action.Actor.skillReadyMS[action.Skill.ID] = ready
 		event.SkillReadyMs = ready
 	}

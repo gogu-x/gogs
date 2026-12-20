@@ -71,7 +71,7 @@ type State struct {
 
 type record struct {
 	State
-	roomRequest   *pb.StartBattleReq // 本场共享战斗的权威入场快照，用于缺号时重同步。
+	roomRequest   *pb.StartBattleReq // 共享战斗或秘境的权威开战快照，用于重同步及秘境结算。
 	snapshotFloor uint64
 	seen          map[uint64]struct{}
 	playback      *playbackWindow // 服务端维护的演出准入窗口，不依赖客户端完成上报。

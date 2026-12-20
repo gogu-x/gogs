@@ -77,6 +77,10 @@ func buildSoulJadeCatalog(levels, effects *CsvConf) *soulJadeCatalog {
 		}
 		id := effect.GetCfgID()
 		effectRows[id] = effect
+		// 分支和旧核心只用于校验、展示及结算，不能在通用洗练中再次抽出。
+		if effect.GetPool() == SoulJadePoolBranch || effect.GetPool() == SoulJadePoolLegacy {
+			continue
+		}
 		effectCandidates = append(effectCandidates, SoulJadeRefineCandidate{ID: id, Weight: int64(effect.GetRollWeight()), Effect: true})
 	}
 	sort.Slice(effectCandidates, func(i, j int) bool { return effectCandidates[i].GetID() < effectCandidates[j].GetID() })

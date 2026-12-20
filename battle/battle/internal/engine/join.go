@@ -22,7 +22,7 @@ func (b *Battle) AddAttacker(config UnitConfig, started bool) error {
 		return err
 	}
 	u := newUnit(config, b.elapsedMS)
-	staged := &Battle{setup: setup, strategies: b.strategies, elapsedMS: b.elapsedMS, nextStatus: b.nextStatus}
+	staged := &Battle{setup: setup, strategies: b.strategies, elapsedMS: b.elapsedMS, nextStatus: b.nextStatus, jadeEnabled: b.jadeEnabled || len(u.jades.effects) > 0}
 	if started {
 		event := staged.emit(pb.BattleEventType_BATTLE_EVENT_TYPE_UNIT_JOINED, config.InstanceID, "", "", "", 0, 0, u.HP, eventInfo{}, nil)
 		event.JoinedUnit = u.snapshot()
@@ -33,6 +33,7 @@ func (b *Battle) AddAttacker(config UnitConfig, started bool) error {
 		}
 	}
 	b.setup.Units = setup.Units
+	b.jadeEnabled = staged.jadeEnabled
 	b.units = append(b.units, u)
 	b.inputs[config.InstanceID] = &inputState{actor: u}
 	b.nextStatus = staged.nextStatus

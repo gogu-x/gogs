@@ -61,7 +61,21 @@ func (a *BattleActor) join(ctx tree.Context, req *pb.StartBattleReq) {
 	source := Source{ServerID: int(req.GetServerID()), NodeID: int(req.GetSourceNodeId())}
 	uid := req.GetUID()
 	reject := func() { a.notifyAdmissionFailure(source, uid, common.ErrCode_INVALID_BATTLE_REQUEST) }
-	if req.GetJoinBattleId() != a.p.BattleID || !a.p.Request.GetAllowJoin() || a.live == nil || a.p.Battle == nil || a.released {
+	if req.GetJoinBattleId() != a.p.BattleID || a.live == nil || a.p.Battle == nil || a.released {
+		reject()
+		return
+	}
+	original := a.p.Request
+	if original.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
+		// 私有秘境仅接受原玩家、原节点和原怪物点的快照同步，绝不新增参战成员。
+		if uid != a.p.UID || source != a.p.Source || req.GetBattleType() != original.GetBattleType() ||
+			req.GetRealmId() != original.GetRealmId() || req.GetRealmPointId() != original.GetRealmPointId() ||
+			req.GetMonsterGroupConfigId() != original.GetMonsterGroupConfigId() || a.member(uid) == nil ||
+			req.GetAllowJoin() || len(req.GetInitialMembers()) != 0 {
+			reject()
+			return
+		}
+	} else if !original.GetAllowJoin() || req.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
 		reject()
 		return
 	}

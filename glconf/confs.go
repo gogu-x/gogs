@@ -52,6 +52,8 @@ func InitGameCfg() {
 			{source: ItemCfgKey, loader: loadItemCfg},
 			{source: LoadoutInitCfgKey, loader: loadLoadoutInitCfg},
 			{source: PlayerInitRoleCfgKey, loader: loadPlayerInitRoleCfg},
+			{source: RealmMapCfgKey, loader: loadRealmMapCfg},
+			{source: RealmPointCfgKey, loader: loadRealmPointCfg},
 			{source: SoulJadeCfgKey, loader: loadSoulJadeCfg},
 			{source: SoulJadeEffectAffixCfgKey, loader: loadSoulJadeEffectAffixCfg},
 			{source: SoulJadeLevelCfgKey, loader: loadSoulJadeLevelCfg},

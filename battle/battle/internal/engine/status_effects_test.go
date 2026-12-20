@@ -47,7 +47,8 @@ func TestStatusActionRestrictions(t *testing.T) {
 		{silence, "spell", 0, 100},
 		{silence, "basic", pb.BattleEventType_BATTLE_EVENT_TYPE_DAMAGE, 80},
 		{silence, "guard", pb.BattleEventType_BATTLE_EVENT_TYPE_GUARD_STARTED, 100},
-		{stun, "spell", pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_SKIPPED, 100},
+		{stun, "spell", 0, 100},
+		{stun, "basic", pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_SKIPPED, 100},
 		{stun, "guard", 0, 100},
 	} {
 		t.Run(tc.kind.String()+"/"+tc.skill, func(t *testing.T) {
@@ -73,6 +74,30 @@ func TestStatusActionRestrictions(t *testing.T) {
 			}
 			t.Fatalf("应接受动作并产生 %v，实际 %v %v", tc.event, ack, events)
 		})
+	}
+}
+
+// TestPlayerSkillCannotConsumeStun 验证重复施法无法跳过回合眩晕，解除后可以穿插普攻间隔施法。
+func TestPlayerSkillCannotConsumeStun(t *testing.T) {
+	b := newStatusEffectBattle(t, engine.StatusConfig{ID: "stun", Kind: pb.StatusType_STATUS_TYPE_STUN, DurationTurns: 1})
+	input := func(seq uint64, skill string) *pb.BattleInputAck {
+		return b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "hero", SkillId: skill, Sequence: seq}, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
+	}
+	for seq := uint64(1); seq <= 2; seq++ {
+		if ack := input(seq, "spell"); ack.GetCode() == pb_common.ErrCode_OK || ack.GetReadyMs() != 0 {
+			t.Fatal("眩晕期间主动技不应占用出手机会", ack)
+		}
+	}
+	if statuses := b.StatusSnapshot(); len(statuses) != 1 || statuses[0].GetRemainingTurns() != 1 || len(b.Flush()) != 0 {
+		t.Fatal("主动技不能消耗回合眩晕", statuses)
+	}
+	if ack := input(3, "basic"); ack.GetCode() != pb_common.ErrCode_OK || ack.GetReadyMs() != 100 ||
+		len(b.StatusSnapshot()) != 0 || b.UnitResults()[1].GetHp() != 100 {
+		t.Fatal("眩晕应仅跳过到期普攻", ack)
+	}
+	b.AdvanceClock(50)
+	if ack := input(4, "spell"); ack.GetCode() != pb_common.ErrCode_OK || ack.GetReadyMs() != 100 || b.UnitResults()[1].GetHp() != 80 {
+		t.Fatal("眩晕解除后可立即施法并保留普攻进度", ack)
 	}
 }
 

@@ -19,6 +19,7 @@ type AttributeModifier struct {
 
 // StatusConfig 表示状态配置，持续毫秒数与持续回合数只能选择一种。
 type StatusConfig struct {
+	jade          *jadeAura         // 魂玉状态的本场数据，独立于配置表和角色存档。
 	ID            string            // 状态配置编号。
 	Kind          pb.StatusType     // 状态类型。
 	DurationTurns int               // 持续行动回合数。
@@ -59,6 +60,7 @@ type ChargeEffectConfig struct {
 
 // PassiveConfig 将触发条件和独立的效果处理器绑定到被动编号。
 type PassiveConfig struct {
+	jade      *jadeEffect    // 魂玉专用事件使用单独的结算阶段。
 	ID        int32          // 通用被动配置编号。
 	Condition trigger.Rule   // 事件、来源、次数及时间限制。
 	Handler   PassiveHandler `json:"-"` // 开战时绑定的效果处理器。
@@ -183,6 +185,9 @@ func (s Setup) validate() error {
 			thresholds[charge.Kind] = charge.Condition.Threshold
 		}
 		for _, cfg := range unit.PassiveSynergies {
+			if cfg.jade != nil {
+				continue
+			}
 			if !cfg.Condition.Valid() {
 				return invalid("unit.passive.condition", fmt.Sprintf("invalid condition for id=%d", cfg.ID))
 			}

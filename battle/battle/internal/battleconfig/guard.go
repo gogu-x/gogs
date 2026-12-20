@@ -8,9 +8,10 @@ import (
 // heavyStrikeWindupMS 是守关怪物从举刀到落刀的战斗毫秒数。
 const heavyStrikeWindupMS = 1500
 
-// supportsGuard 为爬塔和首领战的玩家开放基础防守动作。
+// supportsGuard 为爬塔、秘境和首领战的玩家开放基础防守动作。
 func supportsGuard(battleType pb.BattleType) bool {
-	return battleType == pb.BattleType_BATTLE_TYPE_TOWER || battleType == pb.BattleType_BATTLE_TYPE_BOSS
+	return battleType == pb.BattleType_BATTLE_TYPE_TOWER || battleType == pb.BattleType_BATTLE_TYPE_BOSS ||
+		battleType == pb.BattleType_BATTLE_TYPE_REALM
 }
 
 // isGuardableHeavyStrike 识别技能表中五档单体重击，同编号的玩家技能仍即时结算。

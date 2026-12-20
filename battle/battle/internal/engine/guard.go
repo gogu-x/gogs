@@ -46,6 +46,9 @@ func (b *Battle) startWindup(state *inputState, action *battleAction) {
 	}
 	state.ready = impact + b.attackInterval(state.actor)
 	b.schedule(&timelineItem{ElapsedMs: impact, Phase: phaseStrikeImpact, Actor: state.actor, Strike: action})
+	if b.jadeEnabled && len(action.Targets) > 0 {
+		b.jadeWindup(action.Targets[0])
+	}
 }
 
 // landStrike 使用原动作编号在命中时刻统一结算；死亡目标不会被重新选取。
@@ -60,9 +63,12 @@ func (b *Battle) landStrike(action *battleAction) {
 
 // strike 保存原技能对单个目标的命中情况，各段伤害共用本次格挡和反击判定。
 type strike struct {
-	blocked bool
-	counter bool
-	damaged bool
+	basic, critical, forced, guarded bool
+	actual                           int64
+	heals                            *[]jadeHealing
+	blocked                          bool
+	counter                          bool
+	damaged                          bool
 }
 
 // confirm 在实际扣血后确认命中和防守状态，有战报时一并写入展示字段。

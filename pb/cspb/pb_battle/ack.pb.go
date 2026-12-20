@@ -22,6 +22,202 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// 世界地图仅显示解锁情况和击杀数量，不透露任何迷雾内的点。
+type RealmEntryProgress struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RealmId         string                 `protobuf:"bytes,1,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
+	Unlocked        bool                   `protobuf:"varint,2,opt,name=unlocked,proto3" json:"unlocked,omitempty"`
+	ClearedMonsters int32                  `protobuf:"varint,3,opt,name=cleared_monsters,json=clearedMonsters,proto3" json:"cleared_monsters,omitempty"`
+	TotalMonsters   int32                  `protobuf:"varint,4,opt,name=total_monsters,json=totalMonsters,proto3" json:"total_monsters,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RealmEntryProgress) Reset() {
+	*x = RealmEntryProgress{}
+	mi := &file_cspb_battle_ack_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealmEntryProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealmEntryProgress) ProtoMessage() {}
+
+func (x *RealmEntryProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_cspb_battle_ack_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealmEntryProgress.ProtoReflect.Descriptor instead.
+func (*RealmEntryProgress) Descriptor() ([]byte, []int) {
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *RealmEntryProgress) GetRealmId() string {
+	if x != nil {
+		return x.RealmId
+	}
+	return ""
+}
+
+func (x *RealmEntryProgress) GetUnlocked() bool {
+	if x != nil {
+		return x.Unlocked
+	}
+	return false
+}
+
+func (x *RealmEntryProgress) GetClearedMonsters() int32 {
+	if x != nil {
+		return x.ClearedMonsters
+	}
+	return 0
+}
+
+func (x *RealmEntryProgress) GetTotalMonsters() int32 {
+	if x != nil {
+		return x.TotalMonsters
+	}
+	return 0
+}
+
+// 进入地图、领取秘藏和获胜结算后均返回当前入口的完整可见状态。
+type RealmMapAck struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Code            pb_common.ErrCode      `protobuf:"varint,1,opt,name=code,proto3,enum=ErrCode" json:"code,omitempty"`
+	RealmId         string                 `protobuf:"bytes,2,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
+	Points          []*RealmMapPoint       `protobuf:"bytes,3,rep,name=points,proto3" json:"points,omitempty"`
+	TotalMonsters   int32                  `protobuf:"varint,4,opt,name=total_monsters,json=totalMonsters,proto3" json:"total_monsters,omitempty"`
+	ClearedMonsters int32                  `protobuf:"varint,5,opt,name=cleared_monsters,json=clearedMonsters,proto3" json:"cleared_monsters,omitempty"`
+	// 仅本次成功开箱时返回。
+	ClaimedPointId int32 `protobuf:"varint,6,opt,name=claimed_point_id,json=claimedPointId,proto3" json:"claimed_point_id,omitempty"`
+	CenterX        int32 `protobuf:"varint,7,opt,name=center_x,json=centerX,proto3" json:"center_x,omitempty"`
+	CenterY        int32 `protobuf:"varint,8,opt,name=center_y,json=centerY,proto3" json:"center_y,omitempty"`
+	InitialRadius  int32 `protobuf:"varint,9,opt,name=initial_radius,json=initialRadius,proto3" json:"initial_radius,omitempty"`
+	RevealRadius   int32 `protobuf:"varint,10,opt,name=reveal_radius,json=revealRadius,proto3" json:"reveal_radius,omitempty"`
+	// 仅查询世界地图概览时填写，realm_id 留空。
+	Entries       []*RealmEntryProgress `protobuf:"bytes,11,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RealmMapAck) Reset() {
+	*x = RealmMapAck{}
+	mi := &file_cspb_battle_ack_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealmMapAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealmMapAck) ProtoMessage() {}
+
+func (x *RealmMapAck) ProtoReflect() protoreflect.Message {
+	mi := &file_cspb_battle_ack_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealmMapAck.ProtoReflect.Descriptor instead.
+func (*RealmMapAck) Descriptor() ([]byte, []int) {
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RealmMapAck) GetCode() pb_common.ErrCode {
+	if x != nil {
+		return x.Code
+	}
+	return pb_common.ErrCode(0)
+}
+
+func (x *RealmMapAck) GetRealmId() string {
+	if x != nil {
+		return x.RealmId
+	}
+	return ""
+}
+
+func (x *RealmMapAck) GetPoints() []*RealmMapPoint {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *RealmMapAck) GetTotalMonsters() int32 {
+	if x != nil {
+		return x.TotalMonsters
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetClearedMonsters() int32 {
+	if x != nil {
+		return x.ClearedMonsters
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetClaimedPointId() int32 {
+	if x != nil {
+		return x.ClaimedPointId
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetCenterX() int32 {
+	if x != nil {
+		return x.CenterX
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetCenterY() int32 {
+	if x != nil {
+		return x.CenterY
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetInitialRadius() int32 {
+	if x != nil {
+		return x.InitialRadius
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetRevealRadius() int32 {
+	if x != nil {
+		return x.RevealRadius
+	}
+	return 0
+}
+
+func (x *RealmMapAck) GetEntries() []*RealmEntryProgress {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
 // 战斗创建响应，战斗编号可能需要等待创建通知才能确定
 type StartBattleAck struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -35,7 +231,7 @@ type StartBattleAck struct {
 
 func (x *StartBattleAck) Reset() {
 	*x = StartBattleAck{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[0]
+	mi := &file_cspb_battle_ack_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47,7 +243,7 @@ func (x *StartBattleAck) String() string {
 func (*StartBattleAck) ProtoMessage() {}
 
 func (x *StartBattleAck) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[0]
+	mi := &file_cspb_battle_ack_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60,7 +256,7 @@ func (x *StartBattleAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartBattleAck.ProtoReflect.Descriptor instead.
 func (*StartBattleAck) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{0}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *StartBattleAck) GetBattleId() string {
@@ -99,7 +295,7 @@ type BattleCreatedNtf struct {
 
 func (x *BattleCreatedNtf) Reset() {
 	*x = BattleCreatedNtf{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[1]
+	mi := &file_cspb_battle_ack_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -111,7 +307,7 @@ func (x *BattleCreatedNtf) String() string {
 func (*BattleCreatedNtf) ProtoMessage() {}
 
 func (x *BattleCreatedNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[1]
+	mi := &file_cspb_battle_ack_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -124,7 +320,7 @@ func (x *BattleCreatedNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleCreatedNtf.ProtoReflect.Descriptor instead.
 func (*BattleCreatedNtf) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{1}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *BattleCreatedNtf) GetBattleId() string {
@@ -191,7 +387,7 @@ type BattleActionNtf struct {
 
 func (x *BattleActionNtf) Reset() {
 	*x = BattleActionNtf{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[2]
+	mi := &file_cspb_battle_ack_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -203,7 +399,7 @@ func (x *BattleActionNtf) String() string {
 func (*BattleActionNtf) ProtoMessage() {}
 
 func (x *BattleActionNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[2]
+	mi := &file_cspb_battle_ack_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -216,7 +412,7 @@ func (x *BattleActionNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleActionNtf.ProtoReflect.Descriptor instead.
 func (*BattleActionNtf) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{2}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *BattleActionNtf) GetBattleId() string {
@@ -262,7 +458,7 @@ type BattleFinishedNtf struct {
 
 func (x *BattleFinishedNtf) Reset() {
 	*x = BattleFinishedNtf{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[3]
+	mi := &file_cspb_battle_ack_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -274,7 +470,7 @@ func (x *BattleFinishedNtf) String() string {
 func (*BattleFinishedNtf) ProtoMessage() {}
 
 func (x *BattleFinishedNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[3]
+	mi := &file_cspb_battle_ack_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -287,7 +483,7 @@ func (x *BattleFinishedNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleFinishedNtf.ProtoReflect.Descriptor instead.
 func (*BattleFinishedNtf) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{3}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BattleFinishedNtf) GetBattleId() string {
@@ -345,7 +541,7 @@ type BattleResultConfirmedNtf struct {
 
 func (x *BattleResultConfirmedNtf) Reset() {
 	*x = BattleResultConfirmedNtf{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[4]
+	mi := &file_cspb_battle_ack_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -357,7 +553,7 @@ func (x *BattleResultConfirmedNtf) String() string {
 func (*BattleResultConfirmedNtf) ProtoMessage() {}
 
 func (x *BattleResultConfirmedNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[4]
+	mi := &file_cspb_battle_ack_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -370,7 +566,7 @@ func (x *BattleResultConfirmedNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleResultConfirmedNtf.ProtoReflect.Descriptor instead.
 func (*BattleResultConfirmedNtf) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{4}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BattleResultConfirmedNtf) GetBattleId() string {
@@ -404,7 +600,7 @@ type BattleInputAck struct {
 
 func (x *BattleInputAck) Reset() {
 	*x = BattleInputAck{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[5]
+	mi := &file_cspb_battle_ack_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -416,7 +612,7 @@ func (x *BattleInputAck) String() string {
 func (*BattleInputAck) ProtoMessage() {}
 
 func (x *BattleInputAck) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[5]
+	mi := &file_cspb_battle_ack_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,7 +625,7 @@ func (x *BattleInputAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleInputAck.ProtoReflect.Descriptor instead.
 func (*BattleInputAck) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{5}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BattleInputAck) GetBattleId() string {
@@ -500,7 +696,7 @@ type BattleAdmissionFailedNtf struct {
 
 func (x *BattleAdmissionFailedNtf) Reset() {
 	*x = BattleAdmissionFailedNtf{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[6]
+	mi := &file_cspb_battle_ack_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -512,7 +708,7 @@ func (x *BattleAdmissionFailedNtf) String() string {
 func (*BattleAdmissionFailedNtf) ProtoMessage() {}
 
 func (x *BattleAdmissionFailedNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[6]
+	mi := &file_cspb_battle_ack_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -525,7 +721,7 @@ func (x *BattleAdmissionFailedNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleAdmissionFailedNtf.ProtoReflect.Descriptor instead.
 func (*BattleAdmissionFailedNtf) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{6}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BattleAdmissionFailedNtf) GetBattleId() string {
@@ -565,7 +761,7 @@ type BattleStatusView struct {
 
 func (x *BattleStatusView) Reset() {
 	*x = BattleStatusView{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[7]
+	mi := &file_cspb_battle_ack_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -577,7 +773,7 @@ func (x *BattleStatusView) String() string {
 func (*BattleStatusView) ProtoMessage() {}
 
 func (x *BattleStatusView) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[7]
+	mi := &file_cspb_battle_ack_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -590,7 +786,7 @@ func (x *BattleStatusView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleStatusView.ProtoReflect.Descriptor instead.
 func (*BattleStatusView) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{7}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *BattleStatusView) GetUnitId() string {
@@ -655,7 +851,7 @@ type ClaimBattleGrantAck struct {
 
 func (x *ClaimBattleGrantAck) Reset() {
 	*x = ClaimBattleGrantAck{}
-	mi := &file_cspb_battle_ack_proto_msgTypes[8]
+	mi := &file_cspb_battle_ack_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -667,7 +863,7 @@ func (x *ClaimBattleGrantAck) String() string {
 func (*ClaimBattleGrantAck) ProtoMessage() {}
 
 func (x *ClaimBattleGrantAck) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_ack_proto_msgTypes[8]
+	mi := &file_cspb_battle_ack_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -680,7 +876,7 @@ func (x *ClaimBattleGrantAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimBattleGrantAck.ProtoReflect.Descriptor instead.
 func (*ClaimBattleGrantAck) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{8}
+	return file_cspb_battle_ack_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ClaimBattleGrantAck) GetBattleId() string {
@@ -715,7 +911,25 @@ var File_cspb_battle_ack_proto protoreflect.FileDescriptor
 
 const file_cspb_battle_ack_proto_rawDesc = "" +
 	"\n" +
-	"\x15cspb/battle/ack.proto\x1a\x18cspb/battle/struct.proto\x1a\x17cspb/common/error.proto\"K\n" +
+	"\x15cspb/battle/ack.proto\x1a\x18cspb/battle/struct.proto\x1a\x17cspb/common/error.proto\"\x9d\x01\n" +
+	"\x12RealmEntryProgress\x12\x19\n" +
+	"\brealm_id\x18\x01 \x01(\tR\arealmId\x12\x1a\n" +
+	"\bunlocked\x18\x02 \x01(\bR\bunlocked\x12)\n" +
+	"\x10cleared_monsters\x18\x03 \x01(\x05R\x0fclearedMonsters\x12%\n" +
+	"\x0etotal_monsters\x18\x04 \x01(\x05R\rtotalMonsters\"\x9b\x03\n" +
+	"\vRealmMapAck\x12\x1c\n" +
+	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\x12\x19\n" +
+	"\brealm_id\x18\x02 \x01(\tR\arealmId\x12&\n" +
+	"\x06points\x18\x03 \x03(\v2\x0e.RealmMapPointR\x06points\x12%\n" +
+	"\x0etotal_monsters\x18\x04 \x01(\x05R\rtotalMonsters\x12)\n" +
+	"\x10cleared_monsters\x18\x05 \x01(\x05R\x0fclearedMonsters\x12(\n" +
+	"\x10claimed_point_id\x18\x06 \x01(\x05R\x0eclaimedPointId\x12\x19\n" +
+	"\bcenter_x\x18\a \x01(\x05R\acenterX\x12\x19\n" +
+	"\bcenter_y\x18\b \x01(\x05R\acenterY\x12%\n" +
+	"\x0einitial_radius\x18\t \x01(\x05R\rinitialRadius\x12#\n" +
+	"\rreveal_radius\x18\n" +
+	" \x01(\x05R\frevealRadius\x12-\n" +
+	"\aentries\x18\v \x03(\v2\x13.RealmEntryProgressR\aentries\"K\n" +
 	"\x0eStartBattleAck\x12\x1b\n" +
 	"\tbattle_id\x18\x01 \x01(\tR\bbattleId\x12\x1c\n" +
 	"\x04code\x18\x03 \x01(\x0e2\b.ErrCodeR\x04code\"\xa9\x02\n" +
@@ -784,41 +998,47 @@ func file_cspb_battle_ack_proto_rawDescGZIP() []byte {
 	return file_cspb_battle_ack_proto_rawDescData
 }
 
-var file_cspb_battle_ack_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_cspb_battle_ack_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_cspb_battle_ack_proto_goTypes = []any{
-	(*StartBattleAck)(nil),           // 0: StartBattleAck
-	(*BattleCreatedNtf)(nil),         // 1: BattleCreatedNtf
-	(*BattleActionNtf)(nil),          // 2: BattleActionNtf
-	(*BattleFinishedNtf)(nil),        // 3: BattleFinishedNtf
-	(*BattleResultConfirmedNtf)(nil), // 4: BattleResultConfirmedNtf
-	(*BattleInputAck)(nil),           // 5: BattleInputAck
-	(*BattleAdmissionFailedNtf)(nil), // 6: BattleAdmissionFailedNtf
-	(*BattleStatusView)(nil),         // 7: BattleStatusView
-	(*ClaimBattleGrantAck)(nil),      // 8: ClaimBattleGrantAck
-	(pb_common.ErrCode)(0),           // 9: ErrCode
-	(*BattleUnitResult)(nil),         // 10: BattleUnitResult
-	(*BattleControl)(nil),            // 11: BattleControl
-	(*BattleEvent)(nil),              // 12: BattleEvent
-	(BattleOutcome)(0),               // 13: BattleOutcome
-	(BattleType)(0),                  // 14: BattleType
+	(*RealmEntryProgress)(nil),       // 0: RealmEntryProgress
+	(*RealmMapAck)(nil),              // 1: RealmMapAck
+	(*StartBattleAck)(nil),           // 2: StartBattleAck
+	(*BattleCreatedNtf)(nil),         // 3: BattleCreatedNtf
+	(*BattleActionNtf)(nil),          // 4: BattleActionNtf
+	(*BattleFinishedNtf)(nil),        // 5: BattleFinishedNtf
+	(*BattleResultConfirmedNtf)(nil), // 6: BattleResultConfirmedNtf
+	(*BattleInputAck)(nil),           // 7: BattleInputAck
+	(*BattleAdmissionFailedNtf)(nil), // 8: BattleAdmissionFailedNtf
+	(*BattleStatusView)(nil),         // 9: BattleStatusView
+	(*ClaimBattleGrantAck)(nil),      // 10: ClaimBattleGrantAck
+	(pb_common.ErrCode)(0),           // 11: ErrCode
+	(*RealmMapPoint)(nil),            // 12: RealmMapPoint
+	(*BattleUnitResult)(nil),         // 13: BattleUnitResult
+	(*BattleControl)(nil),            // 14: BattleControl
+	(*BattleEvent)(nil),              // 15: BattleEvent
+	(BattleOutcome)(0),               // 16: BattleOutcome
+	(BattleType)(0),                  // 17: BattleType
 }
 var file_cspb_battle_ack_proto_depIdxs = []int32{
-	9,  // 0: StartBattleAck.code:type_name -> ErrCode
-	10, // 1: BattleCreatedNtf.units:type_name -> BattleUnitResult
-	11, // 2: BattleCreatedNtf.controls:type_name -> BattleControl
-	7,  // 3: BattleCreatedNtf.statuses:type_name -> BattleStatusView
-	12, // 4: BattleActionNtf.event:type_name -> BattleEvent
-	13, // 5: BattleFinishedNtf.outcome:type_name -> BattleOutcome
-	10, // 6: BattleFinishedNtf.units:type_name -> BattleUnitResult
-	14, // 7: BattleFinishedNtf.battle_type:type_name -> BattleType
-	9,  // 8: BattleInputAck.code:type_name -> ErrCode
-	9,  // 9: BattleAdmissionFailedNtf.code:type_name -> ErrCode
-	9,  // 10: ClaimBattleGrantAck.code:type_name -> ErrCode
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 0: RealmMapAck.code:type_name -> ErrCode
+	12, // 1: RealmMapAck.points:type_name -> RealmMapPoint
+	0,  // 2: RealmMapAck.entries:type_name -> RealmEntryProgress
+	11, // 3: StartBattleAck.code:type_name -> ErrCode
+	13, // 4: BattleCreatedNtf.units:type_name -> BattleUnitResult
+	14, // 5: BattleCreatedNtf.controls:type_name -> BattleControl
+	9,  // 6: BattleCreatedNtf.statuses:type_name -> BattleStatusView
+	15, // 7: BattleActionNtf.event:type_name -> BattleEvent
+	16, // 8: BattleFinishedNtf.outcome:type_name -> BattleOutcome
+	13, // 9: BattleFinishedNtf.units:type_name -> BattleUnitResult
+	17, // 10: BattleFinishedNtf.battle_type:type_name -> BattleType
+	11, // 11: BattleInputAck.code:type_name -> ErrCode
+	11, // 12: BattleAdmissionFailedNtf.code:type_name -> ErrCode
+	11, // 13: ClaimBattleGrantAck.code:type_name -> ErrCode
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_cspb_battle_ack_proto_init() }
@@ -833,7 +1053,7 @@ func file_cspb_battle_ack_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cspb_battle_ack_proto_rawDesc), len(file_cspb_battle_ack_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

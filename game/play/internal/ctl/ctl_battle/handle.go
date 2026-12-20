@@ -7,7 +7,9 @@ import (
 	"github.com/gogu-x/gogs/def"
 	"github.com/gogu-x/gogs/game/battle"
 	"github.com/gogu-x/gogs/game/play/internal/core"
+	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_assets"
 	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
+	"github.com/gogu-x/gogs/game/play/internal/logic/realm"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
@@ -30,10 +32,14 @@ func RegisterEvent(actor *core.PlayerActor) {
 	actor.OnEvent(core.BattleSettled, OnBattleSettled, 0)
 }
 
-// OnCreateBattle 用服务端玩家数据组装爬塔战斗请求并提交给战斗客户端，结果异步回给当前会话。
+// OnCreateBattle 按玩法组装权威战斗请求并提交给战斗客户端，结果异步回给当前会话。
 func OnCreateBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
 	uid := ctx.PlayerID()
-	request, code := combat.BuildTowerRequest(ctx.GetPlayer(), req)
+	build := combat.BuildTowerRequest
+	if req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_REALM || req.GetRealmId() != "" || req.GetRealmPointId() != 0 {
+		build = realm.BuildRequest
+	}
+	request, code := build(ctx.GetPlayer(), req)
 	if code != pb_common.ErrCode_OK {
 		tlog.Log.Error("[ctl_battle/OnCreateBattle] 组装战斗请求失败, pid=%v code=%v", uid, code)
 		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: code})
@@ -114,6 +120,21 @@ func OnBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
 	}
 	tlog.Log.Info("[ctl_battle/OnBattleFinished] 收到玩家战斗结算, pid=%v battleID=%v type=%v outcome=%v units=%v checksum=%v",
 		uid, settlement.BattleID, settlement.BattleType, settlement.Outcome, len(settlement.Units), settlement.Checksum)
+	if settlement.BattleType == pb_battle.BattleType_BATTLE_TYPE_REALM && settlement.Outcome == pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN {
+		ack := realm.Settle(ctx.GetPlayer(), settlement)
+		if ack == nil {
+			// 重复或无效的秘境胜利也不能触发胜利任务。
+			return
+		}
+		if ack.Code != pb_common.ErrCode_OK {
+			tlog.Log.Error("[ctl_battle/OnBattleFinished] 秘境胜利发奖失败, pid=%v battleID=%v realm=%v point=%v code=%v",
+				uid, settlement.BattleID, settlement.RealmID, settlement.RealmPointID, ack.Code)
+			ctx.CastPlayerMsg(uid, ack)
+			return
+		}
+		ctl_assets.PushChanges(ctx)
+		ctx.CastPlayerMsg(uid, ack)
+	}
 	arg := comm.NewArg()
 	arg.Set("settlement", settlement)
 	ctx.Emit(core.BattleSettled, arg)

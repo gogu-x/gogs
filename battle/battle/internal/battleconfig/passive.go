@@ -29,6 +29,12 @@ func (c *Compiler) buildRolePassives(role *pb.Role) ([]engine.ChargeEffectConfig
 			return nil, nil, fmt.Errorf("role id=%s has invalid battle passive id=%d", role.GetRoleId(), id)
 		}
 		switch config.GetTriggerMode() {
+		case glconf.PassiveTriggerJade:
+			special, err := engine.NewJadePassive(id, int64(config.GetTriggerCooldownMS()), config.GetParams())
+			if err != nil {
+				return nil, nil, fmt.Errorf("role id=%s: %w", role.GetRoleId(), err)
+			}
+			synergies = append(synergies, special)
 		case glconf.PassiveTriggerCharge:
 			kind := config.GetEffectType()
 			if seenChargeKinds[kind] {

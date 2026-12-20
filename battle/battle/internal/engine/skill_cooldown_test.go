@@ -7,6 +7,33 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
+// TestRobotActionInterval 验证机器人仍在普攻和主动技能之间共用出手间隔。
+func TestRobotActionInterval(t *testing.T) {
+	setup := testSetup()
+	skill := setup.Units[1].BasicSkill
+	skill.ID = "spell"
+	setup.Units[1].ActiveSkills = []SkillConfig{skill}
+	b, err := NewBattle(setup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ack := guardInput(b, "d", "basic", "a", 1); ack.GetCode() != pb_common.ErrCode_OK || ack.GetReadyMs() != 20 {
+		t.Fatal("机器人普攻应按攻速排期", ack)
+	}
+	b.AdvanceClock(19)
+	if ack := guardInput(b, "d", skill.ID, "a", 2); ack.GetCode() == pb_common.ErrCode_OK || ack.GetReadyMs() != 20 {
+		t.Fatal("机器人不能提前释放主动技", ack)
+	}
+	b.AdvanceClock(20)
+	if ack := guardInput(b, "d", skill.ID, "a", 3); ack.GetCode() != pb_common.ErrCode_OK || ack.GetReadyMs() != 40 ||
+		len(b.Controls()[1].GetSkillReadyMs()) != 0 {
+		t.Fatal("机器人主动技应只占用一次出手机会", ack)
+	}
+	if ack := guardInput(b, "d", "basic", "a", 4); ack.GetCode() == pb_common.ErrCode_OK || ack.GetReadyMs() != 40 {
+		t.Fatal("机器人施法后不能立刻补普攻", ack)
+	}
+}
+
 // TestRobotSkillCooldown 验证机器人选招和实际出手共用冷却终点，举刀时启动冷却。
 func TestRobotSkillCooldown(t *testing.T) {
 	setup := testSetup()
@@ -79,11 +106,16 @@ func TestJoinedSkillCooldown(t *testing.T) {
 	}
 	for i, at := range []int64{4250, 4255} {
 		b.AdvanceClock(at)
-		if guardInput(b, "ally", "gear", "d", uint64(i+3)).GetCode() != pb_common.ErrCode_OK {
-			t.Fatalf("零常规冷却技能在 %d 毫秒应可释放", at)
+		seq := uint64(3 + 2*i)
+		if ack := guardInput(b, "ally", "gear", "d", seq); ack.GetCode() != pb_common.ErrCode_OK || ack.GetReadyMs() != ctl.GetNextReadyMs() {
+			t.Fatalf("零常规冷却技能在 %d 毫秒应可释放且不改动普攻时刻: %v", at, ack)
 		}
-		if ready := b.Controls()[2].GetSkillReadyMs(); len(ready) != 1 || ready["spell"] != 9250 {
-			t.Fatalf("零冷却技能不应影响其他技能的冷却: %v", ready)
+		if ready := b.Controls()[2].GetSkillReadyMs(); len(ready) != 2 || ready["spell"] != 9250 || ready["gear"] != at+5 {
+			t.Fatal("零常规冷却技能只限制自身，不能影响其他技能的冷却", ready)
+		}
+		b.AdvanceClock(at + 4)
+		if guardInput(b, "ally", "gear", "d", seq+1).GetCode() == pb_common.ErrCode_OK {
+			t.Fatal("零常规冷却技能不可在自身攻速间隔内重复施放")
 		}
 	}
 }

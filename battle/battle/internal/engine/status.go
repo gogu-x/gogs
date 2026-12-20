@@ -60,6 +60,9 @@ func (b *Battle) applyStatusFrom(
 	if err := config.Validate(); err != nil {
 		return err
 	}
+	if b.jadeEnabled && jadeControl(config.Kind) && target.aura(jadeImmunity, nil) != nil {
+		return nil
+	}
 	old := b.attackInterval(target)
 	instance := StatusInstance{Config: config, Remaining: config.DurationTurns, SourceID: source.Config.InstanceID, SkillID: skillID, Version: 1}
 	if passive != nil {
@@ -72,13 +75,17 @@ func (b *Battle) applyStatusFrom(
 		}
 		instance.ExpireMs = b.elapsedMS + durationMS
 		for index, previous := range target.Statuses {
-			if previous.Config.DurationMS > 0 && previous.Config.ID == config.ID && previous.SourceID == instance.SourceID {
+			if previous.Config.DurationMS > 0 && previous.Config.ID == config.ID && (previous.SourceID == instance.SourceID || jadeShared(previous, instance)) {
 				instance.InstanceID = previous.InstanceID
 				instance.Version = previous.Version + 1
 				target.Statuses[index] = instance
 				b.scheduleStatus(target, instance)
 				report := b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED, target, instance)
-				passive.record(report)
+				if config.jade != nil {
+					b.jadePrompt(report, config.jade.id)
+				} else {
+					passive.record(report)
+				}
 				b.syncStatusSpeed(target, old, report)
 				b.notifyStatus(source, target, skillID, config.ID)
 				return nil
@@ -102,7 +109,11 @@ func (b *Battle) applyStatusFrom(
 		target.Statuses[index] = instance
 		b.scheduleStatus(target, instance)
 		report = b.emitStatus(pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED, target, instance)
-		passive.record(report)
+		if config.jade != nil {
+			b.jadePrompt(report, config.jade.id)
+		} else {
+			passive.record(report)
+		}
 	}
 	b.syncStatusSpeed(target, old, report)
 	b.notifyStatus(source, target, skillID, config.ID)
@@ -118,11 +129,17 @@ func (b *Battle) scheduleStatus(target *unit, status StatusInstance) {
 	b.scheduleStatusTick(target, status)
 }
 
-// scheduleStatusTick 只安排严格早于到期时刻的周期效果，到期时刻不再跳一次。
+// scheduleStatusTick 只安排严格早于到期时刻的周期任务。魂玉按秒计数的最后一跳由到期任务处理。
 func (b *Battle) scheduleStatusTick(target *unit, status StatusInstance) {
 	interval := status.Config.IntervalMS
 	if interval <= 0 {
 		return
+	}
+	if j := status.Config.jade; j != nil {
+		if j.next <= b.elapsedMS {
+			j.next = b.elapsedMS + interval
+		}
+		interval = j.next - b.elapsedMS
 	}
 	if interval >= status.ExpireMs-b.elapsedMS {
 		return
@@ -144,7 +161,16 @@ func (b *Battle) handleStatusTask(item *timelineItem) {
 	b.action = 0
 	if item.Phase == phaseStatusExpire {
 		if status.ExpireMs == b.elapsedMS {
+			if j := status.Config.jade; j != nil && target.alive() && j.next == b.elapsedMS {
+				b.jadeTick(target, status)
+				if i := target.statusIndex(status.InstanceID); i < 0 || target.Statuses[i].Version != status.Version {
+					return
+				}
+			}
 			b.removeStatus(target, status.InstanceID)
+			if j := status.Config.jade; j != nil && target.alive() {
+				b.jadeExpired(target, j)
+			}
 		}
 		return
 	}
@@ -194,8 +220,18 @@ func setStatusEvent(event *pb.BattleEvent, status StatusInstance) {
 
 // applyPeriodicStatus 按状态策略执行一次周期伤害或治疗。
 func (b *Battle) applyPeriodicStatus(target *unit, status StatusInstance) {
+	if status.Config.jade != nil {
+		b.jadeTick(target, status)
+		return
+	}
 	result := b.strategies.Statuses.Tick(status)
 	if result.Damage > 0 {
+		var broken []*jadeAura
+		if b.jadeEnabled {
+			if src := b.inputs[status.SourceID]; src != nil {
+				result.Damage, broken = b.jadeAbsorb(src.actor, target, result.Damage)
+			}
+		}
 		before := target.HP
 		amount := min(result.Damage, before)
 		target.HP -= amount
@@ -208,8 +244,14 @@ func (b *Battle) applyPeriodicStatus(target *unit, status StatusInstance) {
 		if source := b.inputs[status.SourceID]; source != nil {
 			b.notifyDamage(source.actor, target, status.SkillID, status.Config.ID, amount, false)
 		}
+		for _, shield := range broken {
+			b.jadeShieldEnd(target, shield, true)
+		}
 	}
 	if result.Heal > 0 && target.alive() {
+		if b.jadeEnabled {
+			result.Heal = b.jadeHealingAmount(target, result.Heal)
+		}
 		before := target.HP
 		amount := min(result.Heal, target.Config.MaxHP-before)
 		target.HP += amount

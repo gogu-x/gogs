@@ -2,6 +2,7 @@ package souljade
 
 import (
 	"github.com/gogu-x/gogs/def"
+	"github.com/gogu-x/gogs/game/play/internal/logic/souljade/instance"
 	"github.com/gogu-x/gogs/game/play/internal/logic/task"
 	"github.com/gogu-x/gogs/game/play/internal/player"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
@@ -9,8 +10,22 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
-// fillAffixes 按等级配置的属性池顺序补齐魂玉缺少的词条，返回词条数是否达到配置数量。
+// fillAffixes 只补新解锁的位置，已有的旧版第二格须由玩家主动改选。
 func fillAffixes(item *souljade.Item, level *glconf.SoulJadeLevelCfg) bool {
+	cfg := glconf.GetSoulJadeCfgNoErr(item.GetConfigID())
+	if cfg.GetInnateEffectID() > 0 && len(item.GetAffixes()) == instance.BranchIndex && int(level.GetAffixCount()) > instance.BranchIndex {
+		if item.GetLevel() < instance.BranchLevel || cfg.GetBranchA() == cfg.GetBranchB() ||
+			!instance.IsBranch(cfg, cfg.GetBranchA()) || !instance.IsBranch(cfg, cfg.GetBranchB()) {
+			return false
+		}
+		branch := &souljade.Affix{Attribute: cfg.GetBranchA()}
+		// 旧版首格已洗出本玉分支时原样移入第二格，首格补回本玉主属性，避免重复或覆盖。
+		if first := item.GetAffixes()[0]; instance.IsBranch(cfg, first.GetAttribute()) {
+			branch = first
+			item.ReplaceAffix(0, &souljade.Affix{Attribute: cfg.GetInitialAttribute(), Permille: level.GetNewAffixPermille()})
+		}
+		item.AddAffix(branch)
+	}
 	used := make(map[int32]bool)
 	for _, affix := range item.GetAffixes() {
 		used[affix.GetAttribute()] = true
@@ -38,7 +53,7 @@ func Upgrade(p *player.Player, instanceID string) pb_common.ErrCode {
 	if item == nil {
 		return pb_common.ErrCode_ITEM_NOT_OWNED
 	}
-	if !validItem(item) {
+	if !validItem(item) || item.GetPendingAffix() != nil {
 		return pb_common.ErrCode_INVALID_ITEM_STATE
 	}
 	next := glconf.GetNextSoulJadeLevel(item.GetLevel())

@@ -57,3 +57,19 @@ func (mgr *Mgr) ApplyRefinement(target, material string, affixes []*Affix) {
 	mgr.Item(target).SetAffixes(affixes)
 	delete(mgr.GetItems(), material)
 }
+
+// StageRefinement 扣除材料并暂存待选词条，正在生效的词条不变。
+func (mgr *Mgr) StageRefinement(target, material string, attribute int32, candidate *Affix) {
+	item := mgr.Item(target)
+	item.SetPendingAttribute(attribute)
+	item.SetPendingMaterialID(material)
+	item.SetPendingAffix(candidate)
+	delete(mgr.GetItems(), material)
+}
+
+// ClearPendingRefinement 清除已处理的候选及其原词条编号、材料实例编号。
+func (item *Item) ClearPendingRefinement() {
+	item.SetPendingAttribute(0)
+	item.SetPendingMaterialID("")
+	item.SetPendingAffix(nil)
+}

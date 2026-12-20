@@ -271,10 +271,17 @@ type RefineRoleSoulJadeReq struct {
 	TargetInstanceId string `protobuf:"bytes,2,opt,name=target_instance_id,json=targetInstanceId,proto3" json:"target_instance_id,omitempty"`
 	// 要洗练的词条属性编号
 	Attribute int32 `protobuf:"varint,3,opt,name=attribute,proto3" json:"attribute,omitempty"`
-	// 作为材料消耗的魂玉实例编号
+	// 作为材料消耗的魂玉实例编号。确认结果时传生成该候选时已消耗的实例编号
 	MaterialInstanceId string `protobuf:"bytes,4,opt,name=material_instance_id,json=materialInstanceId,proto3" json:"material_instance_id,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// 选择本玉第二格的分支词条编号，非零时不消耗材料，必须指定当前词条且 pool 为 0
+	BranchId int32 `protobuf:"varint,5,opt,name=branch_id,json=branchId,proto3" json:"branch_id,omitempty"`
+	// 普通洗练范围，0 为当前格全部候选，1 为属性，2 为单人可用特效，3 为组队特效
+	Pool int32 `protobuf:"varint,6,opt,name=pool,proto3" json:"pool,omitempty"`
+	// 0 兼容直接洗练或切换分支，1 消耗材料产生候选，2 采用候选，3 保留原词条
+	// 2、3 的 attribute 传原词条编号，branch_id 和 pool 都为 0，不再次消耗材料
+	RefineAction  int32 `protobuf:"varint,7,opt,name=refine_action,json=refineAction,proto3" json:"refine_action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RefineRoleSoulJadeReq) Reset() {
@@ -356,6 +363,27 @@ func (x *RefineRoleSoulJadeReq) GetMaterialInstanceId() string {
 	return ""
 }
 
+func (x *RefineRoleSoulJadeReq) GetBranchId() int32 {
+	if x != nil {
+		return x.BranchId
+	}
+	return 0
+}
+
+func (x *RefineRoleSoulJadeReq) GetPool() int32 {
+	if x != nil {
+		return x.Pool
+	}
+	return 0
+}
+
+func (x *RefineRoleSoulJadeReq) GetRefineAction() int32 {
+	if x != nil {
+		return x.RefineAction
+	}
+	return 0
+}
+
 var File_cspb_souljade_req_proto protoreflect.FileDescriptor
 
 const file_cspb_souljade_req_proto_rawDesc = "" +
@@ -383,7 +411,7 @@ const file_cspb_souljade_req_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\x04R\trequestId\x12\x1f\n" +
 	"\vinstance_id\x18\x02 \x01(\tR\n" +
-	"instanceId\"\x80\x02\n" +
+	"instanceId\"\xd6\x02\n" +
 	"\x15RefineRoleSoulJadeReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
@@ -392,7 +420,10 @@ const file_cspb_souljade_req_proto_rawDesc = "" +
 	"request_id\x18\x01 \x01(\x04R\trequestId\x12,\n" +
 	"\x12target_instance_id\x18\x02 \x01(\tR\x10targetInstanceId\x12\x1c\n" +
 	"\tattribute\x18\x03 \x01(\x05R\tattribute\x120\n" +
-	"\x14material_instance_id\x18\x04 \x01(\tR\x12materialInstanceIdB,Z*github.com/gogu-x/gogs/pb/cspb/pb_souljadeb\x06proto3"
+	"\x14material_instance_id\x18\x04 \x01(\tR\x12materialInstanceId\x12\x1b\n" +
+	"\tbranch_id\x18\x05 \x01(\x05R\bbranchId\x12\x12\n" +
+	"\x04pool\x18\x06 \x01(\x05R\x04pool\x12#\n" +
+	"\rrefine_action\x18\a \x01(\x05R\frefineActionB,Z*github.com/gogu-x/gogs/pb/cspb/pb_souljadeb\x06proto3"
 
 var (
 	file_cspb_souljade_req_proto_rawDescOnce sync.Once

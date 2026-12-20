@@ -16,7 +16,6 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_guild"
 	"github.com/gogu-x/tree"
 	"github.com/gogu-x/tree/comm"
-	"github.com/gogu-x/tree/db/mongorpc"
 )
 
 // recorderActor 把收到的消息转发到通道，用于模拟会话代理或游戏网关。
@@ -57,7 +56,8 @@ func (r *recorderActor) HandleMessage(ctx tree.Context, m interface{}) {
 		}
 		return
 	}
-	if _, ok := m.(*mongorpc.FindOne); ok {
+	// 数据库读写都交给测试控制回执时机。
+	if r.name == def.Mongo && ctx.RequestEnvelope() != nil {
 		r.received <- ctx.RequestEnvelope()
 		return
 	}

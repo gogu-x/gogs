@@ -45,7 +45,10 @@ type StartBattleReq struct {
 	// 玩法服提供的额外初始成员；客户端填写的名单会被 Game 丢弃。
 	InitialMembers []*InitialBattleMember `protobuf:"bytes,11,rep,name=initial_members,json=initialMembers,proto3" json:"initial_members,omitempty"`
 	// 加入指定开放战斗，由游戏服提供本人的权威角色。
-	JoinBattleId  string `protobuf:"bytes,9,opt,name=join_battle_id,json=joinBattleId,proto3" json:"join_battle_id,omitempty"`
+	JoinBattleId string `protobuf:"bytes,9,opt,name=join_battle_id,json=joinBattleId,proto3" json:"join_battle_id,omitempty"`
+	// 秘境入口与怪物点必须同时指定，由 Game 校验后选取怪物组。
+	RealmId       string `protobuf:"bytes,12,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
+	RealmPointId  int32  `protobuf:"varint,13,opt,name=realm_point_id,json=realmPointId,proto3" json:"realm_point_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -164,6 +167,173 @@ func (x *StartBattleReq) GetJoinBattleId() string {
 	return ""
 }
 
+func (x *StartBattleReq) GetRealmId() string {
+	if x != nil {
+		return x.RealmId
+	}
+	return ""
+}
+
+func (x *StartBattleReq) GetRealmPointId() int32 {
+	if x != nil {
+		return x.RealmPointId
+	}
+	return 0
+}
+
+type GetRealmMapReq struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	UID       uint64                 `protobuf:"varint,101,opt,name=uID,proto3" json:"uID,omitempty"`
+	ServerID  uint32                 `protobuf:"varint,102,opt,name=serverID,proto3" json:"serverID,omitempty"`
+	SessionID string                 `protobuf:"bytes,103,opt,name=sessionID,proto3" json:"sessionID,omitempty"`
+	RealmId   string                 `protobuf:"bytes,1,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
+	// 世界地图请求各入口解锁状态和进度，无需指定入口。
+	Overview      bool `protobuf:"varint,2,opt,name=overview,proto3" json:"overview,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRealmMapReq) Reset() {
+	*x = GetRealmMapReq{}
+	mi := &file_cspb_battle_req_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRealmMapReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRealmMapReq) ProtoMessage() {}
+
+func (x *GetRealmMapReq) ProtoReflect() protoreflect.Message {
+	mi := &file_cspb_battle_req_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRealmMapReq.ProtoReflect.Descriptor instead.
+func (*GetRealmMapReq) Descriptor() ([]byte, []int) {
+	return file_cspb_battle_req_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetRealmMapReq) GetUID() uint64 {
+	if x != nil {
+		return x.UID
+	}
+	return 0
+}
+
+func (x *GetRealmMapReq) GetServerID() uint32 {
+	if x != nil {
+		return x.ServerID
+	}
+	return 0
+}
+
+func (x *GetRealmMapReq) GetSessionID() string {
+	if x != nil {
+		return x.SessionID
+	}
+	return ""
+}
+
+func (x *GetRealmMapReq) GetRealmId() string {
+	if x != nil {
+		return x.RealmId
+	}
+	return ""
+}
+
+func (x *GetRealmMapReq) GetOverview() bool {
+	if x != nil {
+		return x.Overview
+	}
+	return false
+}
+
+type ClaimRealmChestReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UID           uint64                 `protobuf:"varint,101,opt,name=uID,proto3" json:"uID,omitempty"`
+	ServerID      uint32                 `protobuf:"varint,102,opt,name=serverID,proto3" json:"serverID,omitempty"`
+	SessionID     string                 `protobuf:"bytes,103,opt,name=sessionID,proto3" json:"sessionID,omitempty"`
+	RealmId       string                 `protobuf:"bytes,1,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
+	PointId       int32                  `protobuf:"varint,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimRealmChestReq) Reset() {
+	*x = ClaimRealmChestReq{}
+	mi := &file_cspb_battle_req_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimRealmChestReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimRealmChestReq) ProtoMessage() {}
+
+func (x *ClaimRealmChestReq) ProtoReflect() protoreflect.Message {
+	mi := &file_cspb_battle_req_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimRealmChestReq.ProtoReflect.Descriptor instead.
+func (*ClaimRealmChestReq) Descriptor() ([]byte, []int) {
+	return file_cspb_battle_req_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ClaimRealmChestReq) GetUID() uint64 {
+	if x != nil {
+		return x.UID
+	}
+	return 0
+}
+
+func (x *ClaimRealmChestReq) GetServerID() uint32 {
+	if x != nil {
+		return x.ServerID
+	}
+	return 0
+}
+
+func (x *ClaimRealmChestReq) GetSessionID() string {
+	if x != nil {
+		return x.SessionID
+	}
+	return ""
+}
+
+func (x *ClaimRealmChestReq) GetRealmId() string {
+	if x != nil {
+		return x.RealmId
+	}
+	return ""
+}
+
+func (x *ClaimRealmChestReq) GetPointId() int32 {
+	if x != nil {
+		return x.PointId
+	}
+	return 0
+}
+
 // 动作序号在本场、同一单位内单调递增。
 type BattleInputReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -181,7 +351,7 @@ type BattleInputReq struct {
 
 func (x *BattleInputReq) Reset() {
 	*x = BattleInputReq{}
-	mi := &file_cspb_battle_req_proto_msgTypes[1]
+	mi := &file_cspb_battle_req_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -193,7 +363,7 @@ func (x *BattleInputReq) String() string {
 func (*BattleInputReq) ProtoMessage() {}
 
 func (x *BattleInputReq) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_req_proto_msgTypes[1]
+	mi := &file_cspb_battle_req_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -206,7 +376,7 @@ func (x *BattleInputReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleInputReq.ProtoReflect.Descriptor instead.
 func (*BattleInputReq) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_req_proto_rawDescGZIP(), []int{1}
+	return file_cspb_battle_req_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *BattleInputReq) GetUID() uint64 {
@@ -278,7 +448,7 @@ type InitialBattleMember struct {
 
 func (x *InitialBattleMember) Reset() {
 	*x = InitialBattleMember{}
-	mi := &file_cspb_battle_req_proto_msgTypes[2]
+	mi := &file_cspb_battle_req_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -290,7 +460,7 @@ func (x *InitialBattleMember) String() string {
 func (*InitialBattleMember) ProtoMessage() {}
 
 func (x *InitialBattleMember) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_req_proto_msgTypes[2]
+	mi := &file_cspb_battle_req_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -303,7 +473,7 @@ func (x *InitialBattleMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitialBattleMember.ProtoReflect.Descriptor instead.
 func (*InitialBattleMember) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_req_proto_rawDescGZIP(), []int{2}
+	return file_cspb_battle_req_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *InitialBattleMember) GetUid() uint64 {
@@ -349,7 +519,7 @@ type ClaimBattleGrantReq struct {
 
 func (x *ClaimBattleGrantReq) Reset() {
 	*x = ClaimBattleGrantReq{}
-	mi := &file_cspb_battle_req_proto_msgTypes[3]
+	mi := &file_cspb_battle_req_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +531,7 @@ func (x *ClaimBattleGrantReq) String() string {
 func (*ClaimBattleGrantReq) ProtoMessage() {}
 
 func (x *ClaimBattleGrantReq) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_req_proto_msgTypes[3]
+	mi := &file_cspb_battle_req_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,7 +544,7 @@ func (x *ClaimBattleGrantReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimBattleGrantReq.ProtoReflect.Descriptor instead.
 func (*ClaimBattleGrantReq) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_req_proto_rawDescGZIP(), []int{3}
+	return file_cspb_battle_req_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ClaimBattleGrantReq) GetUID() uint64 {
@@ -423,7 +593,7 @@ var File_cspb_battle_req_proto protoreflect.FileDescriptor
 
 const file_cspb_battle_req_proto_rawDesc = "" +
 	"\n" +
-	"\x15cspb/battle/req.proto\x1a\x18cspb/battle/struct.proto\"\x81\x04\n" +
+	"\x15cspb/battle/req.proto\x1a\x18cspb/battle/struct.proto\"\xc2\x04\n" +
 	"\x0eStartBattleReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
@@ -440,7 +610,21 @@ const file_cspb_battle_req_proto_rawDesc = "" +
 	"allow_join\x18\n" +
 	" \x01(\bR\tallowJoin\x12=\n" +
 	"\x0finitial_members\x18\v \x03(\v2\x14.InitialBattleMemberR\x0einitialMembers\x12$\n" +
-	"\x0ejoin_battle_id\x18\t \x01(\tR\fjoinBattleIdJ\x04\b\b\x10\tJ\x04\b\a\x10\bR\vinteractive\"\xe6\x01\n" +
+	"\x0ejoin_battle_id\x18\t \x01(\tR\fjoinBattleId\x12\x19\n" +
+	"\brealm_id\x18\f \x01(\tR\arealmId\x12$\n" +
+	"\x0erealm_point_id\x18\r \x01(\x05R\frealmPointIdJ\x04\b\b\x10\tJ\x04\b\a\x10\bR\vinteractive\"\x93\x01\n" +
+	"\x0eGetRealmMapReq\x12\x10\n" +
+	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
+	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
+	"\tsessionID\x18g \x01(\tR\tsessionID\x12\x19\n" +
+	"\brealm_id\x18\x01 \x01(\tR\arealmId\x12\x1a\n" +
+	"\boverview\x18\x02 \x01(\bR\boverview\"\x96\x01\n" +
+	"\x12ClaimRealmChestReq\x12\x10\n" +
+	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
+	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
+	"\tsessionID\x18g \x01(\tR\tsessionID\x12\x19\n" +
+	"\brealm_id\x18\x01 \x01(\tR\arealmId\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\x05R\apointId\"\xe6\x01\n" +
 	"\x0eBattleInputReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
@@ -475,21 +659,23 @@ func file_cspb_battle_req_proto_rawDescGZIP() []byte {
 	return file_cspb_battle_req_proto_rawDescData
 }
 
-var file_cspb_battle_req_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_cspb_battle_req_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_cspb_battle_req_proto_goTypes = []any{
 	(*StartBattleReq)(nil),      // 0: StartBattleReq
-	(*BattleInputReq)(nil),      // 1: BattleInputReq
-	(*InitialBattleMember)(nil), // 2: InitialBattleMember
-	(*ClaimBattleGrantReq)(nil), // 3: ClaimBattleGrantReq
-	(BattleType)(0),             // 4: BattleType
-	(*Role)(nil),                // 5: Role
+	(*GetRealmMapReq)(nil),      // 1: GetRealmMapReq
+	(*ClaimRealmChestReq)(nil),  // 2: ClaimRealmChestReq
+	(*BattleInputReq)(nil),      // 3: BattleInputReq
+	(*InitialBattleMember)(nil), // 4: InitialBattleMember
+	(*ClaimBattleGrantReq)(nil), // 5: ClaimBattleGrantReq
+	(BattleType)(0),             // 6: BattleType
+	(*Role)(nil),                // 7: Role
 }
 var file_cspb_battle_req_proto_depIdxs = []int32{
-	4, // 0: StartBattleReq.battle_type:type_name -> BattleType
-	5, // 1: StartBattleReq.attacker_roles:type_name -> Role
-	5, // 2: StartBattleReq.defender_roles:type_name -> Role
-	2, // 3: StartBattleReq.initial_members:type_name -> InitialBattleMember
-	5, // 4: InitialBattleMember.role:type_name -> Role
+	6, // 0: StartBattleReq.battle_type:type_name -> BattleType
+	7, // 1: StartBattleReq.attacker_roles:type_name -> Role
+	7, // 2: StartBattleReq.defender_roles:type_name -> Role
+	4, // 3: StartBattleReq.initial_members:type_name -> InitialBattleMember
+	7, // 4: InitialBattleMember.role:type_name -> Role
 	5, // [5:5] is the sub-list for method output_type
 	5, // [5:5] is the sub-list for method input_type
 	5, // [5:5] is the sub-list for extension type_name
@@ -509,7 +695,7 @@ func file_cspb_battle_req_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cspb_battle_req_proto_rawDesc), len(file_cspb_battle_req_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

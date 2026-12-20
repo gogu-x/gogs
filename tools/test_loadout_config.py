@@ -63,6 +63,26 @@ class LoadoutConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(VALIDATOR.ConfigError, "permille BuffCfg"):
             self.validate()
 
+    def test_soul_jade_innate_cannot_be_rolled(self):
+        self.change("SoulJadeEffectAffixCfg", 1001, "pool", "1")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "innate effects cannot enter"):
+            self.validate()
+
+    def test_soul_jade_rejects_foreign_branch(self):
+        self.change("SoulJadeCfg", 5001, "branch_a", "1203")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "invalid branch"):
+            self.validate()
+
+    def test_soul_jade_rejects_duplicate_branch(self):
+        self.change("SoulJadeCfg", 5001, "branch_b", "1201")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "invalid branch"):
+            self.validate()
+
+    def test_soul_jade_innate_must_be_unique(self):
+        self.change("SoulJadeCfg", 5002, "innate_effect_id", "1101")
+        with self.assertRaisesRegex(VALIDATOR.ConfigError, "invalid innate effect"):
+            self.validate()
+
     def test_talent_cycle(self):
         self.change("TalentNodeCfg", 1, "parent_id", "4")
         with self.assertRaisesRegex(VALIDATOR.ConfigError, "cyclic prerequisite"):

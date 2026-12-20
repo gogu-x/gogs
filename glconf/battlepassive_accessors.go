@@ -15,6 +15,8 @@ const (
 	PassiveTriggerReact int32 = 3
 	// PassiveTriggerEvent 表示按战斗事件和单位关系触发的被动模式。
 	PassiveTriggerEvent int32 = 4
+	// PassiveTriggerJade 表示按被动编号绑定魂玉的独立战斗机制。
+	PassiveTriggerJade int32 = 5
 )
 
 // 战斗事件编号与 BattlePassiveCfg.TriggerEvent 保持一致。
@@ -220,10 +222,38 @@ func (cfg *BattlePassiveCfg) GetHealBasis() int32 {
 	return cfg.HealBasis
 }
 
+// GetParams 返回魂玉专属机制的只读参数，顺序见战斗被动表。
+func (cfg *BattlePassiveCfg) GetParams() []int32 {
+	if cfg == nil {
+		return nil
+	}
+	return cfg.Params
+}
+
+// validJadePassive 只接受已实现的专属、分支和联动，参数数量由 Battle 的处理器校验。
+func validJadePassive(cfg *BattlePassiveCfg) bool {
+	id := cfg.GetCfgID()
+	if cfg.TriggerCooldownMS < 0 || cfg.TriggerEvent != 0 || cfg.TriggerRelation != 0 ||
+		cfg.TriggerChancePermille != 0 || cfg.HealBasis != 0 {
+		return false
+	}
+	for _, n := range cfg.GetParams() {
+		if n <= 0 {
+			return false
+		}
+	}
+	return (id >= 1101 && id <= 1106) || id == 1108 || (id >= 1110 && id <= 1120) ||
+		(id >= 1201 && id <= 1212) || id == 1215 || id == 1216 ||
+		(id >= 1219 && id <= 1240) || (id >= 2101 && id <= 2114)
+}
+
 // ValidBattlePassiveCfg 校验通用战斗被动配置是否可用。
 func ValidBattlePassiveCfg(cfg *BattlePassiveCfg) bool {
 	if cfg == nil || cfg.GetCfgID() <= 0 {
 		return false
+	}
+	if cfg.TriggerMode == PassiveTriggerJade {
+		return validJadePassive(cfg)
 	}
 	if cfg.TriggerMode == PassiveTriggerEvent {
 		return validPassiveEvent(cfg)

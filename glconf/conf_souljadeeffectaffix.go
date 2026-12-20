@@ -17,6 +17,7 @@ type SoulJadeEffectAffixCfg struct {
 	Name       string `bson:"name"`        // 词条名称
 	PassiveID  int32  `bson:"passive_id"`  // 引用的通用战斗被动 ID，对应 BattlePassiveCfg.id
 	RollWeight int32  `bson:"roll_weight"` // 与基础属性词条共同洗练时的相对权重
+	Pool       int32  `bson:"pool"`        // 1 通用单人，2 通用组队，3 专属分支，4 兼容旧词条。3 和 4 不进入随机池
 }
 
 func loadSoulJadeEffectAffixCfg(dbURI, dbName, confName string) (*CsvConf, error) {

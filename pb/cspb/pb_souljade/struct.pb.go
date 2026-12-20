@@ -103,8 +103,14 @@ type SoulJadeItem struct {
 	IconKey string `protobuf:"bytes,10,opt,name=icon_key,json=iconKey,proto3" json:"icon_key,omitempty"`
 	// 当前等级可重铸出的属性（含效果词条）。
 	RefineAttributes []int32 `protobuf:"varint,11,rep,packed,name=refine_attributes,json=refineAttributes,proto3" json:"refine_attributes,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 待确认洗练的原词条编号，确认前仍按 affixes 生效
+	PendingAttribute int32 `protobuf:"varint,12,opt,name=pending_attribute,json=pendingAttribute,proto3" json:"pending_attribute,omitempty"`
+	// 已消耗的材料实例编号，确认时用于匹配本次结果
+	PendingMaterialId string `protobuf:"bytes,13,opt,name=pending_material_id,json=pendingMaterialId,proto3" json:"pending_material_id,omitempty"`
+	// 待确认的新词条，没有待确认洗练时为空
+	PendingAffix  *SoulJadeAffix `protobuf:"bytes,14,opt,name=pending_affix,json=pendingAffix,proto3" json:"pending_affix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SoulJadeItem) Reset() {
@@ -210,6 +216,27 @@ func (x *SoulJadeItem) GetIconKey() string {
 func (x *SoulJadeItem) GetRefineAttributes() []int32 {
 	if x != nil {
 		return x.RefineAttributes
+	}
+	return nil
+}
+
+func (x *SoulJadeItem) GetPendingAttribute() int32 {
+	if x != nil {
+		return x.PendingAttribute
+	}
+	return 0
+}
+
+func (x *SoulJadeItem) GetPendingMaterialId() string {
+	if x != nil {
+		return x.PendingMaterialId
+	}
+	return ""
+}
+
+func (x *SoulJadeItem) GetPendingAffix() *SoulJadeAffix {
+	if x != nil {
+		return x.PendingAffix
 	}
 	return nil
 }
@@ -349,7 +376,7 @@ const file_cspb_souljade_struct_proto_rawDesc = "" +
 	"\x1acspb/souljade/struct.proto\x1a\x18cspb/common/struct.proto\"I\n" +
 	"\rSoulJadeAffix\x12\x1c\n" +
 	"\tattribute\x18\x01 \x01(\x05R\tattribute\x12\x1a\n" +
-	"\bpermille\x18\x02 \x01(\x05R\bpermille\"\xe1\x02\n" +
+	"\bpermille\x18\x02 \x01(\x05R\bpermille\"\xf3\x03\n" +
 	"\fSoulJadeItem\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
 	"instanceId\x12\x1b\n" +
@@ -364,7 +391,10 @@ const file_cspb_souljade_struct_proto_rawDesc = "" +
 	"\x06rarity\x18\t \x01(\tR\x06rarity\x12\x19\n" +
 	"\bicon_key\x18\n" +
 	" \x01(\tR\aiconKey\x12+\n" +
-	"\x11refine_attributes\x18\v \x03(\x05R\x10refineAttributes\"C\n" +
+	"\x11refine_attributes\x18\v \x03(\x05R\x10refineAttributes\x12+\n" +
+	"\x11pending_attribute\x18\f \x01(\x05R\x10pendingAttribute\x12.\n" +
+	"\x13pending_material_id\x18\r \x01(\tR\x11pendingMaterialId\x123\n" +
+	"\rpending_affix\x18\x0e \x01(\v2\x0e.SoulJadeAffixR\fpendingAffix\"C\n" +
 	"\fSoulJadeSlot\x12\x12\n" +
 	"\x04slot\x18\x01 \x01(\x05R\x04slot\x12\x1f\n" +
 	"\vinstance_id\x18\x02 \x01(\tR\n" +
@@ -398,14 +428,15 @@ var file_cspb_souljade_struct_proto_goTypes = []any{
 }
 var file_cspb_souljade_struct_proto_depIdxs = []int32{
 	0, // 0: SoulJadeItem.affixes:type_name -> SoulJadeAffix
-	1, // 1: RoleSoulJadeData.items:type_name -> SoulJadeItem
-	2, // 2: RoleSoulJadeData.slots:type_name -> SoulJadeSlot
-	4, // 3: RoleSoulJadeData.buffs:type_name -> BuffValue
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0, // 1: SoulJadeItem.pending_affix:type_name -> SoulJadeAffix
+	1, // 2: RoleSoulJadeData.items:type_name -> SoulJadeItem
+	2, // 3: RoleSoulJadeData.slots:type_name -> SoulJadeSlot
+	4, // 4: RoleSoulJadeData.buffs:type_name -> BuffValue
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_cspb_souljade_struct_proto_init() }

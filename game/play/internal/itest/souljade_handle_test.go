@@ -1,6 +1,7 @@
 package itest
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -8,7 +9,9 @@ import (
 	playinternal "github.com/gogu-x/gogs/game/play/internal"
 	"github.com/gogu-x/gogs/game/play/internal/core"
 	"github.com/gogu-x/gogs/game/play/internal/logic"
+	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
 	jadelogic "github.com/gogu-x/gogs/game/play/internal/logic/souljade"
+	"github.com/gogu-x/gogs/game/play/internal/player/role"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/ipb"
@@ -113,5 +116,69 @@ func TestUpgradeWithZeroCost(t *testing.T) {
 	p.GetSoulJadeMgr().AddItem(item)
 	if code := jadelogic.Upgrade(p, item.GetID()); code != pb_common.ErrCode_OK || item.GetLevel() != 2 {
 		t.Fatalf("免费升级失败: code=%v level=%v", code, item.GetLevel())
+	}
+}
+
+// TestSoulJadeBranchAndPoolRequests 验证分支选择和组队洗练从玩家路由传到背包及下一场战斗快照。
+func TestSoulJadeBranchAndPoolRequests(t *testing.T) {
+	installCombatSnapshotConfig(t)
+	for _, err := range []error{
+		glconf.SetSoulJadeCfgForTest([]*glconf.SoulJadeCfg{{CfgID: 5001, InnateEffectID: 1101, BranchA: 1201, BranchB: 1202}}),
+		glconf.SetBattlePassiveCfgForTest([]*glconf.BattlePassiveCfg{
+			{CfgID: 1101, TriggerMode: glconf.PassiveTriggerJade, TriggerCooldownMS: 5000, Params: []int32{4, 8, 3000}},
+			{CfgID: 1201, TriggerMode: glconf.PassiveTriggerJade, SourcePassiveIDs: []int32{1101}, Params: []int32{14, 2000}},
+			{CfgID: 1202, TriggerMode: glconf.PassiveTriggerJade, SourcePassiveIDs: []int32{1101}, Params: []int32{2}},
+			{CfgID: 2103, TriggerMode: glconf.PassiveTriggerJade, TriggerCooldownMS: 5000, Params: []int32{3000, 400}},
+		}),
+		glconf.SetSoulJadeEffectAffixCfgForTest([]*glconf.SoulJadeEffectAffixCfg{
+			{CfgID: 1201, PassiveID: 1201, RollWeight: 1, Pool: glconf.SoulJadePoolBranch},
+			{CfgID: 1202, PassiveID: 1202, RollWeight: 1, Pool: glconf.SoulJadePoolBranch},
+			{CfgID: 2103, PassiveID: 2103, RollWeight: 1, Pool: glconf.SoulJadePoolTeam},
+		}),
+		glconf.SetSoulJadeLevelCfgForTest([]*glconf.SoulJadeLevelCfg{
+			glconf.GetValidSoulJadeLevel(1),
+			{CfgID: 10, AffixCount: 3, NewAffixPermille: 30, RefineMinPermille: 28, RefineMaxPermille: 36, AllowedAttributes: []int32{102, 202, 302}},
+		}),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := logic.NewPlayerData(testUID)
+	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1})
+	mgr := p.GetSoulJadeMgr()
+	mgr.AddItem(&souljade.Item{ID: "a", ConfigID: 5001, Level: 10, Affixes: []*souljade.Affix{
+		{Attribute: 202, Permille: 30}, {Attribute: 1201}, {Attribute: 302, Permille: 30},
+	}})
+	mgr.AddItem(&souljade.Item{ID: "m", ConfigID: 5001, Level: 1, Affixes: []*souljade.Affix{{Attribute: 202, Permille: 10}}})
+	mgr.SetSlot(1, "a")
+	h := newPlayerHarness(t, p)
+	branch := h.send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, RequestId: 7, TargetInstanceId: "a", Attribute: 1201, BranchId: 1202}).(*pb_souljade.RefineRoleSoulJadeAck)
+	if branch.GetCode() != pb_common.ErrCode_OK || branch.GetRequestId() != 7 || len(branch.GetData().GetItems()) != 2 ||
+		branch.GetData().GetItems()[0].GetAffixes()[1].GetAttribute() != 1202 {
+		t.Fatalf("分支选择回包错误 %v", branch)
+	}
+	team := h.send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, RequestId: 8, TargetInstanceId: "a", Attribute: 302, MaterialInstanceId: "m", Pool: 3, RefineAction: 1}).(*pb_souljade.RefineRoleSoulJadeAck)
+	if team.GetCode() != pb_common.ErrCode_OK || team.GetRequestId() != 8 || len(team.GetData().GetItems()) != 1 ||
+		team.GetData().GetItems()[0].GetAffixes()[2].GetAttribute() != 302 || team.GetData().GetItems()[0].GetPendingAffix().GetAttribute() != 2103 {
+		t.Fatalf("组队洗练回包错误 %v", team)
+	}
+	if snapshot, code := combat.BuildRole(p.DeepCopy()); code != pb_common.ErrCode_OK ||
+		!slices.Equal(snapshot.GetPassiveIds(), []int32{1101, 1202}) || buffValues(snapshot.GetBuffs())[302] != 30 {
+		t.Fatalf("确认前不应替换原属性 %v %v", code, snapshot)
+	}
+	query := h.send(&pb_souljade.GetRoleSoulJadeReq{UID: testUID, RequestId: 10}).(*pb_souljade.GetRoleSoulJadeAck)
+	pending := query.GetData().GetItems()[0]
+	if pending.GetPendingMaterialId() != "m" || pending.GetPendingAttribute() != 302 || pending.GetPendingAffix().GetAttribute() != 2103 {
+		t.Fatalf("重新拉取魂玉数据丢失待确认候选 %v", query)
+	}
+	confirm := h.send(&pb_souljade.RefineRoleSoulJadeReq{UID: testUID, RequestId: 9, TargetInstanceId: "a", Attribute: 302, MaterialInstanceId: "m", RefineAction: 2}).(*pb_souljade.RefineRoleSoulJadeAck)
+	if confirm.GetCode() != pb_common.ErrCode_OK || confirm.GetRequestId() != 9 || len(confirm.GetData().GetItems()) != 1 ||
+		confirm.GetData().GetItems()[0].GetPendingAffix() != nil || confirm.GetData().GetItems()[0].GetAffixes()[2].GetAttribute() != 2103 {
+		t.Fatalf("组队洗练确认错误 %v", confirm)
+	}
+	if snapshot, code := combat.BuildRole(p.DeepCopy()); code != pb_common.ErrCode_OK ||
+		!slices.Equal(snapshot.GetPassiveIds(), []int32{1101, 1202, 2103}) {
+		t.Fatalf("开战快照被动错误 %v %v", code, snapshot)
 	}
 }

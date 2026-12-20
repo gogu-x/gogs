@@ -42,6 +42,8 @@ type Player struct {
 
 	GMReceipts map[string]GMReceipt `bson:"gm_receipts,omitempty"` // 已成功执行的玩家 GM 写指令回执。
 
+	Realms map[string]*RealmProgress `bson:"realms,omitempty"` // 每个秘境入口独立保存击杀和开箱进度。
+
 	// +deepcopy-gen:reset
 	TaskCenter *task.Center `bson:"-"` // TaskCenter 是任务中心运行期数据，挂载全部任务系统组件，不存盘，加载时由 task.Open 重建，存盘快照中置空。
 

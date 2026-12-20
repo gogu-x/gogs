@@ -38,6 +38,8 @@ const (
 	BattleType_BATTLE_TYPE_STORY BattleType = 4
 	// 测试战斗
 	BattleType_BATTLE_TYPE_TEST BattleType = 5
+	// 秘境探索，胜负按入口和怪物点独立结算。
+	BattleType_BATTLE_TYPE_REALM BattleType = 6
 )
 
 // Enum value maps for BattleType.
@@ -49,6 +51,7 @@ var (
 		3: "BATTLE_TYPE_BOSS",
 		4: "BATTLE_TYPE_STORY",
 		5: "BATTLE_TYPE_TEST",
+		6: "BATTLE_TYPE_REALM",
 	}
 	BattleType_value = map[string]int32{
 		"BATTLE_TYPE_UNSPECIFIED": 0,
@@ -57,6 +60,7 @@ var (
 		"BATTLE_TYPE_BOSS":        3,
 		"BATTLE_TYPE_STORY":       4,
 		"BATTLE_TYPE_TEST":        5,
+		"BATTLE_TYPE_REALM":       6,
 	}
 )
 
@@ -546,6 +550,125 @@ func (BattleEventReason) EnumDescriptor() ([]byte, []int) {
 	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{7}
 }
 
+// 秘境已探明的点。坐标以地图左上为原点，宽高均为 1024。
+type RealmMapPoint struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int32                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	X     int32                  `protobuf:"varint,2,opt,name=x,proto3" json:"x,omitempty"`
+	Y     int32                  `protobuf:"varint,3,opt,name=y,proto3" json:"y,omitempty"`
+	// 怪物组第一站位的配置编号，用与战斗相同的规则选择头像。
+	MonsterId int32 `protobuf:"varint,4,opt,name=monster_id,json=monsterId,proto3" json:"monster_id,omitempty"`
+	Chest     bool  `protobuf:"varint,5,opt,name=chest,proto3" json:"chest,omitempty"`
+	Boss      bool  `protobuf:"varint,6,opt,name=boss,proto3" json:"boss,omitempty"`
+	// 已击杀的坐标仅用于驱散迷雾，不显示也不可挑战。
+	Cleared       bool   `protobuf:"varint,7,opt,name=cleared,proto3" json:"cleared,omitempty"`
+	Name          string `protobuf:"bytes,8,opt,name=name,proto3" json:"name,omitempty"`
+	RewardId      int32  `protobuf:"varint,9,opt,name=reward_id,json=rewardId,proto3" json:"reward_id,omitempty"`
+	RewardCount   int64  `protobuf:"varint,10,opt,name=reward_count,json=rewardCount,proto3" json:"reward_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RealmMapPoint) Reset() {
+	*x = RealmMapPoint{}
+	mi := &file_cspb_battle_struct_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealmMapPoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealmMapPoint) ProtoMessage() {}
+
+func (x *RealmMapPoint) ProtoReflect() protoreflect.Message {
+	mi := &file_cspb_battle_struct_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealmMapPoint.ProtoReflect.Descriptor instead.
+func (*RealmMapPoint) Descriptor() ([]byte, []int) {
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *RealmMapPoint) GetId() int32 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *RealmMapPoint) GetX() int32 {
+	if x != nil {
+		return x.X
+	}
+	return 0
+}
+
+func (x *RealmMapPoint) GetY() int32 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
+func (x *RealmMapPoint) GetMonsterId() int32 {
+	if x != nil {
+		return x.MonsterId
+	}
+	return 0
+}
+
+func (x *RealmMapPoint) GetChest() bool {
+	if x != nil {
+		return x.Chest
+	}
+	return false
+}
+
+func (x *RealmMapPoint) GetBoss() bool {
+	if x != nil {
+		return x.Boss
+	}
+	return false
+}
+
+func (x *RealmMapPoint) GetCleared() bool {
+	if x != nil {
+		return x.Cleared
+	}
+	return false
+}
+
+func (x *RealmMapPoint) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RealmMapPoint) GetRewardId() int32 {
+	if x != nil {
+		return x.RewardId
+	}
+	return 0
+}
+
+func (x *RealmMapPoint) GetRewardCount() int64 {
+	if x != nil {
+		return x.RewardCount
+	}
+	return 0
+}
+
 // 角色携带的技能成长快照
 type RoleSkill struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -559,7 +682,7 @@ type RoleSkill struct {
 
 func (x *RoleSkill) Reset() {
 	*x = RoleSkill{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[0]
+	mi := &file_cspb_battle_struct_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -571,7 +694,7 @@ func (x *RoleSkill) String() string {
 func (*RoleSkill) ProtoMessage() {}
 
 func (x *RoleSkill) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[0]
+	mi := &file_cspb_battle_struct_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -584,7 +707,7 @@ func (x *RoleSkill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleSkill.ProtoReflect.Descriptor instead.
 func (*RoleSkill) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{0}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *RoleSkill) GetSkillConfigId() int32 {
@@ -618,7 +741,7 @@ type RoleEquip struct {
 
 func (x *RoleEquip) Reset() {
 	*x = RoleEquip{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[1]
+	mi := &file_cspb_battle_struct_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -630,7 +753,7 @@ func (x *RoleEquip) String() string {
 func (*RoleEquip) ProtoMessage() {}
 
 func (x *RoleEquip) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[1]
+	mi := &file_cspb_battle_struct_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -643,7 +766,7 @@ func (x *RoleEquip) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleEquip.ProtoReflect.Descriptor instead.
 func (*RoleEquip) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{1}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RoleEquip) GetEquipId() string {
@@ -703,7 +826,7 @@ type Role struct {
 
 func (x *Role) Reset() {
 	*x = Role{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[2]
+	mi := &file_cspb_battle_struct_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -715,7 +838,7 @@ func (x *Role) String() string {
 func (*Role) ProtoMessage() {}
 
 func (x *Role) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[2]
+	mi := &file_cspb_battle_struct_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -728,7 +851,7 @@ func (x *Role) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Role.ProtoReflect.Descriptor instead.
 func (*Role) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{2}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Role) GetRoleId() string {
@@ -875,7 +998,7 @@ type BattleEvent struct {
 
 func (x *BattleEvent) Reset() {
 	*x = BattleEvent{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[3]
+	mi := &file_cspb_battle_struct_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -887,7 +1010,7 @@ func (x *BattleEvent) String() string {
 func (*BattleEvent) ProtoMessage() {}
 
 func (x *BattleEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[3]
+	mi := &file_cspb_battle_struct_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -900,7 +1023,7 @@ func (x *BattleEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleEvent.ProtoReflect.Descriptor instead.
 func (*BattleEvent) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{3}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *BattleEvent) GetSequence() uint64 {
@@ -1153,7 +1276,7 @@ type BattleWindup struct {
 
 func (x *BattleWindup) Reset() {
 	*x = BattleWindup{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[4]
+	mi := &file_cspb_battle_struct_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1165,7 +1288,7 @@ func (x *BattleWindup) String() string {
 func (*BattleWindup) ProtoMessage() {}
 
 func (x *BattleWindup) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[4]
+	mi := &file_cspb_battle_struct_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1178,7 +1301,7 @@ func (x *BattleWindup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleWindup.ProtoReflect.Descriptor instead.
 func (*BattleWindup) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{4}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *BattleWindup) GetAction() uint64 {
@@ -1247,7 +1370,7 @@ type BattleUnitResult struct {
 
 func (x *BattleUnitResult) Reset() {
 	*x = BattleUnitResult{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[5]
+	mi := &file_cspb_battle_struct_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1259,7 +1382,7 @@ func (x *BattleUnitResult) String() string {
 func (*BattleUnitResult) ProtoMessage() {}
 
 func (x *BattleUnitResult) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[5]
+	mi := &file_cspb_battle_struct_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1272,7 +1395,7 @@ func (x *BattleUnitResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleUnitResult.ProtoReflect.Descriptor instead.
 func (*BattleUnitResult) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{5}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BattleUnitResult) GetInstanceId() string {
@@ -1368,7 +1491,7 @@ type BattleGrant struct {
 
 func (x *BattleGrant) Reset() {
 	*x = BattleGrant{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[6]
+	mi := &file_cspb_battle_struct_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1380,7 +1503,7 @@ func (x *BattleGrant) String() string {
 func (*BattleGrant) ProtoMessage() {}
 
 func (x *BattleGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[6]
+	mi := &file_cspb_battle_struct_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1393,7 +1516,7 @@ func (x *BattleGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleGrant.ProtoReflect.Descriptor instead.
 func (*BattleGrant) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{6}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BattleGrant) GetGrantId() string {
@@ -1472,7 +1595,7 @@ type BattleCarriedItem struct {
 
 func (x *BattleCarriedItem) Reset() {
 	*x = BattleCarriedItem{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[7]
+	mi := &file_cspb_battle_struct_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1484,7 +1607,7 @@ func (x *BattleCarriedItem) String() string {
 func (*BattleCarriedItem) ProtoMessage() {}
 
 func (x *BattleCarriedItem) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[7]
+	mi := &file_cspb_battle_struct_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1497,7 +1620,7 @@ func (x *BattleCarriedItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleCarriedItem.ProtoReflect.Descriptor instead.
 func (*BattleCarriedItem) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{7}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BattleCarriedItem) GetConfigId() int32 {
@@ -1558,7 +1681,7 @@ type BattleControl struct {
 
 func (x *BattleControl) Reset() {
 	*x = BattleControl{}
-	mi := &file_cspb_battle_struct_proto_msgTypes[8]
+	mi := &file_cspb_battle_struct_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1570,7 +1693,7 @@ func (x *BattleControl) String() string {
 func (*BattleControl) ProtoMessage() {}
 
 func (x *BattleControl) ProtoReflect() protoreflect.Message {
-	mi := &file_cspb_battle_struct_proto_msgTypes[8]
+	mi := &file_cspb_battle_struct_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1583,7 +1706,7 @@ func (x *BattleControl) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattleControl.ProtoReflect.Descriptor instead.
 func (*BattleControl) Descriptor() ([]byte, []int) {
-	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{8}
+	return file_cspb_battle_struct_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *BattleControl) GetAvailableGrants() []*BattleGrant {
@@ -1695,7 +1818,20 @@ var File_cspb_battle_struct_proto protoreflect.FileDescriptor
 
 const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\n" +
-	"\x18cspb/battle/struct.proto\x1a\x18cspb/common/struct.proto\"I\n" +
+	"\x18cspb/battle/struct.proto\x1a\x18cspb/common/struct.proto\"\xf2\x01\n" +
+	"\rRealmMapPoint\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x05R\x02id\x12\f\n" +
+	"\x01x\x18\x02 \x01(\x05R\x01x\x12\f\n" +
+	"\x01y\x18\x03 \x01(\x05R\x01y\x12\x1d\n" +
+	"\n" +
+	"monster_id\x18\x04 \x01(\x05R\tmonsterId\x12\x14\n" +
+	"\x05chest\x18\x05 \x01(\bR\x05chest\x12\x12\n" +
+	"\x04boss\x18\x06 \x01(\bR\x04boss\x12\x18\n" +
+	"\acleared\x18\a \x01(\bR\acleared\x12\x12\n" +
+	"\x04name\x18\b \x01(\tR\x04name\x12\x1b\n" +
+	"\treward_id\x18\t \x01(\x05R\brewardId\x12!\n" +
+	"\freward_count\x18\n" +
+	" \x01(\x03R\vrewardCount\"I\n" +
 	"\tRoleSkill\x12&\n" +
 	"\x0fskill_config_id\x18\x01 \x01(\x05R\rskillConfigId\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\"\x87\x01\n" +
@@ -1814,7 +1950,7 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\x11SkillReadyMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01J\x04\b\x04\x10\x05J\x04\b\x0f\x10\x10R\n" +
-	"ready_tickR\x12skill_wait_actions*\x98\x01\n" +
+	"ready_tickR\x12skill_wait_actions*\xaf\x01\n" +
 	"\n" +
 	"BattleType\x12\x1b\n" +
 	"\x17BATTLE_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -1822,7 +1958,8 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\x0fBATTLE_TYPE_PVP\x10\x02\x12\x14\n" +
 	"\x10BATTLE_TYPE_BOSS\x10\x03\x12\x15\n" +
 	"\x11BATTLE_TYPE_STORY\x10\x04\x12\x14\n" +
-	"\x10BATTLE_TYPE_TEST\x10\x05*]\n" +
+	"\x10BATTLE_TYPE_TEST\x10\x05\x12\x15\n" +
+	"\x11BATTLE_TYPE_REALM\x10\x06*]\n" +
 	"\n" +
 	"BattleTeam\x12\x1b\n" +
 	"\x17BATTLE_TEAM_UNSPECIFIED\x10\x00\x12\x18\n" +
@@ -1892,7 +2029,7 @@ func file_cspb_battle_struct_proto_rawDescGZIP() []byte {
 }
 
 var file_cspb_battle_struct_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_cspb_battle_struct_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_cspb_battle_struct_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_cspb_battle_struct_proto_goTypes = []any{
 	(BattleType)(0),             // 0: BattleType
 	(BattleTeam)(0),             // 1: BattleTeam
@@ -1902,37 +2039,38 @@ var file_cspb_battle_struct_proto_goTypes = []any{
 	(StatusType)(0),             // 5: StatusType
 	(BattleEventType)(0),        // 6: BattleEventType
 	(BattleEventReason)(0),      // 7: BattleEventReason
-	(*RoleSkill)(nil),           // 8: RoleSkill
-	(*RoleEquip)(nil),           // 9: RoleEquip
-	(*Role)(nil),                // 10: Role
-	(*BattleEvent)(nil),         // 11: BattleEvent
-	(*BattleWindup)(nil),        // 12: BattleWindup
-	(*BattleUnitResult)(nil),    // 13: BattleUnitResult
-	(*BattleGrant)(nil),         // 14: BattleGrant
-	(*BattleCarriedItem)(nil),   // 15: BattleCarriedItem
-	(*BattleControl)(nil),       // 16: BattleControl
-	nil,                         // 17: BattleControl.SkillReadyMsEntry
-	(*pb_common.BuffValue)(nil), // 18: BuffValue
+	(*RealmMapPoint)(nil),       // 8: RealmMapPoint
+	(*RoleSkill)(nil),           // 9: RoleSkill
+	(*RoleEquip)(nil),           // 10: RoleEquip
+	(*Role)(nil),                // 11: Role
+	(*BattleEvent)(nil),         // 12: BattleEvent
+	(*BattleWindup)(nil),        // 13: BattleWindup
+	(*BattleUnitResult)(nil),    // 14: BattleUnitResult
+	(*BattleGrant)(nil),         // 15: BattleGrant
+	(*BattleCarriedItem)(nil),   // 16: BattleCarriedItem
+	(*BattleControl)(nil),       // 17: BattleControl
+	nil,                         // 18: BattleControl.SkillReadyMsEntry
+	(*pb_common.BuffValue)(nil), // 19: BuffValue
 }
 var file_cspb_battle_struct_proto_depIdxs = []int32{
-	8,  // 0: Role.skills:type_name -> RoleSkill
-	9,  // 1: Role.equips:type_name -> RoleEquip
-	18, // 2: Role.buffs:type_name -> BuffValue
+	9,  // 0: Role.skills:type_name -> RoleSkill
+	10, // 1: Role.equips:type_name -> RoleEquip
+	19, // 2: Role.buffs:type_name -> BuffValue
 	6,  // 3: BattleEvent.type:type_name -> BattleEventType
 	4,  // 4: BattleEvent.effect_type:type_name -> EffectType
 	5,  // 5: BattleEvent.status_type:type_name -> StatusType
 	7,  // 6: BattleEvent.reason:type_name -> BattleEventReason
 	2,  // 7: BattleEvent.outcome:type_name -> BattleOutcome
-	13, // 8: BattleEvent.joined_unit:type_name -> BattleUnitResult
-	14, // 9: BattleEvent.grant:type_name -> BattleGrant
-	13, // 10: BattleEvent.updated_unit:type_name -> BattleUnitResult
-	16, // 11: BattleEvent.updated_control:type_name -> BattleControl
+	14, // 8: BattleEvent.joined_unit:type_name -> BattleUnitResult
+	15, // 9: BattleEvent.grant:type_name -> BattleGrant
+	14, // 10: BattleEvent.updated_unit:type_name -> BattleUnitResult
+	17, // 11: BattleEvent.updated_control:type_name -> BattleControl
 	1,  // 12: BattleUnitResult.team:type_name -> BattleTeam
-	14, // 13: BattleUnitResult.received_grants:type_name -> BattleGrant
-	12, // 14: BattleUnitResult.windup:type_name -> BattleWindup
-	14, // 15: BattleControl.available_grants:type_name -> BattleGrant
-	15, // 16: BattleControl.carried_items:type_name -> BattleCarriedItem
-	17, // 17: BattleControl.skill_ready_ms:type_name -> BattleControl.SkillReadyMsEntry
+	15, // 13: BattleUnitResult.received_grants:type_name -> BattleGrant
+	13, // 14: BattleUnitResult.windup:type_name -> BattleWindup
+	15, // 15: BattleControl.available_grants:type_name -> BattleGrant
+	16, // 16: BattleControl.carried_items:type_name -> BattleCarriedItem
+	18, // 17: BattleControl.skill_ready_ms:type_name -> BattleControl.SkillReadyMsEntry
 	18, // [18:18] is the sub-list for method output_type
 	18, // [18:18] is the sub-list for method input_type
 	18, // [18:18] is the sub-list for extension type_name
@@ -1945,7 +2083,7 @@ func file_cspb_battle_struct_proto_init() {
 	if File_cspb_battle_struct_proto != nil {
 		return
 	}
-	file_cspb_battle_struct_proto_msgTypes[6].OneofWrappers = []any{
+	file_cspb_battle_struct_proto_msgTypes[7].OneofWrappers = []any{
 		(*BattleGrant_EquipConfigId)(nil),
 		(*BattleGrant_TalentNodeId)(nil),
 		(*BattleGrant_StatusConfigId)(nil),
@@ -1956,7 +2094,7 @@ func file_cspb_battle_struct_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cspb_battle_struct_proto_rawDesc), len(file_cspb_battle_struct_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

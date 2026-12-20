@@ -28,8 +28,21 @@ func DefaultRegistry() Registry {
 		pb.BattleType_BATTLE_TYPE_BOSS:  pve,
 		pb.BattleType_BATTLE_TYPE_STORY: pve,
 		pb.BattleType_BATTLE_TYPE_TEST:  pve,
+		pb.BattleType_BATTLE_TYPE_REALM: realmRule{},
 		pb.BattleType_BATTLE_TYPE_PVP:   pvpRule{},
 	}
+}
+
+type realmRule struct{}
+
+// Resolve 限制秘境为指定入口和怪物点的单人挑战，再按普通怪物组编译。
+func (realmRule) Resolve(request *pb.StartBattleReq) (Scenario, error) {
+	if request.GetUID() == 0 || request.GetRealmId() == "" || request.GetRealmPointId() <= 0 ||
+		request.GetMonsterGroupConfigId() <= 0 || len(request.GetAttackerRoles()) != 1 ||
+		request.GetAllowJoin() || request.GetJoinBattleId() != "" || len(request.GetInitialMembers()) != 0 {
+		return Scenario{}, fmt.Errorf("realm requires one player and a private encounter at a valid map point")
+	}
+	return (pveRule{}).Resolve(request)
 }
 
 type pveRule struct{}

@@ -48,3 +48,39 @@ func (v *Item) GetAffixes() []*Affix {
 
 // SetAffixes updates the field value.
 func (v *Item) SetAffixes(value []*Affix) { v.Affixes = value }
+
+// GetPendingAttribute returns the field value.
+func (v *Item) GetPendingAttribute() int32 {
+	if v == nil {
+		var zero int32
+		return zero
+	}
+	return v.PendingAttribute
+}
+
+// SetPendingAttribute updates the field value.
+func (v *Item) SetPendingAttribute(value int32) { v.PendingAttribute = value }
+
+// GetPendingMaterialID returns the field value.
+func (v *Item) GetPendingMaterialID() string {
+	if v == nil {
+		var zero string
+		return zero
+	}
+	return v.PendingMaterialID
+}
+
+// SetPendingMaterialID updates the field value.
+func (v *Item) SetPendingMaterialID(value string) { v.PendingMaterialID = value }
+
+// GetPendingAffix returns the field value.
+func (v *Item) GetPendingAffix() *Affix {
+	if v == nil {
+		var zero *Affix
+		return zero
+	}
+	return v.PendingAffix
+}
+
+// SetPendingAffix updates the field value.
+func (v *Item) SetPendingAffix(value *Affix) { v.PendingAffix = value }

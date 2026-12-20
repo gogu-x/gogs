@@ -27,6 +27,10 @@ type Settlement struct {
 	Units        []*pb.BattleUnitResult
 	Checksum     string
 	Participants []Participant
+	// 秘境归属只从 Game 保存的开战快照取得，禁止按结算时打开的地图猜测。
+	RealmOwnerUID uint64
+	RealmID       string
+	RealmPointID  int32
 }
 
 // IsParticipant 判断结算记录中的参战玩家是否包含指定玩家。

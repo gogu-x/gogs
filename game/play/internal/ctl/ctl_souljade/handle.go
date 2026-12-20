@@ -59,17 +59,16 @@ func OnUpgradeSoulJade(ctx *core.Context, req *pb_souljade.UpgradeRoleSoulJadeRe
 	tlog.Log.Info("[ctl_souljade/OnUpgradeSoulJade] 魂玉升级成功, pid=%v instance=%v", uid, instanceID)
 }
 
-// OnRefineSoulJade 校验并洗练指定魂玉的词条，成功时返回最新魂玉数据，失败时只返回错误码。
+// OnRefineSoulJade 处理分支切换或词条洗练，成功时返回最新魂玉数据，失败时只返回错误码。
 func OnRefineSoulJade(ctx *core.Context, req *pb_souljade.RefineRoleSoulJadeReq) {
 	uid := ctx.PlayerID()
 	p := ctx.GetPlayer()
 	target, material, attribute := req.GetTargetInstanceId(), req.GetMaterialInstanceId(), req.GetAttribute()
 	ack := &pb_souljade.RefineRoleSoulJadeAck{RequestId: req.GetRequestId()}
 
-	if ack.Code = souljade.Refine(
-		p, target, material, attribute,
-	); ack.Code != pb_common.ErrCode_OK {
-		tlog.Log.Error("[ctl_souljade/OnRefineSoulJade] 洗练失败, pid=%v target=%v material=%v attribute=%v code=%v", uid, target, material, attribute, ack.Code)
+	opts := souljade.RefineOptions{BranchID: req.GetBranchId(), Pool: req.GetPool(), Action: req.GetRefineAction()}
+	if ack.Code = souljade.RefineWithOptions(p, target, material, attribute, opts); ack.Code != pb_common.ErrCode_OK {
+		tlog.Log.Error("[ctl_souljade/OnRefineSoulJade] 洗练失败, pid=%v target=%v material=%v attribute=%v action=%v code=%v", uid, target, material, attribute, opts.Action, ack.Code)
 		ctx.CastPlayerMsg(uid, ack)
 		return
 	}

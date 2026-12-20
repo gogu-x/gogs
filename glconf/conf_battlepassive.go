@@ -16,7 +16,7 @@ type BattlePassiveCfg struct {
 	CfgID                     int32   `bson:"id"`                          // 战斗通用被动 ID
 	Name                      string  `bson:"name"`                        // 被动名称
 	EffectType                int32   `bson:"effect_type"`                 // 战斗协议 EffectType 枚举值（双核联动填0），模式4填0或主效果类型
-	TriggerMode               int32   `bson:"trigger_mode"`                // 触发模式：1=命中积攒触发；2=修饰强化关联被动；3=监听关联被动触发联动，4=监听战斗事件
+	TriggerMode               int32   `bson:"trigger_mode"`                // 触发模式：1=命中积攒触发；2=修饰强化关联被动；3=监听关联被动触发联动，4=监听战斗事件，5=魂玉专属机制
 	SourcePassiveIDs          []int32 `bson:"source_passive_ids"`          // 关联核心被动ID列表，对应本表id，模式4仅核心被动完成事件可选填
 	TriggerThreshold          int32   `bson:"trigger_threshold"`           // 触发所需积攒值（仅模式1必填）
 	GainPerHit                int32   `bson:"gain_per_hit"`                // 每次有效命中增加的积攒值（仅模式1必填）
@@ -33,8 +33,9 @@ type BattlePassiveCfg struct {
 	TriggerEvent              int32   `bson:"trigger_event"`               // 模式4监听事件，1=攻击实际命中（每次行动一次），2=受伤，3=暴击，4=实际回血，5=死亡，6=获得或刷新状态，7=核心被动完成
 	TriggerRelation           int32   `bson:"trigger_relation"`            // 模式4事件关系，1=自身，2=其他友方，3=敌方，攻击、暴击和核心被动看来源，其余看目标
 	TriggerChancePermille     int32   `bson:"trigger_chance_permille"`     // 模式4触发概率，0=必定触发，1至1000按千分比计算
-	TriggerCooldownMS         int32   `bson:"trigger_cooldown_ms"`         // 模式4触发冷却毫秒数，0=无限制
+	TriggerCooldownMS         int32   `bson:"trigger_cooldown_ms"`         // 模式4和5触发冷却毫秒数，0=无限制
 	HealBasis                 int32   `bson:"heal_basis"`                  // 模式4治疗基数，0=自身攻击，1=事件实际数值（仅受伤、暴击、回血、死亡），2=自身最大生命值
+	Params                    []int32 `bson:"params"`                      // 模式 5 的参数按参数说明顺序填写
 }
 
 func loadBattlePassiveCfg(dbURI, dbName, confName string) (*CsvConf, error) {

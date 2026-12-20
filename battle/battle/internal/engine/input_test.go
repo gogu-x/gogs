@@ -62,27 +62,73 @@ func TestInteractiveCommands(t *testing.T) {
 	b.AdvanceClock(123)
 	ack := input(4, skill.ID, "d")
 	hp := b.UnitResults()[1].GetHp()
-	if ack.GetCode() != pb_common.ErrCode_OK || hp >= 100 || ack.GetReadyMs() != 133 {
-		t.Fatalf("技能没有即时生效 %v hp=%d", ack, hp)
+	if ack.GetCode() != pb_common.ErrCode_OK || hp >= 100 || ack.GetReadyMs() != 0 {
+		t.Fatalf("开场施法应即时生效并保留首击 %v hp=%d", ack, hp)
 	}
 	if input(4, skill.ID, "d").GetAction() != ack.GetAction() || b.UnitResults()[1].GetHp() != hp {
 		t.Fatal("重复结算")
 	}
+	if basic := input(5, "basic", "d"); basic.GetCode() != pb_common.ErrCode_OK || basic.GetReadyMs() != 133 {
+		t.Fatal("施法后同一毫秒应能普攻", basic)
+	}
 	b.AdvanceClock(132)
-	if input(5, "basic", "d").GetCode() == pb_common.ErrCode_OK {
+	if input(6, "basic", "d").GetCode() == pb_common.ErrCode_OK {
 		t.Fatal("未到攻击间隔就再次出手")
 	}
 	b.AdvanceClock(133)
-	if input(6, skill.ID, "d").GetCode() == pb_common.ErrCode_OK || input(7, "basic", "d").GetCode() != pb_common.ErrCode_OK {
+	if input(7, skill.ID, "d").GetCode() == pb_common.ErrCode_OK || input(8, "basic", "d").GetCode() != pb_common.ErrCode_OK {
 		t.Fatal("技能冷却期间应可普攻")
 	}
 	b.AdvanceClock(3122)
-	if input(8, skill.ID, "d").GetCode() == pb_common.ErrCode_OK || b.Controls()[0].GetSkillReadyMs()[skill.ID] != 3123 {
+	if input(9, skill.ID, "d").GetCode() == pb_common.ErrCode_OK || b.Controls()[0].GetSkillReadyMs()[skill.ID] != 3123 {
 		t.Fatal("到期前一毫秒仍在冷却，普攻和重复指令不应改变冷却终点")
 	}
 	b.AdvanceClock(3123)
-	if len(b.Controls()[0].GetSkillReadyMs()) != 0 || input(9, skill.ID, "d").GetCode() != pb_common.ErrCode_OK {
+	if len(b.Controls()[0].GetSkillReadyMs()) != 0 || input(10, skill.ID, "d").GetCode() != pb_common.ErrCode_OK {
 		t.Fatal("停手期间技能应按时间恢复，到期即可重新释放")
+	}
+}
+
+// TestPlayerBasicAndSkillsIndependent 验证多技能可穿插普攻，交错重发不重复结算或改写截止时刻。
+func TestPlayerBasicAndSkillsIndependent(t *testing.T) {
+	setup := testSetup()
+	setup.Rules.ATBThreshold = 100000
+	first, second := setup.Units[0].BasicSkill, setup.Units[0].BasicSkill
+	first.ID, first.CooldownMS = "first", 3000
+	second.ID, second.CooldownMS = "second", 6000
+	setup.Units[0].ActiveSkills = []SkillConfig{first, second}
+	b, err := NewBattle(setup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	basic := guardInput(b, "a", "basic", "d", 1)
+	spell := guardInput(b, "a", first.ID, "d", 2)
+	if basic.GetCode() != pb_common.ErrCode_OK || spell.GetCode() != pb_common.ErrCode_OK ||
+		basic.GetReadyMs() != 1000 || spell.GetReadyMs() != 1000 || b.UnitResults()[1].GetHp() != 60 {
+		t.Fatal("同一毫秒先普攻再施法应分别命中", basic, spell)
+	}
+	b.AdvanceClock(999)
+	last := guardInput(b, "a", second.ID, "d", 3)
+	if last.GetCode() != pb_common.ErrCode_OK || last.GetReadyMs() != 1000 || guardInput(b, "a", "basic", "d", 1) != basic {
+		t.Fatal("普攻到期前可连用不同技能，仍应保留普攻回执", last)
+	}
+	control := b.Controls()[0]
+	if control.GetNextReadyMs() != 1000 || control.GetLastInputSequence() != 3 ||
+		control.GetSkillReadyMs()[first.ID] != 3000 || control.GetSkillReadyMs()[second.ID] != 6999 {
+		t.Fatal("重连快照应区分普攻和每个技能的冷却", control)
+	}
+	if ack := guardInput(b, "a", "basic", "d", 4); ack.GetCode() == pb_common.ErrCode_OK || ack.GetReadyMs() != 1000 {
+		t.Fatal("主动技能不能提前刷新普攻", ack)
+	}
+	b.AdvanceClock(1000)
+	next := guardInput(b, "a", "basic", "d", 5)
+	if next.GetCode() != pb_common.ErrCode_OK || next.GetReadyMs() != 2000 || b.UnitResults()[1].GetHp() != 20 {
+		t.Fatal("主动技能不能推迟普攻", next)
+	}
+	b.Flush()
+	if guardInput(b, "a", second.ID, "d", 3) != last || guardInput(b, "a", first.ID, "d", 2).GetCode() == pb_common.ErrCode_OK ||
+		len(b.Flush()) != 0 || b.Controls()[0].GetNextReadyMs() != 2000 || b.Controls()[0].GetLastInputSequence() != 5 {
+		t.Fatal("重发只返回最近一次技能回执，更早的旧输入不能执行或回退普攻")
 	}
 }
 

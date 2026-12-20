@@ -22,6 +22,14 @@ func BuildData(p *player.Player) *pb_souljade.RoleSoulJadeData {
 	}
 }
 
+// packAffix 将生效词条或候选词条复制到回包，空值表示没有待确认的候选。
+func packAffix(affix *souljade.Affix) *pb_souljade.SoulJadeAffix {
+	if affix == nil {
+		return nil
+	}
+	return &pb_souljade.SoulJadeAffix{Attribute: affix.GetAttribute(), Permille: affix.GetPermille()}
+}
+
 // packItems 按实例编号排序，组装有效魂玉的展示数据。
 func packItems(mgr *souljade.Mgr) []*pb_souljade.SoulJadeItem {
 	keys := mgr.SortedItemIDs()
@@ -33,13 +41,27 @@ func packItems(mgr *souljade.Mgr) []*pb_souljade.SoulJadeItem {
 		}
 		affixes := make([]*pb_souljade.SoulJadeAffix, 0, len(item.GetAffixes()))
 		for _, affix := range item.GetAffixes() {
-			affixes = append(affixes, &pb_souljade.SoulJadeAffix{Attribute: affix.GetAttribute(), Permille: affix.GetPermille()})
+			affixes = append(affixes, packAffix(affix))
 		}
 		var candidates []int32
+		// 协议按魂玉下发候选总表，客户端选定位置后再剔除其他位置已有的词条。
+		allowEffects := false
+		for i := range item.GetAffixes() {
+			if allowCommonEffects(item, i) {
+				allowEffects = true
+				break
+			}
+		}
 		for _, candidate := range glconf.GetSoulJadeRefinePool(item.GetLevel()) {
+			if candidate.GetEffect() && !allowEffects {
+				continue
+			}
 			candidates = append(candidates, candidate.GetID())
 		}
-		viewItems = append(viewItems, &pb_souljade.SoulJadeItem{InstanceId: key, ConfigId: item.GetConfigID(), Level: item.GetLevel(), Affixes: affixes, RefineAttributes: candidates})
+		viewItems = append(viewItems, &pb_souljade.SoulJadeItem{
+			InstanceId: key, ConfigId: item.GetConfigID(), Level: item.GetLevel(), Affixes: affixes, RefineAttributes: candidates,
+			PendingAttribute: item.GetPendingAttribute(), PendingMaterialId: item.GetPendingMaterialID(), PendingAffix: packAffix(item.GetPendingAffix()),
+		})
 	}
 	return viewItems
 }

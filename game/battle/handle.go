@@ -94,6 +94,21 @@ func (c *Client) begin(ctx tree.Context, msg *Begin) {
 		return
 	}
 	id := request.GetJoinBattleId()
+	realm := request.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM
+	if realm && (request.GetRealmId() == "" || request.GetRealmPointId() <= 0 || request.GetMonsterGroupConfigId() <= 0 ||
+		id != "" || request.GetAllowJoin() || len(request.GetInitialMembers()) > 0) {
+		ctx.Response(r.State, ErrInvalidRequest)
+		return
+	}
+	if current := r.roomRequest; r.Status == Running && current.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
+		// 玩家重新登录后再次点同一怪物，仅请求本场快照。其他入口和普通加入请求不得复用这场战斗。
+		if !realm || current.GetRealmId() != request.GetRealmId() || current.GetRealmPointId() != request.GetRealmPointId() {
+			ctx.Response(r.State, ErrInProgress)
+			return
+		}
+		ctx.Response(r.State, c.resync(r))
+		return
+	}
 	if (r.Status == Running || r.Status == CreateUnknown) && id != "" && id == r.BattleID {
 		// 重复加入同一场用作主动同步，不占用第二个单位。
 		err := c.sender.Start(r.Node, request)
@@ -138,7 +153,7 @@ func (c *Client) begin(ctx tree.Context, msg *Begin) {
 		m.NodeId = request.GetSourceNodeId()
 	}
 	r.roomRequest = nil
-	if request.GetAllowJoin() || id != "" {
+	if realm || request.GetAllowJoin() || id != "" {
 		r.roomRequest = request
 	}
 	r.State = State{UID: uid, Status: Creating, Node: node, BattleID: id}
@@ -189,7 +204,16 @@ func (c *Client) created(ctx tree.Context, msg *pb.BattleCreatedNtf) {
 	c.push(ctx, msg.Uid, msg)
 }
 
-// action 按玩家和战斗编号检查过程事件，过滤重复事件，共享战斗缺号时请求快照。
+// resync 用原始参战身份和战斗编号请求重发快照，避免覆盖权威开战数据。
+func (c *Client) resync(r *record) error {
+	syncReq := proto.Clone(r.roomRequest).(*pb.StartBattleReq)
+	syncReq.AllowJoin = false
+	syncReq.InitialMembers = nil
+	syncReq.JoinBattleId = r.BattleID
+	return c.sender.Start(r.Node, syncReq)
+}
+
+// action 按玩家和战斗编号检查过程事件，过滤重复事件，共享战斗和秘境缺号时请求快照。
 func (c *Client) action(ctx tree.Context, msg *pb.BattleActionNtf) {
 	if msg == nil || msg.Event == nil || msg.Uid == 0 || msg.BattleId == "" {
 		return
@@ -205,13 +229,9 @@ func (c *Client) action(ctx tree.Context, msg *pb.BattleActionNtf) {
 	if _, duplicate := r.seen[sequence]; duplicate {
 		return
 	}
-	if req := r.roomRequest; req != nil && sequence > r.LastSequence+1 {
+	if r.roomRequest != nil && sequence > r.LastSequence+1 {
 		// 请求权威快照；后续丢帧时仍可重试。旧快照由序号过滤。
-		syncReq := proto.Clone(req).(*pb.StartBattleReq)
-		syncReq.AllowJoin = false
-		syncReq.InitialMembers = nil
-		syncReq.JoinBattleId = r.BattleID
-		if err := c.sender.Start(r.Node, syncReq); err != nil {
+		if err := c.resync(r); err != nil {
 			tlog.Log.Warn("[战斗/同步] 快照请求失败, pid=%v err=%v", msg.GetUid(), err)
 		}
 	}
@@ -238,8 +258,8 @@ func (c *Client) finished(ctx tree.Context, msg *pb.BattleFinishedNtf) {
 		return
 	}
 	// Finished 可恢复丢失的 Created；重复 Finished 只确认，不重复推给客户端或重复结算。
-	settlement := c.buildSettlement(msg)
-	if !c.deliverSettlement(ctx, settlement) {
+	settlement := c.buildSettlement(msg, r.roomRequest)
+	if settlement == nil || !c.deliverSettlement(ctx, settlement) {
 		return
 	}
 	c.completed[key] = r.Node
@@ -272,8 +292,8 @@ func (c *Client) deliverSettlement(ctx tree.Context, settlement *Settlement) boo
 }
 
 // buildSettlement 根据当前收件人的战斗结果组装玩家结算消息，每名参战者独立去重和确认。
-func (c *Client) buildSettlement(msg *pb.BattleFinishedNtf) *Settlement {
-	return &Settlement{
+func (c *Client) buildSettlement(msg *pb.BattleFinishedNtf, request *pb.StartBattleReq) *Settlement {
+	settlement := &Settlement{
 		BattleID:   msg.GetBattleId(),
 		BattleType: msg.GetBattleType(),
 		Outcome:    msg.GetOutcome(),
@@ -285,6 +305,16 @@ func (c *Client) buildSettlement(msg *pb.BattleFinishedNtf) *Settlement {
 			NodeID:   c.gameNodeID,
 		}},
 	}
+	if request.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM || msg.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
+		if request.GetBattleType() != msg.GetBattleType() || request.GetUID() != msg.GetUid() ||
+			request.GetRealmId() == "" || request.GetRealmPointId() <= 0 {
+			return nil
+		}
+		settlement.RealmID = request.GetRealmId()
+		settlement.RealmPointID = request.GetRealmPointId()
+		settlement.RealmOwnerUID = request.GetUID()
+	}
+	return settlement
 }
 
 // reset 检查战斗状态和演出窗口，允许重置时将玩家恢复为空闲状态。

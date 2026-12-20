@@ -13,7 +13,8 @@ from config_source import ConfigError, config_records, read_config
 
 TABLES = (
     "BattleEquipCfg", "PlayerInitRoleCfg", "EquipmentSlotCfg", "LoadoutInitCfg",
-    "SoulJadeCfg", "SoulJadeLevelCfg", "TalentBranchCfg", "TalentNodeCfg", "TalentRuleCfg", "ItemCfg", "BuffCfg",
+    "SoulJadeCfg", "SoulJadeLevelCfg", "SoulJadeEffectAffixCfg", "BattlePassiveCfg",
+    "TalentBranchCfg", "TalentNodeCfg", "TalentRuleCfg", "ItemCfg", "BuffCfg",
 )
 # ItemCfg.type 取值，与服务端 asset 包常量一致。
 ITEM_NORMAL, ITEM_EQUIPMENT, ITEM_SOUL_JADE = 1, 2, 3
@@ -79,12 +80,17 @@ def load_table(root: Path, name: str) -> dict[int, dict]:
     require(len(physical) >= 10, f"{path}: missing metadata or data")
     headers = [row for _, row in physical[:7]]
     width = len(headers[0])
+    # 无自定义类型时参数行允许整行留空，与配置加载器的空列补齐规则一致。
+    if not any(headers[5]):
+        headers[5] = [""] * width
     for index, row in enumerate(headers):
         require(len(row) == width, f"{path}:{index+1}: metadata column count differs")
     for index in (3, 4):
         require(len(set(headers[index])) == width and all(headers[index]),
                 f"{path}:{index+1}: empty or duplicate field name")
     for column, declared in enumerate(headers[2]):
+        if not headers[1][column] and headers[4][column] == "param_notes":
+            continue
         require(headers[1][column] in ("s", "cs", "sc", "c"), f"{path}: unexpected field domain")
         prefix = "ARR" if declared.endswith("[]") else {"int": "INT", "long": "LONG", "string": "STR", "bool": "BOL"}.get(declared)
         require(prefix is not None and headers[0][column].split("_", 2)[1] == prefix,
@@ -152,11 +158,30 @@ def validate(root: Path) -> dict[str, int]:
             require(row["affix_count"] >= previous["affix_count"], where + ": upgrading removes affixes")
             require(set(previous["allowed_attributes"]) <= set(attributes), where + ": upgrading invalidates existing affixes")
         previous = row
+    passives, effects = tables["BattlePassiveCfg"], tables["SoulJadeEffectAffixCfg"]
+    for key, effect in effects.items():
+        require(effect["passive_id"] in passives, f"SoulJadeEffectAffixCfg id={key}: missing passive")
+        require(effect["pool"] in (1, 2, 3, 4) and effect["roll_weight"] > 0,
+                f"SoulJadeEffectAffixCfg id={key}: invalid pool or weight")
+    innate, branches_seen = set(), set()
     for item_id, row in jades.items():
         require(row["initial_attribute"] in permille_buffs and row["initial_permille"] >= 0,
                 f"SoulJadeCfg id={item_id}: invalid initial affix")
         require(bool(row["rarity"]), f"SoulJadeCfg id={item_id}: missing rarity")
         require(items.get(item_id, {}).get("type") == ITEM_SOUL_JADE, f"SoulJadeCfg id={item_id}: missing soul jade entry in ItemCfg")
+        core = row["innate_effect_id"]
+        require(core in passives and core not in innate and passives[core]["trigger_mode"] in (1, 5)
+                and not passives[core]["source_passive_ids"], f"SoulJadeCfg id={item_id}: invalid innate effect")
+        innate.add(core)
+        for key in (row["branch_a"], row["branch_b"]):
+            affix = effects.get(key, {})
+            require(affix.get("pool") == 3 and key not in branches_seen and
+                    passives[affix["passive_id"]]["source_passive_ids"] == [core],
+                    f"SoulJadeCfg id={item_id}: invalid branch {key}")
+            branches_seen.add(key)
+    require(branches_seen == {k for k, v in effects.items() if v["pool"] == 3}, "unbound soul jade branch")
+    require(not any(v["passive_id"] in innate and v["pool"] != 4 for v in effects.values()),
+            "innate effects cannot enter the refine pool")
     for row in tables["LoadoutInitCfg"].values():
         require(row["soul_jade_slot_count"] > 0, "LoadoutInitCfg: invalid slot count")
         require(items.get(row["essence_item_id"], {}).get("type") == ITEM_NORMAL, "LoadoutInitCfg: essence_item_id must be a normal resource in ItemCfg")
