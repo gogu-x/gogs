@@ -39,10 +39,9 @@ func TestUnitRealmSnapshots(t *testing.T) {
 // TestInteractiveCommands 验证即时战斗对动作指令的处理。
 func TestInteractiveCommands(t *testing.T) {
 	setup := testSetup()
-	skill := setup.Units[0].BasicSkill
-	skill.ID = "equipped-skill"
+	skill := DamageSkillForTest("equipped-skill")
 	skill.CooldownMS = 3000
-	setup.Units[0].ActiveSkills = []SkillConfig{skill}
+	setup.Units[0].Skills = setup.Units[0].Skills.WithActive([]SkillConfig{skill})
 	b, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)
@@ -93,10 +92,10 @@ func TestInteractiveCommands(t *testing.T) {
 func TestPlayerBasicAndSkillsIndependent(t *testing.T) {
 	setup := testSetup()
 	setup.Rules.ATBThreshold = 100000
-	first, second := setup.Units[0].BasicSkill, setup.Units[0].BasicSkill
-	first.ID, first.CooldownMS = "first", 3000
-	second.ID, second.CooldownMS = "second", 6000
-	setup.Units[0].ActiveSkills = []SkillConfig{first, second}
+	first, second := DamageSkillForTest("first"), DamageSkillForTest("second")
+	first.CooldownMS = 3000
+	second.CooldownMS = 6000
+	setup.Units[0].Skills = setup.Units[0].Skills.WithActive([]SkillConfig{first, second})
 	b, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)
@@ -136,9 +135,8 @@ func TestPlayerBasicAndSkillsIndependent(t *testing.T) {
 func TestStatusExpiresBeforeInputAtSameMillisecond(t *testing.T) {
 	setup := testSetup()
 	setup.Units[0].InitialStatus = []StatusConfig{{ID: "silence", Kind: pb.StatusType_STATUS_TYPE_SILENCE, DurationMS: 73}}
-	active := setup.Units[0].BasicSkill
-	active.ID = "spell"
-	setup.Units[0].ActiveSkills = []SkillConfig{active}
+	active := DamageSkillForTest("spell")
+	setup.Units[0].Skills = setup.Units[0].Skills.WithActive([]SkillConfig{active})
 	b, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)

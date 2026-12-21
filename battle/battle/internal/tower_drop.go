@@ -1,7 +1,7 @@
 package internal
 
 import (
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
+	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/sspb"
 	"github.com/gogu-x/tree/tlog"
@@ -14,7 +14,7 @@ const towerDropEquipID = 4
 const towerDropGrantID = "tower-hp-drop"
 
 // trackTowerDrop 按每次扣血后的血量判断掉落资格，后续回血不撤销本次资格。
-func (live *liveBattle) trackTowerDrop(ctx event.Context) {
+func (live *liveBattle) trackTowerDrop(ctx engine.EventContext) {
 	// 只有防守方怪物受到伤害时才检查掉落。
 	if ctx.Target.Team != pb.BattleTeam_BATTLE_TEAM_DEFENDER {
 		return

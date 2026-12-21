@@ -4,6 +4,7 @@ package instance
 import (
 	"slices"
 
+	"github.com/gogu-x/gogs/game/play/internal/logic/loadout"
 	"github.com/gogu-x/gogs/game/play/internal/player/souljade"
 	"github.com/gogu-x/gogs/glconf"
 	"github.com/google/uuid"
@@ -34,7 +35,10 @@ func NewItem(configID int32) *souljade.Item {
 // ValidItem 判断魂玉实例的定义、等级和词条是否符合当前配置。
 func ValidItem(item *souljade.Item) bool {
 	cfg := glconf.GetSoulJadeCfgNoErr(item.GetConfigID())
-	if item == nil || cfg == nil || (cfg.GetInnateEffectID() != 0 && glconf.GetValidBattlePassive(cfg.GetInnateEffectID()) == nil) {
+	if item == nil || cfg == nil {
+		return false
+	}
+	if cfg.GetInnateEffectID() != 0 && !loadout.ValidSkill(glconf.GetSoulJadeSkillID(item.GetConfigID(), item.GetLevel()), item.GetLevel(), glconf.SkillPassive) {
 		return false
 	}
 	level := glconf.GetValidSoulJadeLevel(item.GetLevel())

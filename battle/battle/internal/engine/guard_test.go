@@ -13,13 +13,11 @@ func guardBattle(t *testing.T) *Battle {
 	setup.Rules.ATBThreshold = 100000
 	hero, boss := &setup.Units[0], &setup.Units[1]
 	hero.GuardEnabled = true
-	skill := hero.BasicSkill
-	skill.ID = "spell"
-	hero.ActiveSkills = []SkillConfig{skill}
-	heavy := boss.BasicSkill
-	heavy.ID = "heavy"
+	skill := DamageSkillForTest("spell")
+	hero.Skills = hero.Skills.WithActive([]SkillConfig{skill})
+	heavy := DamageSkillForTest("heavy")
 	heavy.WindupMS = 1500
-	boss.ActiveSkills = []SkillConfig{heavy}
+	boss.Skills = boss.Skills.WithActive([]SkillConfig{heavy})
 	ally := *hero
 	ally.InstanceID = "ally"
 	setup.Units = append(setup.Units, ally)
@@ -135,7 +133,7 @@ func TestGuardTimingAndOwnership(t *testing.T) {
 func TestWindupTargetDeath(t *testing.T) {
 	b := guardBattle(t)
 	guardInput(b, "d", "heavy", "a", 1)
-	b.inputs["a"].actor.HP = 0
+	b.byID["a"].HP = 0
 	b.Flush()
 	events := b.AdvanceClock(1500)
 	if len(events) != 2 || events[0].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_ACTION_CANCELLED || events[0].GetTargetId() != "a" || b.UnitResults()[2].GetHp() != 100 {

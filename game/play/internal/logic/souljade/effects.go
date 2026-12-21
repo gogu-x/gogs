@@ -22,12 +22,12 @@ func addJadeBuffs(result *loadout.Bonuses, item *souljade.Item) {
 	}
 }
 
-// BattleBonuses 按镶嵌顺序收集每枚魂玉的被动及自身等级，单独汇总洗练数值。
+// BattleBonuses 按镶嵌顺序收集每枚魂玉当前等级对应的被动档位，单独汇总洗练数值。
 func BattleBonuses(p *player.Player) loadout.Bonuses {
 	var result loadout.Bonuses
 	for _, item := range equippedItems(p.GetSoulJadeMgr()) {
-		id := glconf.GetSoulJadeCfgNoErr(item.GetConfigID()).GetInnateEffectID()
-		result.AddPassive(id, item.GetLevel())
+		id := glconf.GetSoulJadeSkillID(item.GetConfigID(), item.GetLevel())
+		result.AddSkill(id, item.GetLevel())
 		addJadeBuffs(&result, item)
 	}
 	return result

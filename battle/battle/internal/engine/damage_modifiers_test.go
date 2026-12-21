@@ -1,18 +1,17 @@
 package engine
 
 import (
-	"testing"
-
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
+	"github.com/gogu-x/gogs/def"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
+	"testing"
 )
 
-// TestJadeExtraCount 验证一级不消耗随机数，额外概率严格按千分比边界判定。
-func TestJadeExtraCount(t *testing.T) {
+// TestPhaseExtraCount 验证一级不消耗随机数，额外概率严格按千分比边界判定。
+func TestPhaseExtraCount(t *testing.T) {
 	const seed = 0
 	rng := NewRNG(seed)
 	first := rng.Permille()
-	b := &Battle{rng: NewRNG(seed)}
+	b := newRuntime(Setup{Seed: seed})
 	if b.extraCount(0) != 0 || b.rng.Permille() != first {
 		t.Fatal("一级额外概率改变了随机序列")
 	}
@@ -57,9 +56,9 @@ func TestLifestealActualLoss(t *testing.T) {
 				wantHP -= tc.damage
 			}
 			if tc.shield > 0 {
-				b.jadeShield(target, target, jadeHeartGuard, tc.shield, 1000)
+				b.applyShield(target, target, def.PassiveHeartGuard, tc.shield, 1000)
 			}
-			b.jadeHurt(actor, target, jadeSwordShadow, tc.damage, false, nil)
+			b.dealDamage(actor, target, def.PassiveSwordShadow, tc.damage, false, nil)
 			var healed int64
 			for _, e := range b.Flush() {
 				if e.GetType() == pb.BattleEventType_BATTLE_EVENT_TYPE_HEAL {
@@ -86,12 +85,12 @@ func TestPeriodicBossDamageAndLifesteal(t *testing.T) {
 	actor, target := b.units[0], b.units[1]
 	actor.HP = 10
 	calls := 0
-	b.OnHeal(func(ctx event.Context) {
+	b.OnHeal(func(ctx EventContext) {
 		calls++
 		if calls > 1 {
 			t.Fatal("吸血重复触发伤害联动")
 		}
-		b.jadeHurt(actor, target, jadeSwordShadow, 10, false, nil)
+		b.dealDamage(actor, target, def.PassiveSwordShadow, 10, false, nil)
 	})
 	b.applyPeriodicStatus(target, StatusInstance{SourceID: actor.Config.InstanceID, Config: StatusConfig{ID: "burn"}})
 	if target.HP != 55 || actor.HP != 25 || calls != 1 {

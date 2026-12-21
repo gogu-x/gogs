@@ -59,7 +59,6 @@ func (s *Server) OnCreateBattle(ctx tree.Context, req *pb_battle.StartBattleReq)
 		BattleID:      battleID,
 		Seed:          seed,
 		Request:       req,
-		Compiler:      s.compiler,
 		UID:           req.GetUID(),
 		Source:        battle.Source{ServerID: int(req.GetServerID()), NodeID: int(req.GetSourceNodeId())},
 		ManagerPID:    s.self,

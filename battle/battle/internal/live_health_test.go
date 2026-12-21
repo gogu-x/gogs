@@ -4,10 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
@@ -15,19 +14,19 @@ import (
 func TestLiveDamageHandlers(t *testing.T) {
 	for _, mode := range []pb.BattleType{pb.BattleType_BATTLE_TYPE_TOWER, pb.BattleType_BATTLE_TYPE_BOSS} {
 		t.Run(mode.String(), func(t *testing.T) {
+			damage := &engine.EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}
 			basic := engine.SkillConfig{ID: "basic", TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE,
-				Effects: []engine.EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}}}
+				Triggers: []engine.SkillTrigger{{Event: skill.EventBasicCommand, Steps: []engine.SkillStep{{Direct: damage}}}}}
 			// 目标受伤后立即回满，以区分扣血后的血量和整批结算后的血量。
-			recoverHP := engine.PassiveConfig{ID: 1, Condition: trigger.Rule{Event: event.Damaged, Relation: event.Self},
-				Handler: engine.PassiveHandler{Trigger: func(_ engine.PassiveConfig, ctx engine.PassiveContext) {
-					ctx.Apply(pb.TargetRule_TARGET_RULE_SELF, engine.EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_HEAL, Flat: 25})
-				}}}
+			recoverHP := engine.SkillStep{ID: 1,
+				Handler: func(c skill.Context) {
+					c.Heal(c.OwnerUnit(), 25, false)
+				}}
 			b, err := engine.PrepareBattle(engine.Setup{
-				BattleID: "live", BattleType: mode, Rules: engine.Rules{ATBThreshold: 100}, Strategies: battleconfig.DefaultStrategies(),
+				BattleID: "live", BattleType: mode, Rules: engine.Rules{ATBThreshold: 100}, Strategies: engine.DefaultStrategies(),
 				Units: []engine.UnitConfig{
-					{InstanceID: "hero", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 100, Attack: 25, Speed: 100, BasicSkill: basic},
-					{InstanceID: "enemy", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 100, Attack: 100, Speed: 100, BasicSkill: basic,
-						PassiveSynergies: []engine.PassiveConfig{recoverHP}},
+					{InstanceID: "hero", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 100, Attack: 25, Speed: 100, Skills: engine.NewSkillSet(basic, nil, nil)},
+					{InstanceID: "enemy", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 100, Attack: 100, Speed: 100, Skills: engine.NewSkillSet(basic, nil, []engine.SkillConfig{{Triggers: []engine.SkillTrigger{{ID: 1, Condition: trigger.Rule{Event: skill.EventKindDamaged, Relation: skill.RelationSelf}, Steps: []engine.SkillStep{recoverHP}}}}})},
 				},
 			})
 			if err != nil {
@@ -36,7 +35,7 @@ func TestLiveDamageHandlers(t *testing.T) {
 			a := NewBattleActor(Params{Battle: b, Request: &pb.StartBattleReq{BattleType: mode}})
 			a.live = &liveBattle{}
 			a.registerDamageHandlers()
-			b.StartPassives()
+			b.StartSkills()
 			b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "hero", SkillId: basic.ID, Sequence: 1}, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
 			if b.UnitResults()[1].GetHp() != 100 {
 				t.Fatal("目标没有在受伤后回满生命")

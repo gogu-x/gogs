@@ -1,35 +1,58 @@
 package engine_test
 
 import (
-	"testing"
-
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
+	"testing"
 )
 
 // newStatusEffectBattle 使用默认策略创建双单位战斗，仅进攻方携带指定初始状态。
 func newStatusEffectBattle(t *testing.T, status engine.StatusConfig) *engine.Battle {
 	t.Helper()
-	basic := engine.SkillConfig{ID: "basic", TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE,
-		Effects: []engine.EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}}}
-	active := basic
-	active.ID = "spell"
+	basic := engine.DamageSkillForTest("basic")
+	active := engine.DamageSkillForTest("spell")
 	active.CooldownMS = 3000
 	b, err := engine.NewBattle(engine.Setup{
-		BattleID: "status", Rules: engine.Rules{ATBThreshold: 10000}, Strategies: battleconfig.DefaultStrategies(),
+		BattleID: "status", Rules: engine.Rules{ATBThreshold: 10000}, Strategies: engine.DefaultStrategies(),
 		Units: []engine.UnitConfig{
 			{InstanceID: "hero", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 100, Attack: 25, Defense: 5, Speed: 100,
-				BasicSkill: basic, ActiveSkills: []engine.SkillConfig{active}, GuardEnabled: true, InitialStatus: []engine.StatusConfig{status}},
-			{InstanceID: "enemy", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 100, Attack: 25, Defense: 5, Speed: 100, BasicSkill: basic},
+				Skills: engine.NewSkillSet(basic, []engine.SkillConfig{active}, nil), GuardEnabled: true, InitialStatus: []engine.StatusConfig{status}},
+			{InstanceID: "enemy", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 100, Attack: 25, Defense: 5, Speed: 100, Skills: engine.NewSkillSet(basic, nil, nil)},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Flush()
+	if initial := b.Flush(); len(initial) != 1 || initial[0].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED ||
+		initial[0].GetStatusId() != status.ID || initial[0].GetUpdatedControl() != nil {
+		t.Fatalf("初始状态只应产生一次施加事件，控制数据由开场快照提供 %v", initial)
+	}
 	return b
+}
+
+// TestStatusSpeedExpiry 验证开场加速计入控制快照，到期时按剩余进度同步下一次普攻时间。
+func TestStatusSpeedExpiry(t *testing.T) {
+	b := newStatusEffectBattle(t, engine.StatusConfig{
+		ID: "haste", Kind: pb.StatusType_STATUS_TYPE_ATTRIBUTE_MODIFIER,
+		DurationMS: 25, Modifier: engine.AttributeModifier{SpeedFlat: 100},
+	})
+	if control := b.Controls()[0]; control.GetSpeed() != 200 || control.GetActionIntervalMs() != 50 {
+		t.Fatalf("开场未计入加速 %v", control)
+	}
+	ack := b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "hero", SkillId: "basic", Sequence: 1}, pb.BattleTeam_BATTLE_TEAM_ATTACKER)
+	if ack.GetCode() != pb_common.ErrCode_OK || ack.GetReadyMs() != 50 {
+		t.Fatalf("加速时普攻间隔错误 %v", ack)
+	}
+	b.Flush()
+	events := b.AdvanceClock(25)
+	if len(events) != 1 || events[0].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED {
+		t.Fatalf("应恰好移除一次加速状态 %v", events)
+	}
+	if control := events[0].GetUpdatedControl(); control.GetSpeed() != 100 || control.GetActionIntervalMs() != 100 ||
+		control.GetNextReadyMs() != 75 || b.Controls()[0].GetNextReadyMs() != 75 {
+		t.Fatalf("加速到期后应保留已经过的一半普攻进度 %v", control)
+	}
 }
 
 // TestStatusActionRestrictions 验证沉默和眩晕分别拒绝、跳过或放行不同动作。

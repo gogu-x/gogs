@@ -37,8 +37,11 @@ func BattleData(p *player.Player) ([]*pb_battle.RoleEquip, loadout.Bonuses, pb_c
 		seen[id] = true
 		cfg := glconf.GetBattleEquipCfg(item.GetConfigID())
 		bonuses.AddBuffs(glconf.GetBattleEquipBuffs(cfg))
-		if skillID := cfg.GetActiveSkillID(); skillID > 0 {
-			bonuses.ActiveSkills = append(bonuses.ActiveSkills, &pb_battle.RoleSkill{SkillConfigId: skillID, Level: 1})
+		if skillID := cfg.GetActiveSkillID(); skillID != 0 {
+			if !loadout.ValidSkill(skillID, 1, glconf.SkillActive) {
+				return nil, loadout.Bonuses{}, pb_common.ErrCode_EQUIPMENT_UNAVAILABLE
+			}
+			bonuses.AddSkill(skillID, 1)
 		}
 	}
 	return equips, bonuses, pb_common.ErrCode_OK

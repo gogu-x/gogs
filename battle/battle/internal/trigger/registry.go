@@ -1,14 +1,11 @@
-// Package trigger 负责判断被动的触发时机、阵营、次数和时间条件。
+// Package trigger 汇总各事件触发行为包，负责通用事件规则编译、关系与来源过滤、冷却与计数状态。
 package trigger
 
 import (
+	"fmt"
 	"slices"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/chance"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/combo"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/cooldown"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/every"
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/onattack"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/oncritical"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/ondamaged"
@@ -16,74 +13,178 @@ import (
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/onheal"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/onpassive"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger/onstatusapplied"
+	"github.com/gogu-x/gogs/glconf"
+	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
-// conditions 按事件类型找到对应的判断函数，由它决定检查发起者还是接受者。
-var conditions = map[event.Kind]func(event.Context, event.Unit, event.Relation) bool{
-	event.Attack:        onattack.Match,
-	event.Damaged:       ondamaged.Match,
-	event.Critical:      oncritical.Match,
-	event.Heal:          onheal.Match,
-	event.Death:         ondeath.Match,
-	event.StatusApplied: onstatusapplied.Match,
-	event.Passive:       onpassive.Match,
+var eventMatchers = map[skill.EventKind]skill.EventTrigger{
+	skill.EventKindAttack:        onattack.Trigger{},
+	skill.EventKindDamaged:       ondamaged.Trigger{},
+	skill.EventKindCritical:      oncritical.Trigger{},
+	skill.EventKindHeal:          onheal.Trigger{},
+	skill.EventKindDeath:         ondeath.Trigger{},
+	skill.EventKindStatusApplied: onstatusapplied.Trigger{},
+	skill.EventKindPassive:       onpassive.Trigger{},
 }
 
-// Rule 是开战前按被动配置编译的条件，所有可变计数都属于持有者。
+// MatchAttack 转发给 onattack 行为包判断有效攻击事件。
+func MatchAttack(ctx skill.EventContext, owner skill.EventUnit, relation skill.EventRelation) bool {
+	return (onattack.Trigger{}).Match(ctx, owner, relation)
+}
+
+// MatchDeath 转发给 ondeath 行为包判断阵亡事件。
+func MatchDeath(ctx skill.EventContext, owner skill.EventUnit, relation skill.EventRelation) bool {
+	return (ondeath.Trigger{}).Match(ctx, owner, relation)
+}
+
+// Condition 是通用事件条件编译所需的只读参数。
+type Condition struct {
+	Type   skill.ConditionType
+	Value  int32
+	RefID  int32
+	Negate bool
+}
+
+type matchContext struct {
+	count      int32
+	statuses   []skill.EventStatus
+	rng        interface{ Permille() int64 }
+	lastCoreMS map[int32]int64
+	sources    []int32
+	nowMS      int64
+}
+
+// Rule 同一条触发规则的多个条件组只保留一份事件、来源和冷却配置。
 type Rule struct {
-	Event               event.Kind     // 要监听的战斗事件。
-	Relation            event.Relation // 事件中的单位与被动持有者需要满足的关系。
-	SourcePassiveIDs    []int32        // 允许触发本效果的核心被动编号，留空表示不限来源。
-	EveryN              int32          // 每第几次触发，0 和 1 都表示每次判断。
-	UseCoreCount        bool           // 为真时沿用核心被动的累计次数，否则按本被动匹配的事件计数。
-	RequireTargetDebuff bool           // 是否要求目标已经被减速、眩晕或沉默。
-	ComboWindowMS       int64          // 多个核心被动达成共鸣的时间窗口，单位为毫秒。
-	ChancePermille      int32          // 触发概率，单位为千分比，0 表示默认必定触发。
-	CooldownMS          int64          // 成功触发后需要等待的毫秒数。
+	Event          skill.EventKind
+	Relation       skill.EventRelation
+	SourceSkillIDs []int32
+	CooldownMS     int64
+	UseCoreCount   bool // 核心前置、后置联动共用同一批目标的触发次数。
+	groups         skill.Groups[matchContext]
+	countEvents    bool   // 至少一个组要求累计独立事件次数。
+	consumeCombo   []bool // 命中对应组后消耗共鸣记录。
 }
 
-// Valid 校验引擎可执行的事件类型、关系和通用条件。
+// EventKind 返回规则监听的事件类型，实现 skill.EventRule。
+func (rule Rule) EventKind() skill.EventKind { return rule.Event }
+
+// SourceIDs 返回规则允许的来源技能列表，实现 skill.EventRule。
+func (rule Rule) SourceIDs() []int32 { return rule.SourceSkillIDs }
+
+// Valid 检查事件与冷却配置，各条件在添加到组时独立校验。
 func (rule Rule) Valid() bool {
-	// 事件必须已注册对应的判断函数。
-	if conditions[rule.Event] == nil {
-		return false
-	}
+	return eventMatchers[rule.Event] != nil && rule.Relation >= skill.RelationSelf && rule.Relation <= skill.RelationEnemy && rule.CooldownMS >= 0 &&
+		(rule.Event == skill.EventKindPassive || len(rule.SourceSkillIDs) == 0)
+}
 
-	// 关系编号从“自身”开始，未指定关系的规则无效。
-	if rule.Relation < event.Self {
-		return false
+// AddGroup 在编译时把一个条件组绑定到独立处理器，维持目标、次数、概率、时间窗口的判定顺序。
+func (rule *Rule) AddGroup(conditions ...Condition) error {
+	if len(conditions) == 0 {
+		return fmt.Errorf("事件条件组不能为空")
 	}
-	// “敌方”是当前支持的最大关系编号。
-	if rule.Relation > event.Enemy {
-		return false
+	terms := make([]skill.Term[matchContext], 0, len(conditions))
+	var period, probability, window skill.Term[matchContext]
+	var count bool
+	for i, arg := range conditions {
+		for _, prior := range conditions[:i] {
+			if prior.Type == arg.Type && prior.RefID == arg.RefID {
+				return fmt.Errorf("同组事件条件 %d 引用 %d 重复", arg.Type, arg.RefID)
+			}
+		}
+		term := skill.Term[matchContext]{Negate: arg.Negate}
+		value, ref := arg.Value, arg.RefID
+		switch {
+		case arg.Type == skill.ConditionHasStatus && rule.Event == skill.EventKindPassive && value == 0 && skill.ValidControlStatus(pb.StatusType(ref)):
+			term.Match = func(c *matchContext) bool {
+				return slices.ContainsFunc(c.statuses, func(status skill.EventStatus) bool {
+					return status.Kind == pb.StatusType(ref)
+				})
+			}
+			terms = append(terms, term)
+		case arg.Type == skill.ConditionSlowed && rule.Event == skill.EventKindPassive && value == 0 && ref == 0:
+			term.Match = func(c *matchContext) bool {
+				return slices.ContainsFunc(c.statuses, func(status skill.EventStatus) bool {
+					return skill.IsSlowedStatus(status.Kind, status.SpeedFlat)
+				})
+			}
+			terms = append(terms, term)
+		case arg.Type == skill.ConditionEvery && value > 0 && ref == 0:
+			count = value > 1 && !rule.UseCoreCount
+			term.Match = func(c *matchContext) bool { return value <= 1 || c.count%value == 0 }
+			period = term
+		case arg.Type == skill.ConditionChance && value > 0 && value <= 1000 && ref == 0:
+			term.Match = func(c *matchContext) bool { return skill.ChanceMatch(value, c.rng) }
+			probability = term
+		case arg.Type == skill.ConditionComboWindow && rule.Event == skill.EventKindPassive && len(rule.SourceSkillIDs) > 1 && value > 0 && ref == 0:
+			term.Match = func(c *matchContext) bool { return matchComboWindow(c.lastCoreMS, c.sources, c.nowMS, int64(value)) }
+			window = term
+		default:
+			return fmt.Errorf("事件条件 %d 与时机不匹配或参数无效", arg.Type)
+		}
 	}
+	for _, term := range []skill.Term[matchContext]{period, probability, window} {
+		if term.Match != nil {
+			terms = append(terms, term)
+		}
+	}
+	rule.groups = append(rule.groups, terms)
+	rule.consumeCombo = append(rule.consumeCombo, window.Match != nil && !window.Negate)
+	rule.countEvents = rule.countEvents || count
+	return nil
+}
 
-	// 触发周期允许为 0，但不能为负数。
-	if rule.EveryN < 0 {
-		return false
+// CompileEventConditions 按已排序的组号直接从配置表绑定通用事件条件，同组共享一次计数和冷却。
+func CompileEventConditions(cfg *glconf.BattleSkillCfg, rows glconf.SkillTriggerRows, timing skill.EventType, policy skill.CooldownPolicy) (skill.EventRule, error) {
+	r := rows.Rule
+	rule := Rule{
+		Event:          skill.EventKindOf(timing),
+		Relation:       skill.EventRelation(r.Relation),
+		SourceSkillIDs: slices.Clone(r.SourceSkillIDs),
+		UseCoreCount:   timing == skill.EventBeforeCoreDamage || timing == skill.EventAfterCore,
+		CooldownMS:     int64(cfg.CooldownMS),
 	}
+	if policy != skill.CooldownMatch || !rule.Valid() {
+		return nil, fmt.Errorf("事件关系、来源或冷却策略无效")
+	}
+	var group []Condition
+	for i, cond := range rows.Conditions {
+		if cond == nil || cond.GroupID <= 0 || skill.ConditionScope(cond.Scope) != skill.ScopeTrigger || skill.Compare(cond.Compare) != skill.CompareNone || cond.Negate < 0 || cond.Negate > 1 {
+			return nil, fmt.Errorf("第 %d 条事件条件参数无效", i+1)
+		}
+		kind := skill.ConditionType(cond.ConditionType)
+		if kind == skill.ConditionAlways && len(rows.Conditions) == 1 && cond.RefID == 0 && cond.Value == 0 && cond.Negate == 0 {
+			return rule, nil
+		}
+		if (kind == skill.ConditionHasStatus || kind == skill.ConditionSlowed) && timing != skill.EventBeforeCoreDamage {
+			return nil, fmt.Errorf("条件 %d 只能在核心伤害前判定目标状态", cond.CfgID)
+		}
+		group = append(group, Condition{Type: kind, Value: cond.Value, RefID: cond.RefID, Negate: cond.Negate == 1})
+		if i+1 < len(rows.Conditions) && rows.Conditions[i+1] != nil && rows.Conditions[i+1].GroupID == cond.GroupID {
+			continue
+		}
+		if err := rule.AddGroup(group...); err != nil {
+			return nil, fmt.Errorf("条件组 %d: %w", cond.GroupID, err)
+		}
+		group = group[:0]
+	}
+	return rule, nil
+}
 
-	// 触发概率允许为 0，负数无效。
-	if rule.ChancePermille < 0 {
+// matchComboWindow 只读取各来源最近触发时间，窗口终点仍可命中。
+func matchComboWindow(last map[int32]int64, sources []int32, nowMS, windowMS int64) bool {
+	if len(sources) < 2 {
 		return false
 	}
-	// 千分比上限为 1000，对应百分之百触发。
-	if rule.ChancePermille > 1000 {
-		return false
-	}
-
-	// 冷却时长不能为负数，0 表示无需等待。
-	if rule.CooldownMS < 0 {
-		return false
-	}
-	// 共鸣窗口不能为负数，0 表示跳过共鸣检查。
-	if rule.ComboWindowMS < 0 {
-		return false
+	for _, id := range sources {
+		if at, ok := last[id]; !ok || nowMS-at > windowMS {
+			return false
+		}
 	}
 	return true
 }
 
-// State 保存一个单位本场战斗的触发记录，零值即可使用。
+// State 保存一个单位本场战斗的通用事件触发记录，零值即可使用。
 type State struct {
 	coreCounts map[int32]int32 // 每个核心被动已触发的次数。
 	lastCoreMS map[int32]int64 // 各核心可用于共鸣的最近一次触发时间。
@@ -91,9 +192,11 @@ type State struct {
 	lastFireMS map[int32]int64 // 带冷却的被动上次成功触发的时间。
 }
 
+// NewState 创建新的单位触发状态实例，实现 skill.EventState。
+func NewState() skill.EventState { return &State{} }
+
 // RecordPassive 每次核心被动触发时记录一次，供所有目标的前置修饰与后置联动共用。
 func (s *State) RecordPassive(id int32, nowMS int64) int32 {
-	// 该单位首次触发核心被动时，才创建计数和共鸣时间记录。
 	if s.coreCounts == nil {
 		s.coreCounts = make(map[int32]int32)
 		s.lastCoreMS = make(map[int32]int64)
@@ -103,80 +206,53 @@ func (s *State) RecordPassive(id int32, nowMS int64) int32 {
 	return s.coreCounts[id]
 }
 
-// Match 先判断事件和来源，再检查次数、冷却和概率，命中共鸣时只消耗时间记录。
-func (s *State) Match(id int32, rule Rule, ctx event.Context, owner event.Unit, nowMS int64, rng interface{ Permille() int64 }) bool {
-	// 当前事件必须是这条被动监听的事件。
-	if rule.Event != ctx.Kind {
-		return false
-	}
-
-	match := conditions[ctx.Kind]
-	// 找不到事件对应的判断函数时，跳过本次触发。
-	if match == nil {
-		return false
-	}
-	// 检查事件本身和单位关系，例如“敌方回血”要确认实际回血的是敌人。
-	if !match(ctx, owner, rule.Relation) {
-		return false
-	}
-
-	// 只有要求目标带负面状态的被动才检查这一项。
-	if rule.RequireTargetDebuff {
-		// 例如碎冰要求这个目标在本次冰爆前就已被减速、眩晕或沉默。
-		if !ctx.TargetDebuffed {
+// Match 先更新计数，再检查冷却与各条件组，最后只为命中的组提交触发记录。
+func (s *State) Match(id int32, raw skill.EventRule, ctx skill.EventContext, owner skill.EventUnit, nowMS int64, rng interface{ Permille() int64 }) bool {
+	var rule Rule
+	switch v := raw.(type) {
+	case Rule:
+		rule = v
+	case *Rule:
+		if v == nil {
 			return false
 		}
+		rule = *v
+	default:
+		return false
 	}
-
-	// 配置了来源列表时，只响应指定的核心被动。
-	if len(rule.SourcePassiveIDs) > 0 {
-		// 例如凝霜只响应冰爆，天雷触发时直接跳过。
-		if !slices.Contains(rule.SourcePassiveIDs, ctx.PassiveID) {
-			return false
-		}
+	matcher := eventMatchers[ctx.Kind]
+	if rule.Event != ctx.Kind || matcher == nil || !matcher.Match(ctx, owner, rule.Relation) {
+		return false
 	}
-
-	// 默认沿用核心被动的触发次数，同一次群攻的多个目标共用这个次数。
+	if len(rule.SourceSkillIDs) > 0 && !slices.Contains(rule.SourceSkillIDs, ctx.PassiveID) {
+		return false
+	}
 	count := ctx.PassiveCount
-	// 每次都能触发的规则无需维护独立计数。
-	if rule.EveryN > 1 {
-		// 不使用核心次数时，按当前被动匹配到的事件计数，先计数再检查冷却和概率。
-		if !rule.UseCoreCount {
-			// 首次需要独立计数时，才为这个单位创建记录。
-			if s.matches == nil {
-				s.matches = make(map[int32]int32)
-			}
-			s.matches[id]++
-			count = s.matches[id]
+	if rule.countEvents {
+		if s.matches == nil {
+			s.matches = make(map[int32]int32)
 		}
+		s.matches[id]++
+		count = s.matches[id]
 	}
-
-	// 检查是否轮到本次触发，例如九霄劫只强化偶数次天雷。
-	if !every.Match(count, rule.EveryN) {
+	if at, ok := s.lastFireMS[id]; ok && nowMS-at < rule.CooldownMS {
 		return false
 	}
-
-	// 冷却期间直接跳过，避免消耗随机数。
-	if !cooldown.Ready(s.lastFireMS, id, nowMS, rule.CooldownMS) {
-		return false
-	}
-
-	// 概率判定失败时保留共鸣记录，也不开始新的冷却。
-	if !chance.Match(rule.ChancePermille, rng) {
-		return false
-	}
-
-	// 只有配置了时间窗口的被动才要求多个核心共鸣。
-	if rule.ComboWindowMS > 0 {
-		// 核心未全部在窗口内触发时，保留时间记录等待下一次配对。
-		if !combo.Consume(s.lastCoreMS, rule.SourcePassiveIDs, nowMS, rule.ComboWindowMS) {
+	if len(rule.groups) != 0 {
+		index := rule.groups.Match(&matchContext{
+			count: count, statuses: ctx.TargetStatuses, rng: rng,
+			lastCoreMS: s.lastCoreMS, sources: rule.SourceSkillIDs, nowMS: nowMS,
+		})
+		if index < 0 {
 			return false
 		}
+		if rule.consumeCombo[index] {
+			for _, source := range rule.SourceSkillIDs {
+				delete(s.lastCoreMS, source)
+			}
+		}
 	}
-
-	// 所有条件都通过后，才为带冷却的被动记录本次触发时间。
 	if rule.CooldownMS > 0 {
-		// 该单位首次触发带冷却的被动时才创建记录。
 		if s.lastFireMS == nil {
 			s.lastFireMS = make(map[int32]int64)
 		}

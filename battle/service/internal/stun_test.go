@@ -29,7 +29,7 @@ func TestPlayerStunDoesNotPauseEnemyRobots(t *testing.T) {
 	}
 	if err := glconf.SetBattleConfigsForTest(
 		[]*glconf.BattleRoleCfg{{CfgID: 1, MaxHP: 10000, Attack: 20, Defense: 5, Speed: 10, DefaultPosition: 1, BasicSkillID: 1, InitialStatusIDs: []int32{91}}},
-		[]*glconf.BattleSkillCfg{{CfgID: 1, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE), Effects: []*common.TypIDVal{{Typ: "battle_damage", Pro: 1000}}}},
+		glconf.GetAllBattleSkillCfg(),
 		nil,
 		[]*glconf.BattleMonsterCfg{
 			{CfgID: 1, MaxHP: 10000, Attack: 10, Defense: 2, Speed: 10, BasicSkillID: 1, AIFirstDelayMS: 25, AISkillSequence: []int32{1}},

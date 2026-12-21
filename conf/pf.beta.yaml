@@ -7,4 +7,4 @@ platform:
 gmt:
   is_test: true
   addr: "0.0.0.0:7100"
-  rpc_secret: ""
+  rpc_secret: "d20985516fac658bf539f17e67ec9f5c9e9fb0b69aa6d9faab814a5bf565b59f"

@@ -1,10 +1,10 @@
 # Battle 服务架构与当前实现
 
-更新于 2026-12-20，依据当前工作区的源码和配置表。线上实际时长取决于运行中的 Battle 版本及其加载的配置。
+更新于 2026-12-21，依据当前工作区的源码和配置表。线上实际时长取决于运行中的 Battle 版本及其加载的配置。
 
 ## 客户端驱动的即时战斗
 
-Game从玩家存档组装阵容。Battle 创建后立即推送初始快照，`BattleCreatedNtf.controls` 列出玩家可控制的单位、普攻和主动技能。玩家可从开战时刻发起普攻。普攻间隔由实际普攻时间和攻速决定。玩家可在普攻间隔内或与普攻同一毫秒释放已就绪的主动技能。施法不会重置普攻进度，攻速增减效果仍按实际属性变化生效。
+Game 从玩家存档组装阵容。Battle 创建后立即推送初始快照，`BattleCreatedNtf.controls` 列出玩家可控制的单位、普攻和主动技能。玩家可从开战时刻发起普攻。普攻间隔由实际普攻时间和攻速决定。玩家可在普攻间隔内或与普攻同一毫秒释放已就绪的主动技能。施法不会重置普攻进度，攻速增减效果仍按实际属性变化生效。
 
 客户端按自己的节奏提交 `BattleInputReq`。每场含 AI 的即时战斗由一个通用 `RobotActor` 驱动全部防守单位，每个单位独立保存策略、请求序号和出手时间。调度器只为最早决策时间安排一次唤醒，同一时刻按站位和实例编号提交，通过同一个引擎入口提交动作。Battle 使用服务端经过时间校验阵营、行动间隔、冷却、技能及目标，普通动作在当前战斗时间结算，带举刀预告的重击按命中时刻结算。客户端可指定敌方单体目标，省略目标时使用配置的选敌规则。玩家主动技能和装备技能按各自的战斗时间冷却。配置为零冷却的主动技能按施放时的攻速间隔限制自身重复施放。机器人保留普攻、技能共用的出手间隔。辅助技能也可显式调用。限时状态通过独立的状态到期或周期任务推进。
 
@@ -12,7 +12,7 @@ Game从玩家存档组装阵容。Battle 创建后立即推送初始快照，`Ba
 
 ### 守关重击、架势与反击
 
-爬塔、秘境和首领战的玩家入场即获得架势。允许增援的战斗中，中途加入的玩家也可使用架势。守关怪物使用技能表中的单体重击（技能编号 3、23、43、63、83）时，Battle 锁定本次目标，广播 `SKILL_USED`。预告开始和命中时刻分别在 `start_ms`、`impact_ms`，间隔 1500 毫秒。所有参战者可看到举刀。命中由战斗时间线唤醒，同一时刻先处理已到期任务，再处理新输入。举刀者或锁定目标死亡会使本次重击失效。单位快照的 `windup` 可用于中途入场时恢复预告。
+爬塔、秘境和首领战的玩家入场即获得架势。允许增援的战斗中，中途加入的玩家也可使用架势。守关怪物使用 `BattleSkillCfg.monster_windup_ms` 为正的单体重击（当前技能编号 3、23、43、63、83）时，Battle 锁定本次目标，广播 `SKILL_USED`。预告开始和命中时刻分别在 `start_ms`、`impact_ms`，间隔 1500 毫秒。所有参战者可看到举刀。命中由战斗时间线唤醒，同一时刻先处理已到期任务，再处理新输入。举刀者或锁定目标死亡会使本次重击失效。单位快照的 `windup` 可用于中途入场时恢复预告。
 
 客户端根据自己控制快照的 `can_guard` 显示架势按钮。手动和自动模式中都可发送 `BattleInputReq`，使用同一单位递增的 `sequence`、`skill_id="guard"`，省略目标。Battle 收到后检查操作权、存活、眩晕和架势自己的冷却，成功则立即进入 800 毫秒格挡窗口，架势冷却 3000 毫秒，并将下一次普通行动推迟到至少一个当前出手间隔后。普通出招尚在冷却时也可进入架势。`GUARD_STARTED` 携带更新后的单位和控制快照。
 
@@ -98,18 +98,18 @@ flowchart LR
 | 位置 | 职责与关键入口 |
 | --- | --- |
 | `battle/main.go` | 加载连接配置、日志、服务发现、数据库与配置表，启动 Actor 系统 |
-| `battle/service/internal/service.go` | 服务管理器，持有 `active`、共享编译器、仓储和通知器 |
+| `battle/service/internal/service.go` | 服务管理器，持有 `active`、仓储和通知器 |
 | `battle/service/internal/handle.go` | `OnCreateBattle` 生成战斗编号和随机种子；`OnActorStopped` 清理登记 |
-| `battle/battle/external.go` | 对其他包公开 Actor 工厂、配置编译器及策略接口 |
+| `battle/battle/external.go` | 对外暴露最小化的 Actor 工厂、仓储和通知接口 |
 | `battle/battle/internal/battle.go` | 单场即时战斗初始化、初始快照保存、事件推送、结果确认 |
 | `battle/battle/internal/timer.go` | 结束通知重试、限时状态唤醒 |
-| `battle/battle/internal/mode/` | 将不同玩法请求解析为角色和怪物组场景 |
-| `battle/battle/internal/battleconfig/` | 读取配置、编译角色属性、技能、状态和魂玉效果 |
-| `battle/battle/internal/engine/` | 纯计算核心、时间轴、随机数、事件与结果校验值 |
-| `battle/battle/internal/targeting/` | 目标选择注册表及具体策略 |
-| `battle/battle/internal/trigger/` | 事件条件、阵营关系、命中积攒、次数、概率、冷却和共鸣窗口 |
-| `battle/battle/internal/skilleffect/` | 效果配置定义、效果计算和应用 |
-| `battle/battle/internal/battlestatus/` | 状态集合、行动限制、属性修正、持续伤害和持续治疗 |
+| `battle/battle/internal/behaviors.go` | 最外层装配点：将上层 `targeting`/`condition`/`trigger`/`effect` 行为注册表注入底层 `engine` |
+| `battle/battle/internal/engine/` | 底层战斗内核（零 import 上层行为包）：直读 `glconf` 建场、时间轴、单位、状态、数值结算与战报 |
+| `battle/battle/internal/skill/` | 底层契约与枚举：触发时机、条件/效果/冷却枚举、`Unit`/`Context`/`Behaviors` 接口 |
+| `battle/battle/internal/targeting/` | 上层目标选择注册表与独立行为子包（`self`/`enemy`/`allylowest`/`healing`） |
+| `battle/battle/internal/condition/` | 上层条件注册表与 5 个通用条件行为子包（`status`/`unit`/`combat`/`runtime`/`window` + `param`），只依赖 `skill` |
+| `battle/battle/internal/effect/` | 上层效果注册表与 10 个通用效果行为子包（`attribute`/`extraattack`/`timedbonus`/`shield`/`heal`/`status`/`cooldown`/`window`/`modifier`/`core`），只依赖 `skill` |
+| `battle/battle/internal/trigger/` | 上层事件触发注册表与 7 个事件行为子包（`onattack`/`ondamaged`/`oncritical`/`onheal`/`ondeath`/`onstatusapplied`/`onpassive`），只依赖 `skill` |
 | `battle/battle/internal/report.go` | 战报模型与仓储接口 |
 | `battle/battle/internal/memory_repository.go` | 当前实际使用的内存战报实现 |
 | `game/battle/client.go` | 节点选择、单玩家战斗状态、过程去重、结算转交与确认 |
@@ -120,7 +120,7 @@ flowchart LR
 | `game/play/internal/logic/realm/` | 校验秘境入口、目标可见性和胜利归属，生成各入口独立的迷雾探索快照 |
 | `natsrpc/` | 进程间发布和 Actor 名称寻址 |
 
-依赖方向为 `service → battle → battleconfig/engine`；引擎通过接口使用可替换策略，不反向依赖服务管理器，也不在模拟期间查询配置数据库。
+依赖方向彻底反转并隔离上下层：底层 `engine` 与上层 `targeting`/`condition`/`trigger`/`effect` 各自仅依赖 `skill` 契约，互不 import；由最外层 `internal/behaviors.go` 将上层注册表注入 `engine`。
 
 ## 3. 启动、寻址与并发模型
 
@@ -181,9 +181,11 @@ sequenceDiagram
 
 秘境限单人挑战。Game 保留原始开战快照，同一玩家断线后在原节点再次点击同一点可请求当前战斗快照。Battle 校验原参战者、原节点、入口、点号和怪物组。重同步沿用原角色和战斗编号，不添加成员。活动战斗的快照保存在 Game 进程内，重启后不能据此恢复战斗。
 
-角色面板和开战共用 [combat.BuildRole](../game/play/internal/logic/combat/snapshot.go)。各模块按需读取当前玩家数据，返回本次查询的 [loadout.Bonuses](../game/play/internal/logic/loadout/bonuses.go)。角色提供存档主动技能，列表为空时取角色表的默认技能。装备提供已穿戴实例、属性和主动技能。魂玉按槽位提供属性和被动编号。天赋提供已学习节点的属性。玩家加载时无需重建属性。
+角色面板和开战共用 [combat.BuildRole](../game/play/internal/logic/combat/snapshot.go)。Game 按角色、装备、魂玉、天赋的顺序合并 [loadout.Bonuses](../game/play/internal/logic/loadout/bonuses.go)。属性按词条编号累加。相同技能编号保留第一份及其等级，同一 `charge_kind` 的积攒技能也只取首个。
 
-`combat` 按词条编号累加属性并升序输出。同编号主动技能优先保留角色技能及其等级。被动按编号去重，同效果类型的积攒被动按来源顺序保留首个。角色快照还包含角色配置与实例编号、等级、星级和突破。Game 战斗客户端再次克隆请求，并写入实际来源服务器与节点。
+[Role.skills](../../protocol/cspb/battle/struct.proto) 统一传递角色携带的主动、被动技能。每条 `RoleSkill` 包含 `skill_config_id` 和 `level`。`skill_config_id` 是技能档位编号 `BattleSkillCfg.id`，各来源已按自身等级换算好档位，Battle 不再读取 `level`。同一技能（相同 `skill_id`）的多个档位只能携带一个。普攻由角色表的 `basic_skill_id` 指定。Battle 按 `cast_rule` 分出主动技能与事件订阅，缺少主动技能时取角色表默认列表。只有普攻和主动技能进入玩家及机器人可选动作。
+
+**版本配套** 旧快照的 `passive_ids`、`passive_levels` 已移除，字段号 9、11 和原名称保留禁用。旧快照、旧被动表和旧技能表的内嵌效果与当前实现不兼容。发布时需同步协议及生成代码、Game、Battle、五张技能表和客户端配置。旧版 Game 发来的被动列表不会自动转换。
 
 `BusinessId` 当前没有参与 Battle 管理器去重，也未写入最终结果模型。防止重复开战主要依赖 Game 进程内的玩家状态，Battle 管理器本身不按玩家或业务编号做幂等检查。
 
@@ -213,26 +215,68 @@ Game 按战斗编号和收件人 UID 去重。首次收到结束通知时，先�
 
 ## 5. 配置编译与扩展点
 
-编译过程为 `StartBattleReq → mode.Rule.Resolve → 场景与配置解析 → engine.Setup → engine.NewBattle`。
+[BattleActor](battle/internal/battle.go) 调用 [Compiler.Compile](battle/internal/battleconfig/compiler.go) 解析玩法、角色和怪物组，生成 `engine.Setup`，再用 `engine.PrepareBattle` 建场。[beginLive](battle/internal/live.go) 注册伤害回调、发送开场快照后调用 `StartSkills`，处理初始状态事件。直接使用 `engine.NewBattle` 的测试由该入口完成准备和启动。
 
 | 配置或策略 | 当前作用 |
 | --- | --- |
 | `BattleRuleCfg` | 行动间隔系数、战斗时长上限（毫秒）、伤害浮动与暴击参数 |
 | `BattleRoleCfg`、`BattleEquipCfg` | 角色基础属性、站位、默认技能与装备加值 |
 | `BattleMonsterGroupCfg`、`BattleMonsterCfg` | 怪物组合、站位、属性及技能 |
-| `BattleSkillCfg`、`BattleStatusCfg` | 技能目标、冷却、效果与状态配置 |
-| `SoulJadeCfg`、`SoulJadeLevelCfg`、`BuffCfg`、`BattlePassiveCfg` | Game 汇总六槽的固定被动与数值词条，Battle 编译并按持有者独立结算 |
+| [BattleSkillCfg](../../glconf/BattleSkillCfg.tsv) | 每行一个技能档位。`id` 为档位编号，`skill_id` 为技能编号，同一技能各档位只有数值不同。`trigger_ids` 按顺序引用触发规则，另含类型、释放规则、冷却、默认目标、怪物举刀时间和积攒类型 |
+| [BattleSkillTriggerCfg](../../glconf/BattleSkillTriggerCfg.tsv) | `event_type`、`relation`、`source_skill_ids`、`priority` 和 `cooldown_policy` 决定何时响应，`condition_ids`、`effect_ids` 引用条件和效果。同一行可被多个档位共用 |
+| [BattleSkillConditionCfg](../../glconf/BattleSkillConditionCfg.tsv) | 判定条件，不记录所属规则。组内全部满足、组间任一组满足，计数筛选与触发条件分别分组；引用列表中同组的条件须连续 |
+| [BattleSkillEffectCfg](../../glconf/BattleSkillEffectCfg.tsv) | 处理器、目标、数值和状态，不记录所属规则。执行顺序由触发规则的 `effect_ids` 决定 |
+| `BattleStatusCfg` | 通用状态类型、持续时间、周期与属性修正 |
+| `SoulJadeCfg`、`SoulJadeLevelCfg`、`BuffCfg` | Game 汇总镶嵌魂玉的固有技能、等级和数值词条 |
 | `RoleStatCalculator` | 可替换的角色属性计算 |
-| `RoleSkillProgression` | 可替换的技能成长处理，默认实现直接返回原技能 |
 | `Strategies` | 目标选择、技能执行、效果解析与应用、状态处理接口 |
 
 默认计算器按 `(角色基础值 + 固定值合计) × (1000 + 千分比合计) / 1000` 计算四项属性，整数除法向下取整。Game 提供的 `Role.buffs` 已包含装备加成，Battle 只计算一次。等级、星级、突破和精炼信息随快照传递，默认计算器未直接使用这些字段。
 
 爬塔、首领、剧情、测试和秘境战斗要求进攻角色与怪物组，禁止传防守角色。秘境还要求一名进攻角色、有效入口和正数点号，拒绝组队。玩家对战要求双方各一个角色且不带怪物组。
 
-玩法解析放在 `mode`，配置到运行时数据的转换放在 `battleconfig`，选敌放在 `targeting`。触发条件由 `trigger` 判断，即时效果由 `skilleffect` 处理，状态生效规则由 `battlestatus` 处理。奖励和进度由 Game 玩家业务模块负责。
+[配置索引](../glconf/battleskill.go) 从技能档位出发，按 `trigger_ids`、`condition_ids`、`effect_ids` 的顺序组装规则，引用不存在的行时该档位编译失败。多条规则引用同一效果列表即可复用效果，例如阶段技能在多个时点执行同一处理器。[buildRoleSkills](battle/internal/battleconfig/factory.go) 和普攻、怪物技能共用 [compileSkill](battle/internal/battleconfig/skill.go)，把档位编译成 `SkillConfig.Triggers[].Steps`。编译结果的 `ConfigID` 与战报、冷却、`source_skill_ids` 匹配都使用技能编号 `skill_id`，换档位不影响技能间联动。没有成长表，等级差异直接体现在各档位的配置行中。战中使用入场时的技能配置。
+
+玩法解析放在 `mode`，选敌放在 `targeting`。`trigger` 派发通用事件，`condition` 提供独立判定和分组求值，`skillstate` 保存联动窗口与配对记录。`skilleffect` 执行效果，`battlestatus` 处理状态。奖励和进度由 Game 玩家业务模块负责。
 
 ## 6. 引擎与确定性
+
+[Battle](battle/internal/engine/battle.go) 负责建场、初始化模块和判定胜负。七个模块都在 `engine` 包里，每场战斗各自创建一套实例，按同一个战斗时钟和随机序列推进。调用方通过 `*Battle` 持有本场实例，不能按值复制运行中的战斗。
+
+| 模块 | 职责 | 入口 |
+| --- | --- | --- |
+| [UnitManager](battle/internal/engine/unit_manager.go) | 按入场顺序保存单位，按实例编号查找，生成单位快照 | [AddAttacker](battle/internal/engine/join.go)、[ApplyGrant](battle/internal/engine/grant.go) |
+| [Timeline](battle/internal/engine/timeline.go) | 推进战斗时钟，按时刻和优先级派发到期、周期和重击任务 | `AdvanceClock`、`NextDueMS` |
+| [ActionExecutor](battle/internal/engine/action.go) | 校验出手和重发序号，执行举刀、命中、格挡和收招 | [ApplyInput](battle/internal/engine/input.go)、[landStrike](battle/internal/engine/guard.go) |
+| [SkillSystem](battle/internal/engine/skill_system.go) | 管理技能、冷却、订阅和联动顺序 | [StartSkills](battle/internal/engine/skill_events.go)、[executeSteps](battle/internal/engine/exec_skill.go) |
+| [Settlement](battle/internal/engine/settlement.go) | 根据伤害、护盾、暂缓和治疗计算实际生命变化，通知结算回调 | `settle`、[beforeDamage](battle/internal/engine/settlement_defense.go)、[notifyHealth](battle/internal/engine/health.go) |
+| [StatusSystem](battle/internal/engine/status.go) | 管理状态实例、刷新、到期、驱散、属性修正与行动限制 | `applyStatus`、`handleStatusTask`、[tickAura](battle/internal/engine/status_aura.go) |
+| [BattleReport](battle/internal/engine/report.go) | 为事件编号，管理增量游标、提示和终局结果 | `Flush`、`Finalize`、[战报校验](battle/internal/engine/replay.go) |
+
+技能系统的四项职责按以下入口追踪。
+
+| 职责 | 代码与执行时机 |
+| --- | --- |
+| Trigger | 入场时由 [initSkillTriggers](battle/internal/engine/skill_runtime.go) 排序并建立索引。指令由操作唤起，战中事件由 [dispatchTrigger](battle/internal/engine/skill_events.go) 和 [emitPhase](battle/internal/engine/skill_context.go) 派发 |
+| Condition | [独立条件](battle/internal/condition/) 读取事件快照，[分组器](battle/internal/condition/group/group.go) 按配置判定指令与事件，[计数器](battle/internal/engine/skill_state.go) 更新进度 |
+| Targeting | [指令和联动选取](battle/internal/engine/skill_targeting.go) 处理指定目标和站位顺序，[目标策略](battle/internal/targeting/) 负责默认目标与群疗排序 |
+| Effect | [独立效果包](battle/internal/skilleffect/) 决定效果内容。数值变化交给 Settlement，状态变化通过 StatusSystem 施加 |
+
+[触发时机编号表](../../glconf/技能触发时机.md) 列出 `BattleSkillTriggerCfg.event_type` 的全部整数取值。[compileTrigger](battle/internal/battleconfig/skill.go) 在开战前将编号转换为 `skill.EventType`，拒绝 0 和未定义的编号。同步派发和订阅共用枚举键。通用事件经 `EventType.Kind()` 映射到结算事件，两个类型的数值不可直接互换。
+
+[技能条件、效果和冷却策略编号表](../../glconf/技能条件效果与冷却策略.md) 列出另外三个字段的可选值。服务端更新时需配套导入新版触发表、条件表和效果表。三项都是整数，0 和未注册的编号会导致配置校验失败。
+
+| 表字段 | 枚举定义 | 示例 |
+| --- | --- | --- |
+| `BattleSkillConditionCfg.condition_type` | [skill.ConditionType](battle/internal/skill/conditions.go) | 61 代表 `ConditionCounter`，62 代表 `ConditionCount` |
+| `BattleSkillEffectCfg.effect_type` | [skill.EffectType](battle/internal/skill/effects.go) | 16 代表 `EffectBreakLine`，执行破阵的减防效果 |
+| `BattleSkillTriggerCfg.cooldown_policy` | [skill.CooldownPolicy](battle/internal/skill/cooldown.go) | 2 代表 `CooldownMatch`，在条件满足时消耗机会 |
+
+`effect_type` 选择处理器，`report_type` 指定战报中的协议效果类型。冰锥使用 `EffectIcicle` 处理，战报沿用冰爆类型。[条件注册表](battle/internal/condition/registry.go) 声明每种判定可读的参数与事件。编译器分别检查条件与效果是否适用于该时机。
+
+[SkillSet](battle/internal/engine/skill_set.go) 把一个单位的技能保存在同一份序列中。普攻和主动技能对操作开放，其他技能只响应事件。增援成功后才合并时间任务和战报，并为新单位订阅。战中追加装备只替换主动技能列表，原有计数、冷却和联动记录继续使用。
+
+需要修改本次伤害、治疗或护盾的规则同步执行，同一条正在执行的规则不能递归进入。结算后事件按发生顺序入队，依次处理派生联动。下一次出手能否使用某个技能由 `SkillSystem` 判断，战报读取不会重新触发技能。
 
 ### 6.1 时间轴
 
@@ -240,23 +284,23 @@ Game 按战斗编号和收件人 UID 去重。首次收到结束通知时，先�
 
 ### 6.2 技能、伤害与积攒效果
 
-默认目标策略包括自身、敌方单体、敌方全体和生命值最低的友方。效果包括伤害、治疗、施加状态、冰爆和雷击。
+默认目标策略包括自身、敌方单体、敌方全体和生命值最低的友方。效果包括伤害、治疗、施加状态、冰爆和天雷。
 
-普通伤害、冰爆、天雷、冰锥、劫霜鸣分别在 `skilleffect/damage`、`iceburst`、`thunder`、`icicle`、`frostthunder` 的 `Handler.Resolve` 中直接计算伤害，`Handler.Apply` 负责扣血并记录战报。冰锥和劫霜鸣触发时直接使用各自的处理器，战报类型分别沿用冰爆和普通伤害。
+普通伤害、冰爆、天雷、冰锥和劫霜鸣保留各自的效果包，共用 [ResolveDamage](battle/internal/engine/damage.go) 计算数值。治疗共用 [ResolveHeal](battle/internal/engine/health.go)。[Settlement](battle/internal/engine/settlement.go) 经 `ApplyDamage` 和 `ApplyHeal` 将实际变化限制在生命范围内。冰锥和劫霜鸣的战报类型分别沿用冰爆和普通伤害。
 
-目前五种效果都先取攻防差与 1 中的较大值，乘技能千分比系数后向下取整，再加固定值。各自调用 `EffectContext.RollDamage` 执行随机浮动、暴击和至少 1 点的保底。实际扣血不超过剩余生命值。持续伤害仍由 `battlestatus/dot` 计算。
+伤害先取攻防差与 1 中的较大值，乘技能千分比系数后向下取整，再加固定值。`EffectContext.RollDamage` 执行随机浮动、暴击和至少 1 点的保底。普通持续伤害由 `battlestatus/dot` 计算，再由 `settlePeriodic` 结算。
 
-[被动编译器](battle/internal/battleconfig/passive.go) 读取 [BattlePassiveCfg.tsv](../../glconf/BattlePassiveCfg.tsv)，把触发条件与效果分开绑定。模式 1 使用 `charge.Rule`，模式 2、3 监听自身核心被动，并在[被动效果注册表](battle/internal/skilleffect/passive.go) 按编号绑定处理器。缺少处理器时拒绝编译。模式 4 使用表中指定的事件和通用效果，可配置伤害、治疗或附加状态。
+普攻和主动技能分别由 `1 EventBasicCommand`、`2 EventActiveCommand` 触发。[CommandSteps](battle/internal/engine/exec_skill.go) 读取出手规则的效果列表。[impactAction](battle/internal/engine/action.go) 逐个检查目标，同一目标多段伤害只记一次命中。首个实际受伤目标先结算已有附伤，普攻再进入 [onBasicHit](battle/internal/engine/skill_attack.go)。全部目标结算后，[onActionCompleted](battle/internal/engine/skill_system.go) 依次处理[群疗联动](battle/internal/engine/skill_health.go)、[出手后事件](battle/internal/engine/skill_cast.go)、`9 EventAfterAttack` 和 `14 EventAttackFinished` 积攒。
 
-冰爆和雷击的积攒状态保存在每个运行时角色的 `charges` 中，不按阵营共享。原技能对一个目标实际造成正数伤害才记一次有效命中，原技能所有目标结算后再处理积攒与触发。同一角色的技能同类积攒共享阈值；技能显式配置的同类效果优先于魂玉被动配置。
+冰爆和天雷的积攒值归各自持有者所有。核心伤害前按目标处理 `15 EventBeforeCoreDamage`，全部目标结算后处理 `16 EventAfterCore` 与后续[元素联动](battle/internal/engine/skill_charge.go)。追加伤害不重复累计原技能命中。冰雷联动按效果枚举在 [CoreEffect](battle/internal/skilleffect/core.go) 注册，每项同时声明处理器和所在时机（15 或 16）。15 的修饰处理器在 `PhaseContext.Amount` 上累加核心伤害系数。
 
 #### 魂玉与战斗快照
 
-每颗魂玉通过 [SoulJadeCfg](../../glconf/SoulJadeCfg.tsv) 的 `innate_effect_id` 绑定一个固定被动。它随镶嵌生效，不占实例词条位。升级只增强该被动，不增加或修改任何数值词条。1 级获得主属性。[等级表](../../glconf/SoulJadeLevelCfg.tsv) 的 `affix_count` 限制词条数量，当前 5、10、15 级分别可通过洗练增加到 2、3、4 条。
+每颗魂玉通过 [SoulJadeCfg](../../glconf/SoulJadeCfg.tsv) 的 `innate_effect_id` 绑定一个固定被动的技能编号，`level_skill_ids` 的第 N 个元素是魂玉 N 级使用的技能档位，数值不变的等级填相同档位。它随镶嵌生效，不占实例词条位。升级只增强该被动，不增加或修改任何数值词条。1 级获得主属性。[等级表](../../glconf/SoulJadeLevelCfg.tsv) 的 `affix_count` 限制词条数量，当前 5、10、15 级分别可通过洗练增加到 2、3、4 条。
 
-Game 在角色快照 `Role.passive_levels` 中按被动编号传递对应魂玉的等级。Battle 在角色私有配置上按 `growth_field` 调整指定的效果参数，增量等于 `(等级 - 1) × growth_step`。没有等级的被动使用一级基础值。伤害、治疗和概率使用千分比，时间使用毫秒，触发冷却的增量为负。霜雷引、开路、燎原提高额外充能或额外命中一人的概率。客户端按同一增量和一级值 `growth_base` 展示当前效果与升级预览。
+[BattleBonuses](../game/play/internal/logic/souljade/effects.go) 按魂玉等级从 `level_skill_ids` 取出档位写入技能列表，交给 `BuildRole` 合并。Battle 只按档位结算，无需查询魂玉实例和槽位。当前 80 种魂玉对应 80 个被动技能，含 12 个冰雷核心与联动、68 个同步阶段技能。所有固有技能均不能通过洗练获得。
 
-80 种魂玉分别对应 80 个战斗被动。强化或联动效果需要的核心被动由 [BattlePassiveCfg](../../glconf/BattlePassiveCfg.tsv) 的 `source_passive_ids` 指定。例如，装备冰爆后可以同时搭配冰锥和玄冰甲。所有固定被动都不能通过洗练获得。
+技能主表的 `display_source_ids` 供说明展示。运行时实际监听的来源由触发表 `source_skill_ids` 决定。例如冰锥和玄冰甲都可监听同一次冰爆。霜雷引、开路、燎原的各档位在效果行 `extra_chance_permille` 中填写额外积攒或增加目标的概率。
 
 洗练请求只指定目标魂玉和材料魂玉，`attribute`、`pool`、`branch_id`、`refine_action` 均为 0。Game 在有合法候选的已有位置和下一个可追加位置中等概率抽取一个，再按该位置的候选权重随机抽取词条。达到等级上限允许的词条数量后只会重置已有位置。成功时消耗一颗未镶嵌的材料魂玉，结果立即生效。客户端展示的可能词条仅供查阅。
 
@@ -266,7 +310,21 @@ Game 在角色快照 `Role.passive_levels` 中按被动编号传递对应魂玉�
 
 Battle 按对敌实际扣血量计算吸血，护盾吸收和溢出伤害不计入。对首领增伤只作用于首领战与秘境首领点的 1 号位怪物。该加成与适用的冰爆或天雷加成相加，在护盾吸收前计算。冰爆和天雷加成只放大相应积攒核心的伤害，追击等独立效果另行结算。
 
-模式 5 的 68 项机制由 [jade.go](battle/internal/engine/jade.go) 按编号绑定，参数顺序看被动表的 `param_notes`，数值来自 `params`，触发冷却使用 `trigger_cooldown_ms`。新增机制时需要同步处理器和参数校验。队友排除自身，友方包括自身，按存活单位判断。留锋以有效治疗量计，持续治疗不递归触发治疗联动。归墟计入建标普攻的直接伤害，持续伤害不计入记录。
+#### 按战斗阶段触发的被动
+
+[条件编译](battle/internal/condition/compile.go) 读取 `BattleSkillConditionCfg` 的 `condition_type`、`group_id`、`scope`、`compare`、`value`、`ref_id` 和 `negate`。同组全部满足，组间任一组满足，取反仅作用于当前行。计数筛选先按 `scope=1` 求值，再按触发表 `counter_type` 更新一次进度。触发判定使用 `scope=0`。技能与这些条件的关联全部来自配置，详见[配置示例](../../glconf/技能条件效果与冷却策略.md)。
+
+普攻与主动指令按首个选定目标判断，失败时不消耗行动或冷却。积攒技能由 [CompileCharge](battle/internal/condition/charge_rule.go) 提取各组共用的阈值和增量，满值后检查附加条件。通用事件由 [AddGroup](battle/internal/trigger/conditions.go) 按编号绑定独立判断，与同步事件共用 [Groups.Match](battle/internal/condition/group/group.go)。
+
+通用效果（编号 85 起，见[配置说明](../../glconf/技能条件效果与冷却策略.md#通用效果)）实现 [engine.Action](battle/internal/engine/skill_action.go) 的 `Check` 和 `Apply`：`Check` 开战前按参数名校验 `params`，`Apply` 对一个目标执行。引擎先按效果行 `target_rule` 选出作用对象（0 为当前目标），再逐个调用 `Apply`，效果代码里不选目标。注册表见 [skilleffect/action.go](battle/internal/skilleffect/action.go)。其余阶段技能仍按下文方式执行，后续逐批改为通用效果。
+
+[compilePhase](battle/internal/battleconfig/skill_phase.go) 独立校验[效果参数与时点](battle/internal/skilleffect/phase_schema.go)，再按 `effect_type` 绑定[效果函数](battle/internal/skilleffect/phase_passive.go)。`PhaseContext.P` 仅在执行效果时填入。合刃和春雷通过 [EffectOpenWindow](battle/internal/skilleffect/openwindow/handler.go) 登记窗口，后续出手按条件表查询。
+
+[initSkillTriggers](battle/internal/engine/skill_runtime.go) 按持有者建立订阅。同一时点优先级数值小的先执行，同级保留携带顺序。同一阶段技能的多个时点共享该持有者的计数和冷却。[emitPhase](battle/internal/engine/skill_context.go) 为各条订阅保留独立上下文，每条规则只判定一次 `SkillTrigger.Phase.Match`，通过后按顺序执行各步骤的 `SkillHandler`。分春、涤尘等实际生效后设置 `Applied`，由 `OnApplied` 消耗冷却。
+
+例如，破阵（1101）订阅 `3 EventBasicHit`，由规则 11010 的两组条件分别判断[反击](battle/internal/condition/counter/match.go)与[同一目标累计命中次数](battle/internal/condition/count/match.go)。计数筛选排除反击，切换目标由计数方式 2 清零。[breakline.Trigger](battle/internal/skilleffect/breakline/handler.go) 通过 `PhaseContext.Emit` 先发布 `43 EventBeforeEffect`，施加减防后再发布 `44 EventAfterEffect`。裂甲（1201）和开路（1202）分别订阅这两个时点，来源均为 1101。子效果沿用本次计算值，返回时恢复主技能编号、来源、参数和成功标记。新增机制时按需扩展阶段、条件、效果处理器与参数校验，再由表配置关联。
+
+队友排除自身，友方包括自身，按存活单位判断。留锋以有效治疗量计，持续治疗不递归触发治疗联动。归墟计入建标普攻的直接伤害，持续伤害不计入记录。
 
 #### 冰雷被动的触发顺序
 
@@ -284,7 +342,7 @@ Battle 按对敌实际扣血量计算吸血，护盾吸收和溢出伤害不计�
 
 [BattleEvent](../../protocol/cspb/battle/struct.proto) 的 `passive_id` 标明直接产生这条伤害、治疗或状态的被动，普通技能为 0。冰锥和劫霜鸣可据此与冰爆、普通伤害区分。持续伤害、持续治疗和状态移除沿用最近一次施加或刷新时的被动编号。
 
-客户端按 `triggered_passive_ids` 的顺序播放提示。一次被动的群攻或多段效果只在首条直接效果上提示一次。碎冰和九霄劫在第一个实际获得强化的目标上提示。霜雷引实际增加积攒时，提示附在来源核心的最后一条伤害上，同一行动的两个核心可以各提示一次。周期结算和移除不重复提示。模式 5 的队友响应没有对应结算行时会生成瞬时状态事件。持久状态以 `jade_` 加被动编号标识，重连时按该编号恢复显示。
+客户端按 `triggered_passive_ids` 的顺序播放提示。一次被动的群攻或多段效果只在首条直接效果上提示一次。碎冰和九霄劫在第一个实际获得强化的目标上提示。霜雷引实际增加积攒时，提示附在来源核心的最后一条伤害上，同一行动的两个核心可以各提示一次。周期结算和移除不重复提示。阶段技能的队友响应没有对应结算行时会生成瞬时状态事件。战报沿用 `jade_` 加技能编号和 `jade_cooldown` 的状态标识。客户端按统一技能编号读取技能与提示配置。
 
 #### 新增事件被动
 
@@ -292,23 +350,21 @@ Battle 按对敌实际扣血量计算吸血，护盾吸收和溢出伤害不计�
 
 编写技能效果时，用 `Target.SetHP` 写入生命值。引擎在单次 `Apply` 成功后按这个效果直接写入的生命净变化触发回调。原技能先确认格挡和反击，再通知被动。`Emit` 只输出战报，单独调用不会触发被动或积攒。机器人死亡移除和爬塔掉落在开战时订阅伤害，批末处理，重投战报不会重复执行。
 
-模式 4 的 `TriggerEvent` 指定[触发条件](battle/internal/trigger/registry.go)，`TriggerRelation` 表示事件主体相对于被动持有者的关系，1 为自身，2 为其他友方，3 为敌方。效果目标由 `TargetRule` 和 `StatusTargetRule` 独立选择。
+通用条件由 [触发时机枚举](battle/internal/skill/events.go) 和 [trigger.State.Match](battle/internal/trigger/registry.go) 判定。触发表 `relation` 指定事件主体与持有者的关系，1 为自身，2 为其他友方，3 为敌方。同步阶段填写 0，由结算时点确定持有者。效果目标由 `target_rule` 和 `status_target_rule` 指定。
 
-| TriggerEvent | 条件包 | 事件主体和触发时机 |
-| --- | --- | --- |
-| 1 | `onattack` | 原攻击者，在所有目标结算后、有有效命中时一次，早于积攒 |
-| 2 | `ondamaged` | 实际扣血的单位，包含持续伤害 |
-| 3 | `oncritical` | 造成正数暴击伤害的单位 |
-| 4 | `onheal` | 实际回血的单位，包含直接、被动和持续治疗，溢出部分不计 |
-| 5 | `ondeath` | 生命值从正数降至零的单位，可触发自身死亡效果，选敌仍只选存活单位 |
-| 6 | `onstatusapplied` | 初次获得或刷新状态的单位，周期跳动及移除不触发 |
-| 7 | `onpassive` | 完成核心被动的单位，`SourcePassiveIDs` 可限定来源，空列表表示全部核心 |
+| `event_type` | 事件主体和时机 |
+| --- | --- |
+| `9 EventAfterAttack` | 攻击者，所有目标结算后至少有一次有效命中，早于积攒 |
+| `7 EventAfterDamage` | 实际扣血的单位，包含持续伤害 |
+| `10 EventAfterCritical` | 造成正数暴击伤害的单位 |
+| `8 EventAfterHeal` | 实际回血的单位，溢出部分不计 |
+| `11 EventAfterDeath` | 生命值从正数降到零的单位，可响应自身死亡 |
+| `12 EventAfterStatus` | 初次获得或刷新状态的单位，周期跳动及移除不触发 |
+| `13 EventAfterCoreTrigger` | 触发积攒核心的单位，`source_skill_ids` 为空时不限核心 |
 
-模式 4 按持有者和被动编号累计符合事件、关系及来源的次数。`TriggerEveryN` 为 0 或 1 时每次判断，之后检查 `TriggerCooldownMS` 和 `TriggerChancePermille`。冷却从成功触发时起算，到达边界即可触发。概率 0 表示默认必定触发，1000 表示 100%，两者均不消耗随机数。其他概率按千分比抽取。
+同一通用事件规则的条件组共用计数和冷却。所有被动效果使用同一种处理器 [SkillHandler](battle/internal/engine/skill_effect.go)，即 `func(*PhaseContext)`。同步阶段、通用事件和核心联动共用 `PhaseContext`：`P` 为专属参数，`Step` 为当前效果行，`Event` 为通用事件快照。[initSkillTriggers](battle/internal/engine/skill_runtime.go) 按触发规则的时机分流，不按处理器形态判断。条件表可配置 `4 ConditionEvery`、`5 ConditionChance`、`57 ConditionHasStatus`、`97 ConditionSlowed`、`7 ConditionComboWindow` 等判定，概率使用千分比。[事件派发](battle/internal/engine/skill_events.go) 按单位入场顺序处理，各单位内部按优先级和携带顺序处理。派生事件依次入队，同一连锁中每名持有者的同一规则最多成功响应一次。
 
-例如敌方实际回血时，自身获得其回血量的 30%，配置 `TriggerMode=4`、`TriggerEvent=4`、`TriggerRelation=3`、`TargetRule=4`、`HealBasis=1`、`HealCoefficientPermille=300`。敌方缺 40 点生命、尝试治疗 60 点时，计算基数为 40，自身最多恢复 12 点。治疗基数 0 取自身攻击力，2 取自身最大生命值。增攻等状态通过 `StatusID` 和 `StatusTargetRule` 另行配置。该示例仅用于说明，未新增正式被动。
-
-[引擎派发](battle/internal/engine/passive_events.go) 按入场顺序和被动携带顺序执行，派生事件依次入队。同一条连锁中，同一单位的同一个被动最多成功响应一次。独立事件重新判定。反伤致死后不会再启动下一次核心积攒结算。初始状态在所有初始成员入场后触发，战中增援在成功加入后触发。
+例如敌人实际回血时，让自己恢复该回血量的 30%，可为 `8 EventAfterHeal` 配置 `relation=3`，效果填 `effect_type=2`、`target_rule=4`、`value_basis=1`、`coefficient=300`。敌人缺 40 点生命、尝试治疗 60 点时，实际回复 40，持有者最多恢复 12 点。
 
 ### 6.3 限时状态与周期效果
 
@@ -334,13 +390,13 @@ Battle 按对敌实际扣血量计算吸血，护盾吸收和溢出伤害不计�
 | 持续伤害 | 0 | 3000 或 4000 | 1000 |
 | 持续治疗 | 0 | 4000 | 1000 |
 
-到期时间等于施加时间加持续毫秒数。在战斗截止前，同一时刻先到期、再周期效果、再命中及动作处理；三秒持续、每秒触发的效果在第一、第二秒结算，第三秒只移除。周期任务使用配置的毫秒间隔。
+到期时间等于施加时间加持续毫秒数。在战斗截止前，同一时刻先处理到期，再处理周期和命中任务。普通状态的周期任务严格早于到期时刻。阶段技能的周期状态若最后一跳恰好到期，由 [handleStatusTask](battle/internal/engine/status.go) 在移除前补结这次效果。
 
-同目标、同来源、同配置编号的限时状态再次施加时刷新持续时间和周期起点，复用实例编号并增加版本。旧任务因版本不匹配失效。不同来源独立存在。
+同目标、同来源、同配置编号的限时状态再次施加时刷新持续时间和周期起点，复用实例编号并增加版本。旧任务因版本不匹配失效。不同来源通常独立存在。凝霜、感电配置 `shared_status=1`，同技能的多个施加者共用一个状态。阶段状态按 [PerSource](battle/internal/engine/status_aura.go) 区分，毒、灼烧和印记按施加者独立结算。
 
 初始状态在开战时刻产生施加事件。协议增加状态实例编号、到期时刻、版本，以及状态移除事件；客户端需按逻辑时间和实例编号更新图标与特效，刷新不能重复创建图标。周期伤害、治疗记录施加者来源。死亡单位不再触发周期效果，整场结束后不等待剩余状态到期，客户端结束演出时清理状态。
 
-速度变化会影响后续行动间隔。进攻方已有的剩余等待时间由 [syncStatusSpeed](battle/internal/engine/grant.go) 按新旧间隔比例折算并向上取整，防守方保留已排定的出手时间。当前没有驱散技能，内部移除入口已支持提前移除后的旧任务失效。配置仅生成代码，没有导入线上数据库，正式使用新配置需按正常发布流程导入，客户端也需要同步协议并接入事件。
+速度变化会影响后续行动间隔。进攻方已有的剩余等待时间由 [syncStatusSpeed](battle/internal/engine/status.go) 按新旧间隔比例折算并向上取整，防守方保留已排定的出手时间。封灵可驱散增益，涤尘可解除控制。提前移除状态后，旧任务因实例已不存在而失效。
 
 ### 6.4 重现与校验的边界
 
@@ -378,7 +434,7 @@ Game 单玩家状态流转为 `Idle → Creating → CreateUnknown → Running �
 | 卡在创建中 | `GetState` 是否为 `CreateUnknown`、创建通知是否产生、是否有编译失败或 NATS 路由失败 |
 | 演出断续 | 客户端是否缓存并按逻辑时间播放、事件序号、NATS 队列和推送耗时、动作窗口 |
 | 双方停手 | 按 battleID 看 `[战斗/停手]` 的双方调度快照（ready 与最近回执）、`[战斗/停顿]` 的消息断流、`[战斗/慢处理]` 的单条消息耗时；再看客户端 `[BattleView] 战斗消息静默` 告警 |
-| 伤害不符合预期 | 角色与装备配置、成长加成、技能效果、伤害浮动及暴击、状态修正 |
+| 伤害不符合预期 | 角色与装备配置、魂玉等级对应的技能档位、技能效果、伤害浮动及暴击、状态修正 |
 | 结束后未更新层数 | Game 结束去重、玩家目录是否收到消息、参与者和玩法类型、`BattleSettled` 监听器、玩家标脏与存盘 |
 | Actor 或内存持续增长 | 结果重试是否结束、发布阻塞、内存战报和完成记录的累计量 |
 
@@ -388,16 +444,16 @@ Game 单玩家状态流转为 `Idle → Creating → CreateUnknown → Running �
 
 ## 9. 源码验证
 
-执行命令：
+在 `gogs` 目录可运行以下测试。
 
 ```sh
 go test ./battle/... ./game/battle/...
 ```
 
-- `./battle/...` 全部通过，包括引擎确定性、即时动作、攻击间隔和状态到期、成长编译、魂玉和冰雷积攒测试。
+- `./battle/...` 覆盖引擎确定性、即时动作、攻击间隔和状态到期、技能档位编译、魂玉和冰雷积攒测试。[被动快照测试](battle/internal/battleconfig/skill_snapshot_test.go) 对每个魂玉被动逐级跑固定场景，摘要见 `testdata/skill_snapshot.txt`；行为有意变更时用 `-update-skill-snapshots` 重写，`-dump-skill-snapshots <目录>` 可导出完整战报比对差异。
 - `TestBattleDuration` 覆盖连续出手、中途加入以及越过截止时间后按原定时刻判平。
 - `TestBattleStreamsBeforeFinalReport` 验证先发送初始快照、按序推送事件，并在结束通知前保存战报。
-- `./game/battle` 全部通过。测试已补充开服前置事件，并验证提前收到结果后不能通过创建或重置绕过演出窗口，以及窗口到期后解除时间限制。
+- `./game/battle` 测试覆盖开服前置事件，并验证提前收到结果后不能通过创建或重置绕过演出窗口，以及窗口到期后解除时间限制。
 - `TestComputedReportRetriesAndRetires` 验证结束通知次数、重试结果一致性与超时回收；`TestSlowDeliveryDoesNotBlockManager` 验证慢投递期间仍可创建另一场战斗。
 - 未启动真实 Game/Battle/NATS/etcd/Mongo 环境做端到端验证，未验证真实客户端演出、故障恢复或玩家存盘成功。
 
@@ -405,6 +461,6 @@ go test ./battle/... ./game/battle/...
 
 ### 9.1 改动范围与规范例外
 
-本次保留既有 Actor 内部状态和引擎数据模型的直接字段访问方式，涉及 `battle/battle/internal/battle.go`、`timer.go`、`report.go` 和 `game/battle/client.go`、`playback.go`，属于代码规范第 1、4、7 条关于短变量、Getter 与嵌套访问的局部例外。原因是这些状态由所属 Actor 串行维护，批量生成访问方法会扩大本次执行模式和包重命名的改动范围；未据此改变公开协议或现有接口。配置组装层已有的属性访问方法已按新目录重新生成。
+早期即时战斗改造保留了 Actor 内部状态和引擎数据模型的直接字段访问方式，涉及 `battle/battle/internal/battle.go`、`timer.go`、`report.go` 和 `game/battle/client.go`、`playback.go`，属于代码规范第 1、4、7 条关于短变量、Getter 与嵌套访问的局部例外。原因是这些状态由所属 Actor 串行维护，批量生成访问方法会扩大本次执行模式和包重命名的改动范围；当时未据此改变公开协议。当前技能快照的协议变化见第 4.1 节。配置组装层已有的属性访问方法已按新目录重新生成。
 
 限时状态扩展沿用引擎与配置组装层的直接字段访问，属于同样的局部例外；配置校验及状态策略继续返回既有 `error` 接口，而不改成业务错误码，属于第 10 条的兼容例外。引擎内部状态变更通过确定性战斗事件记录，不逐帧输出日志，属于第 14 条的例外，避免产生大量逐帧日志；Actor 外层保留错误日志。

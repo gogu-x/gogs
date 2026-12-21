@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 
 	"github.com/gogu-x/gogs/def"
@@ -77,11 +76,7 @@ func (a *BattleActor) HandleMessage(ctx tree.Context, msg interface{}) {
 // begin 创建即时战斗，或重投已有战报。
 func (a *BattleActor) begin(ctx tree.Context) {
 	if a.p.Mode == ModeRun && a.p.Battle == nil {
-		compiler := a.p.Compiler
-		if compiler == nil {
-			compiler = battleconfig.NewDefault()
-		}
-		setup, err := compiler.Compile(a.p.BattleID, a.p.Seed, a.p.Request)
+		setup, err := engine.CompileRequest(a.p.BattleID, a.p.Seed, a.p.Request)
 		if err == nil {
 			a.p.Battle, err = engine.PrepareBattle(setup)
 		}

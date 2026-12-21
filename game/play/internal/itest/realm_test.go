@@ -18,6 +18,7 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/player/cultivation"
 	"github.com/gogu-x/gogs/game/play/internal/player/role"
 	"github.com/gogu-x/gogs/glconf"
+	"github.com/gogu-x/gogs/internal/configtest"
 	"github.com/gogu-x/gogs/ipb"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
@@ -49,7 +50,7 @@ func installRealmConfig(t *testing.T) {
 	})
 	if err := glconf.SetBattleConfigsForTest(
 		[]*glconf.BattleRoleCfg{{CfgID: 1, MaxHP: 1000, Attack: 1000, Speed: 100, DefaultPosition: 1, BasicSkillID: 1}},
-		[]*glconf.BattleSkillCfg{{CfgID: 1, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE), Effects: []*common.TypIDVal{{Typ: "battle_damage", Pro: 1000}}}},
+		configtest.DamageSkills(t),
 		nil,
 		[]*glconf.BattleMonsterCfg{
 			{CfgID: 21, MaxHP: 100, Attack: 10, Speed: 100, BasicSkillID: 1},
@@ -265,7 +266,7 @@ func TestRealmEntranceConditions(t *testing.T) {
 	p.RecordRealmPoint("well", 26, false)
 	p.SetDirty(false)
 	challenge := &pb.StartBattleReq{BattleType: realmType, RealmId: "well", RealmPointId: 4,
-		AttackerRoles: []*pb.Role{{CultivationRealmId: 99}}}
+		AttackerRoles: []*pb.Role{{CultivationRealmId: 99, Skills: []*pb.RoleSkill{{SkillConfigId: 1101, Level: 20}}}}}
 	assertLocked := func() {
 		t.Helper()
 		if ack := realm.Map(p, "well"); ack.Code != common.ErrCode_INVALID_BATTLE_REQUEST || len(ack.Points) != 0 {
@@ -308,8 +309,8 @@ func TestRealmEntranceConditions(t *testing.T) {
 		t.Fatalf("前置完成后的入口进度不正确 %v", overview)
 	}
 	req, code := realm.BuildRequest(p, challenge)
-	if code != common.ErrCode_OK || req.AttackerRoles[0].CultivationRealmId != 5 {
-		t.Fatalf("应使用真实境界开战 %v %v", req, code)
+	if code != common.ErrCode_OK || req.AttackerRoles[0].CultivationRealmId != 5 || len(req.AttackerRoles[0].Skills) != 0 {
+		t.Fatalf("应使用服务端的境界和技能开战 %v %v", req, code)
 	}
 	p.GetCultivationMgr().SetRealmID(4)
 	assertLocked()

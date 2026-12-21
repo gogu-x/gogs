@@ -6,8 +6,8 @@ import (
 
 	"github.com/gogu-x/gogs/battle/battle"
 	"github.com/gogu-x/gogs/glconf"
+	"github.com/gogu-x/gogs/internal/configtest"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
-	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree"
 	"google.golang.org/protobuf/proto"
 )
@@ -19,12 +19,9 @@ func TestSharedGuardAndCounter(t *testing.T) {
 	monster.ActiveSkillIDs = []int32{3}
 	monster.AISkillSequence = []int32{3}
 	monster.AIFirstDelayMS = 40
-	heavy := &glconf.BattleSkillCfg{
-		CfgID: 3, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE),
-		Effects: []*common.TypIDVal{{Typ: "battle_damage", Val: 20, Pro: 1000}},
-	}
+	heavy := configtest.DamageSkill{ID: 3, Coefficient: 1000, Flat: 20, MonsterWindupMS: 1500}
 	if err := glconf.SetBattleConfigsForTest(
-		glconf.GetAllBattleRoleCfg(), []*glconf.BattleSkillCfg{glconf.GetBattleSkillCfg(1), heavy},
+		glconf.GetAllBattleRoleCfg(), configtest.DamageSkills(t, heavy),
 		nil, glconf.GetAllBattleMonsterCfg(), glconf.GetAllBattleMonsterGroupCfg(), glconf.GetAllBattleRuleCfg(),
 	); err != nil {
 		t.Fatal(err)

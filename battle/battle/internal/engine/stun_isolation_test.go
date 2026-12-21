@@ -1,33 +1,31 @@
 package engine_test
 
 import (
-	"testing"
-
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
+	"testing"
 )
 
 // TestTimedStunOnlySkipsAffectedActor 验证真实限时眩晕只跳过玩家动作，其他单位仍可连续伤害玩家。
 func TestTimedStunOnlySkipsAffectedActor(t *testing.T) {
-	basic := engine.SkillConfig{
-		ID: "basic", TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE,
-		Effects: []engine.EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}},
-	}
+	basic := engine.DamageSkillForTest("basic")
 	stun := engine.StatusConfig{ID: "timed-stun", Kind: pb.StatusType_STATUS_TYPE_STUN, DurationMS: 250}
 	stunSkill := engine.SkillConfig{
 		ID: "stun", TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE,
-		Effects: []engine.EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_APPLY_STATUS, Status: &stun}},
+		Triggers: []engine.SkillTrigger{{Event: skill.EventActiveCommand, Steps: []engine.SkillStep{
+			{Direct: &engine.EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_APPLY_STATUS, Status: &stun}},
+		}}},
 	}
 	battle, err := engine.NewBattle(engine.Setup{
 		BattleID: "timed-stun-isolation", Seed: 1,
 		Rules:      engine.Rules{ATBThreshold: 10000, MaxDurationMS: 1000},
-		Strategies: battleconfig.DefaultStrategies(),
+		Strategies: engine.DefaultStrategies(),
 		Units: []engine.UnitConfig{
-			{InstanceID: "player", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 1000, Attack: 20, Speed: 100, BasicSkill: basic},
-			{InstanceID: "enemy-1", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, Position: 1, MaxHP: 1000, Attack: 20, Speed: 100, BasicSkill: basic, ActiveSkills: []engine.SkillConfig{stunSkill}},
-			{InstanceID: "enemy-2", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, Position: 2, MaxHP: 1000, Attack: 30, Speed: 100, BasicSkill: basic},
+			{InstanceID: "player", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 1000, Attack: 20, Speed: 100, Skills: engine.NewSkillSet(basic, nil, nil)},
+			{InstanceID: "enemy-1", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, Position: 1, MaxHP: 1000, Attack: 20, Speed: 100, Skills: engine.NewSkillSet(basic, []engine.SkillConfig{stunSkill}, nil)},
+			{InstanceID: "enemy-2", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, Position: 2, MaxHP: 1000, Attack: 30, Speed: 100, Skills: engine.NewSkillSet(basic, nil, nil)},
 		},
 	})
 	if err != nil {

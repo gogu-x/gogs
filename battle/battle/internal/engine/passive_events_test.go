@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
@@ -33,39 +33,43 @@ func TestHealthTriggersWithoutReport(t *testing.T) {
 		after    int64
 		critical bool
 		amount   int64
-		want     []event.Kind
+		want     []EventKind
 	}{
-		{"普通受伤", damage, 20, false, 10, []event.Kind{event.Damaged}},
-		{"暴击受伤", damage, 10, true, 20, []event.Kind{event.Damaged, event.Critical}},
-		{"普通伤害致死", damage, 0, false, 30, []event.Kind{event.Damaged, event.Death}},
-		{"暴击致死", damage, 0, true, 30, []event.Kind{event.Damaged, event.Critical, event.Death}},
-		{"实际回血", heal, 40, false, 10, []event.Kind{event.Heal}},
+		{"普通受伤", damage, 20, false, 10, []EventKind{skill.EventKindDamaged}},
+		{"暴击受伤", damage, 10, true, 20, []EventKind{skill.EventKindDamaged, skill.EventKindCritical}},
+		{"普通伤害致死", damage, 0, false, 30, []EventKind{skill.EventKindDamaged, skill.EventKindDeath}},
+		{"暴击致死", damage, 0, true, 30, []EventKind{skill.EventKindDamaged, skill.EventKindCritical, skill.EventKindDeath}},
+		{"实际回血", heal, 40, false, 10, []EventKind{skill.EventKindHeal}},
 		{"零治疗", heal, 30, false, 0, nil},
 		{"零伤害暴击", damage, 30, true, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := &unit{Config: UnitConfig{InstanceID: "source", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER}, HP: 100}
 			target := &unit{Config: UnitConfig{InstanceID: "target", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 40}, HP: 30}
-			b := &Battle{units: []*unit{source, target}}
-			var got []event.Kind
-			for _, kind := range []event.Kind{event.Death, event.Critical, event.Damaged, event.Heal} {
-				relation := event.Enemy
-				if kind == event.Critical {
-					relation = event.Self
+			b := newRuntime(Setup{})
+			b.add(source)
+			b.add(target)
+			var got []EventKind
+			var rules []SkillConfig
+			for _, kind := range []EventKind{skill.EventKindDeath, skill.EventKindCritical, skill.EventKindDamaged, skill.EventKindHeal} {
+				relation := skill.RelationEnemy
+				if kind == skill.EventKindCritical {
+					relation = skill.RelationSelf
 				}
-				source.Config.PassiveSynergies = append(source.Config.PassiveSynergies, PassiveConfig{
+				rules = append(rules, SkillConfig{Triggers: []SkillTrigger{{
 					ID: int32(kind), Condition: trigger.Rule{Event: kind, Relation: relation},
-					Handler: PassiveHandler{Trigger: func(_ PassiveConfig, ctx PassiveContext) {
-						e := ctx.Event
+					Steps: []SkillStep{{ID: int32(kind), Handler: func(c skill.Context) {
+						e := c.EventSnap()
 						got = append(got, e.Kind)
 						if e.Amount != tc.amount || e.Critical != tc.critical || e.Source != source.eventUnit() ||
-							e.Target != target.eventUnit() || e.SkillID != "skill" || ctx.skill.ID != "skill" || e.StatusID != "" || e.TargetHP != tc.after || e.TargetMaxHP != 40 {
+							e.Target != target.eventUnit() || e.SkillID != "skill" || c.CurrentSkillID() != "skill" || e.StatusID != "" || e.TargetHP != tc.after || e.TargetMaxHP != 40 {
 							t.Fatalf("事件数据异常 %+v", e)
 						}
-					}},
-				})
+					}}}}}})
 			}
-			b.StartPassives()
+			source.Config.Skills = NewSkillSet(SkillConfig{}, nil, rules)
+			source.initSkillTriggers()
+			b.StartSkills()
 			hit := &strike{}
 			b.applyResolution(source, target, SkillConfig{ID: "skill"},
 				EffectResolution{Kind: tc.kind, Critical: tc.critical, Amount: 100},
@@ -99,12 +103,12 @@ func TestReportOnlyEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unexpected := func(ctx event.Context) { t.Fatalf("仅输出战报却触发了生命事件 %+v", ctx) }
+	unexpected := func(ctx EventContext) { t.Fatalf("仅输出战报却触发了生命事件 %+v", ctx) }
 	b.OnDamage(unexpected)
 	b.OnHeal(unexpected)
 	source, target := b.units[0], b.units[1]
 	hit := &strike{blocked: true}
-	b.applyResolution(source, target, source.Config.BasicSkill,
+	b.applyResolution(source, target, *source.Config.Skills.Basic(),
 		EffectResolution{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, Critical: true},
 		reportOnlyEffects{}, effectSource{hit: hit})
 	if len(b.events) != 2 || hit.damaged || target.counterReady || target.HP != 100 {
@@ -128,8 +132,8 @@ func TestPeriodicHealthTriggers(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, target := b.units[0], b.units[1]
-	var got []event.Context
-	record := func(ctx event.Context) { got = append(got, ctx) }
+	var got []EventContext
+	record := func(ctx EventContext) { got = append(got, ctx) }
 	b.OnDamage(record)
 	b.OnHeal(record)
 	config := source.Config
@@ -143,13 +147,13 @@ func TestPeriodicHealthTriggers(t *testing.T) {
 	}
 	status := StatusInstance{SourceID: source.Config.InstanceID, SkillID: "skill", Config: StatusConfig{ID: "status"}}
 	target.HP = 90
-	b.strategies.Statuses = healthTestTicks{result: StatusTickResult{Heal: 60}}
+	b.setup.Strategies.Statuses = healthTestTicks{result: StatusTickResult{Heal: 60}}
 	b.applyPeriodicStatus(target, status)
 	b.applyPeriodicStatus(target, status)
-	b.strategies.Statuses = healthTestTicks{result: StatusTickResult{Damage: 150}}
+	b.setup.Strategies.Statuses = healthTestTicks{result: StatusTickResult{Damage: 150}}
 	b.applyPeriodicStatus(target, status)
-	if len(got) != 2 || got[0].Kind != event.Heal || got[0].Amount != 10 || got[0].TargetHP != 100 ||
-		got[1].Kind != event.Damaged || got[1].Amount != 100 || got[1].TargetHP != 0 {
+	if len(got) != 2 || got[0].Kind != skill.EventKindHeal || got[0].Amount != 10 || got[0].TargetHP != 100 ||
+		got[1].Kind != skill.EventKindDamaged || got[1].Amount != 100 || got[1].TargetHP != 0 {
 		t.Fatalf("周期结算异常 %+v", got)
 	}
 	for _, ctx := range got {

@@ -3,7 +3,6 @@
 package glconf
 
 import (
-	cspb "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"sync/atomic"
 )
 
@@ -14,12 +13,20 @@ var csvBattleSkillCfg atomic.Value
 
 // BattleSkillCfg 表示 BattleSkillCfg 配置记录。
 type BattleSkillCfg struct {
-	CfgID             int32            `bson:"id"`                  // 技能配置 ID
-	InitialCooldownMS int32            `bson:"initial_cooldown_ms"` // 入场时开场冷却（毫秒）
-	CooldownMS        int32            `bson:"cooldown_ms"`         // 成功使用后普通冷却（毫秒）
-	TargetRule        int32            `bson:"target_rule"`         // 目标规则
-	Effects           []*cspb.TypIDVal `bson:"effects"`             // effects (Typ=battle_damage/battle_heal/battle_status; ID=status ID; Val=flat; Pro=coefficient permille)
-	AutoPriority      int32            `bson:"auto_priority"`       // 自动战斗优先级，数值大者优先，同值轮换
+	CfgID             int32   `bson:"id"`                  // 统一技能编号
+	SkillID           int32   `bson:"skill_id"`            // 技能编号，同一技能各等级档位相同，战斗联动、冷却和战报使用该编号
+	Name              string  `bson:"name"`                // 技能名称
+	Description       string  `bson:"description"`         // 技能说明
+	SkillType         int32   `bson:"skill_type"`          // 1普攻，2主动，3被动
+	CastRule          string  `bson:"cast_rule"`           // 释放规则，basic按攻速，active技能指令，passive由事件触发
+	InitialCooldownMS int32   `bson:"initial_cooldown_ms"` // 进入战场时的冷却毫秒数
+	CooldownMS        int32   `bson:"cooldown_ms"`         // 释放或触发冷却毫秒数
+	MonsterWindupMS   int32   `bson:"monster_windup_ms"`   // 可格挡玩法的怪物使用该技能时的举刀毫秒数
+	TargetRule        int32   `bson:"target_rule"`         // 默认目标规则
+	AutoPriority      int32   `bson:"auto_priority"`       // 自动释放优先级
+	ChargeKind        int32   `bson:"charge_kind"`         // 共享积攒的效果类型，0无积攒
+	DisplaySourceIDs  []int32 `bson:"display_source_ids"`  // 技能说明展示的关联编号，实际监听来源来自触发表
+	TriggerIDs        []int32 `bson:"trigger_ids"`         // 按执行顺序引用的触发规则 BattleSkillTriggerCfg.id，可与其他档位共用
 }
 
 func loadBattleSkillCfg(dbURI, dbName, confName string) (*CsvConf, error) {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
+	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/sspb"
 	"google.golang.org/protobuf/proto"
@@ -16,12 +16,8 @@ func (a *BattleActor) applyGrant(id string, grant *pb.BattleGrant, preview bool)
 	if done, err := b.CheckGrant(id, grant); done || err != nil {
 		return err
 	}
-	compiler := a.p.Compiler
-	if compiler == nil {
-		compiler = battleconfig.NewDefault()
-	}
 	if effect, ok := grant.GetEffect().(*pb.BattleGrant_StatusConfigId); ok {
-		status, err := compiler.BuildGrantStatus(effect.StatusConfigId)
+		status, err := engine.BuildGrantStatus(effect.StatusConfigId)
 		if err != nil {
 			return err
 		}
@@ -32,7 +28,7 @@ func (a *BattleActor) applyGrant(id string, grant *pb.BattleGrant, preview bool)
 			return err
 		}
 	} else {
-		role, config, err := compiler.BuildGrantRole(a.roles[id], grant)
+		role, config, err := engine.BuildGrantRole(a.roles[id], grant)
 		if err != nil {
 			return err
 		}

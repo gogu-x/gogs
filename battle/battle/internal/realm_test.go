@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	"github.com/gogu-x/gogs/glconf"
+	"github.com/gogu-x/gogs/internal/configtest"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"google.golang.org/protobuf/proto"
@@ -24,7 +24,7 @@ func TestRealmEncounter(t *testing.T) {
 	const realm = pb.BattleType_BATTLE_TYPE_REALM
 	if err := glconf.SetBattleConfigsForTest(
 		[]*glconf.BattleRoleCfg{{CfgID: 1, MaxHP: 1000, Attack: 1000, Speed: 100, DefaultPosition: 1, BasicSkillID: 1}},
-		[]*glconf.BattleSkillCfg{{CfgID: 1, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE), Effects: []*common.TypIDVal{{Typ: "battle_damage", Pro: 1000}}}},
+		configtest.DamageSkills(t),
 		nil, []*glconf.BattleMonsterCfg{{CfgID: 7, MaxHP: 100, Attack: 10, Speed: 100, BasicSkillID: 1}},
 		[]*glconf.BattleMonsterGroupCfg{{CfgID: 31, Members: []*common.TypIDVal{{Typ: "battle_monster", Id: 7, Val: 1}}}},
 		[]*glconf.BattleRuleCfg{{BattleType: int32(realm), ATBThreshold: 1000, CritMultiplierPermille: 1500}},
@@ -35,7 +35,6 @@ func TestRealmEncounter(t *testing.T) {
 		UID: 12, ServerID: 1, SourceNodeId: 2, BattleType: realm, RealmId: "bamboo", RealmPointId: 4,
 		MonsterGroupConfigId: 31, AttackerRoles: []*pb.Role{{RoleId: "hero", RoleConfigId: 1}},
 	}
-	compiler := battleconfig.NewDefault()
 	for _, alter := range []func(*pb.StartBattleReq){
 		func(r *pb.StartBattleReq) { r.AllowJoin = true },
 		func(r *pb.StartBattleReq) { r.JoinBattleId = "other" },
@@ -45,11 +44,11 @@ func TestRealmEncounter(t *testing.T) {
 	} {
 		bad := proto.Clone(req).(*pb.StartBattleReq)
 		alter(bad)
-		if _, err := compiler.Compile("invalid", 1, bad); err == nil {
+		if _, err := engine.CompileRequest("invalid", 1, bad); err == nil {
 			t.Fatalf("错误接受非法秘境请求 %v", bad)
 		}
 	}
-	setup, err := compiler.Compile("encounter", 1, req)
+	setup, err := engine.CompileRequest("encounter", 1, req)
 	if err != nil {
 		t.Fatal(err)
 	}

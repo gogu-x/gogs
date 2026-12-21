@@ -25,7 +25,11 @@ func BuildRole(p *player.Player) (*pb_battle.Role, pb_common.ErrCode) {
 	if code != pb_common.ErrCode_OK {
 		return nil, code
 	}
-	bonuses := mergeBonuses(role.BattleBonuses(p), gear, souljade.BattleBonuses(p), talent.BattleBonuses(p))
+	base, code := role.BattleBonuses(p)
+	if code != pb_common.ErrCode_OK {
+		return nil, code
+	}
+	bonuses := mergeBonuses(base, gear, souljade.BattleBonuses(p), talent.BattleBonuses(p))
 	return &pb_battle.Role{
 		RoleId:             character.GetID(),
 		RoleConfigId:       character.GetConfigID(),
@@ -33,42 +37,27 @@ func BuildRole(p *player.Player) (*pb_battle.Role, pb_common.ErrCode) {
 		Level:              character.GetLevel(),
 		Star:               character.GetStar(),
 		Breakthrough:       character.GetBreakthrough(),
-		Skills:             bonuses.ActiveSkills,
+		Skills:             bonuses.Skills,
 		Equips:             equips,
-		PassiveIds:         bonuses.PassiveIDs,
-		PassiveLevels:      bonuses.PassiveLevels,
 		Buffs:              loadout.PackBuffs(bonuses.Buffs),
 	}, pb_common.ErrCode_OK
 }
 
-// mergeBonuses 累加属性并按来源顺序保留首个同编号技能，同一效果类型的积攒被动只取一个。
+// mergeBonuses 累加属性并按来源顺序保留首个同编号技能，同类积攒技能只取一个。
 func mergeBonuses(sources ...loadout.Bonuses) loadout.Bonuses {
 	var result loadout.Bonuses
-	seenSkills := make(map[int32]bool)
-	seenCharges := make(map[pb_battle.EffectType]bool)
+	seenCharges := make(map[int32]bool)
 	for _, source := range sources {
 		result.AddBuffs(source.Buffs)
-		for _, skill := range source.ActiveSkills {
+		for _, skill := range source.Skills {
 			id := skill.GetSkillConfigId()
-			if !seenSkills[id] {
-				seenSkills[id] = true
-				result.ActiveSkills = append(result.ActiveSkills, skill)
-			}
-		}
-		for _, id := range source.PassiveIDs {
-			passive := glconf.GetValidBattlePassive(id)
-			level := source.PassiveLevels[id]
-			if passive == nil || level <= 0 {
-				continue
-			}
-			if passive.GetTriggerMode() == glconf.PassiveTriggerCharge {
-				kind := passive.GetEffectType()
-				if seenCharges[kind] {
+			if cfg := glconf.GetBattleSkillCfgNoErr(id); cfg != nil && cfg.ChargeKind != 0 {
+				if seenCharges[cfg.ChargeKind] {
 					continue
 				}
-				seenCharges[kind] = true
+				seenCharges[cfg.ChargeKind] = true
 			}
-			result.AddPassive(id, level)
+			result.AddSkill(id, skill.GetLevel())
 		}
 	}
 	return result

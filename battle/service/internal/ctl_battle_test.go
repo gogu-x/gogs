@@ -10,6 +10,7 @@ import (
 	"github.com/gogu-x/gogs/battle/battle"
 	"github.com/gogu-x/gogs/conf"
 	"github.com/gogu-x/gogs/glconf"
+	"github.com/gogu-x/gogs/internal/configtest"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	cspb "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree"
@@ -23,7 +24,7 @@ func MainTest(t *testing.T) {
 	tlog.NewLog(conf.LogPath, 0)
 	err := glconf.SetBattleConfigsForTest(
 		[]*glconf.BattleRoleCfg{{CfgID: 1, MaxHP: 100, Attack: 20, Defense: 5, Speed: 10, DefaultPosition: 1, BasicSkillID: 1}},
-		[]*glconf.BattleSkillCfg{{CfgID: 1, TargetRule: int32(pb.TargetRule_TARGET_RULE_ENEMY_SINGLE), Effects: []*cspb.TypIDVal{{Typ: "battle_damage", Pro: 1000}}}},
+		configtest.DamageSkills(t),
 		nil,
 		[]*glconf.BattleMonsterCfg{{CfgID: 1, MaxHP: 40, Attack: 10, Defense: 2, Speed: 8, BasicSkillID: 1}},
 		[]*glconf.BattleMonsterGroupCfg{{CfgID: 1, Members: []*cspb.TypIDVal{{Typ: "battle_monster", Id: 1, Val: 1}}}},
@@ -281,9 +282,8 @@ func TestInteractiveRobotAndEquippedSkill(t *testing.T) {
 	monster := glconf.GetBattleMonsterCfg(1)
 	monster.AIFirstDelayMS = firstDelay
 	monster.AICastRules = []*cspb.TypIDVal{{Typ: "always", Id: 1}}
-	basic := glconf.GetBattleSkillCfg(1)
 	if err := glconf.SetBattleConfigsForTest(
-		glconf.GetAllBattleRoleCfg(), []*glconf.BattleSkillCfg{basic, {CfgID: 2, TargetRule: basic.TargetRule, Effects: []*cspb.TypIDVal{{Typ: "battle_damage", Pro: 100000}}}},
+		glconf.GetAllBattleRoleCfg(), configtest.DamageSkills(t, configtest.DamageSkill{ID: 2, Coefficient: 100000}),
 		[]*glconf.BattleEquipCfg{{CfgID: 10, ActiveSkillID: 2}}, glconf.GetAllBattleMonsterCfg(), glconf.GetAllBattleMonsterGroupCfg(), glconf.GetAllBattleRuleCfg(),
 	); err != nil {
 		t.Fatal(err)

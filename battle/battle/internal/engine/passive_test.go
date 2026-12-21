@@ -1,45 +1,58 @@
 package engine_test
 
 import (
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	"slices"
 	"testing"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
 	"github.com/gogu-x/gogs/battle/battle/internal/engine"
-	"github.com/gogu-x/gogs/battle/battle/internal/skilleffect"
 	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/charge"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
-// newPassiveTestBattle 组装使用真实效果处理器的双单位战斗，允许单独指定核心触发阈值。
-func newPassiveTestBattle(t *testing.T, iceThreshold, thunderThreshold int64, synergies ...engine.PassiveConfig) *engine.Battle {
+// coreConditions 为核心联动设置来源，按需要编译一组附加条件。
+func coreConditions(t *testing.T, sources []int32, conditions ...trigger.Condition) engine.TriggerRule {
 	t.Helper()
-	basic := engine.SkillConfig{ID: "basic", TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE,
-		Effects: []engine.EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}}}
-	hero := engine.UnitConfig{InstanceID: "hero", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 10000, Attack: 100, Speed: 100, BasicSkill: basic}
-	boss := engine.UnitConfig{InstanceID: "boss", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 50000, Attack: 1000, Speed: 50, BasicSkill: basic}
+	rule := trigger.Rule{Event: skill.EventKindPassive, Relation: skill.RelationSelf, SourceSkillIDs: sources, UseCoreCount: true}
+	if len(conditions) > 0 {
+		if err := rule.AddGroup(conditions...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return rule
+}
+
+// coreRule 用独立的事件条件和效果处理器构造一条测试规则。
+func coreRule(id int32, effect engine.EffectType, rule engine.TriggerRule, step engine.SkillStep) engine.SkillTrigger {
+	step.ID = id
+	core, _ := engine.LookupCoreEffect(effect)
+	step.Handler = core.Handler
+	return engine.SkillTrigger{ID: id, Event: core.Timing, Condition: rule, Steps: []engine.SkillStep{step}}
+}
+
+// newPassiveTestBattle 组装使用真实效果处理器的双单位战斗，允许单独指定核心触发阈值。
+func newPassiveTestBattle(t *testing.T, iceThreshold, thunderThreshold int64, synergies ...engine.SkillTrigger) *engine.Battle {
+	t.Helper()
+	basic := engine.DamageSkillForTest("basic")
+	hero := engine.UnitConfig{InstanceID: "hero", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 10000, Attack: 100, Speed: 100}
+	boss := engine.UnitConfig{InstanceID: "boss", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 50000, Attack: 1000, Speed: 50, Skills: engine.NewSkillSet(basic, nil, nil)}
+	var skills []engine.SkillConfig
 	for i, threshold := range []int64{iceThreshold, thunderThreshold} {
 		if threshold == 0 {
 			continue
 		}
 		kind := []pb.EffectType{pb.EffectType_EFFECT_TYPE_ICE_BURST, pb.EffectType_EFFECT_TYPE_THUNDER}[i]
-		hero.PassiveCharges = append(hero.PassiveCharges, engine.ChargeEffectConfig{
-			PassiveID: 1001 + int32(i), Kind: kind, Condition: charge.Rule{Threshold: threshold, Gain: 1, Trigger: true}, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL,
-			TriggerEffect: engine.EffectConfig{Kind: kind, CoefficientPermille: 1500},
-		})
+		id := 1001 + int32(i)
+		rule := engine.SkillTrigger{ID: id, Charge: &engine.ChargeRule{Threshold: threshold, Gain: 1},
+			Steps: []engine.SkillStep{{ID: id, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL, Direct: &engine.EffectConfig{Kind: kind, CoefficientPermille: 1500}}}}
+		skills = append(skills, engine.SkillConfig{Triggers: []engine.SkillTrigger{rule}})
 	}
-	for i, cfg := range synergies {
-		handler, ok := skilleffect.Passive(cfg.ID)
-		if !ok {
-			t.Fatalf("被动 %d 未注册", cfg.ID)
-		}
-		synergies[i].Handler = handler
+	for _, rule := range synergies {
+		skills = append(skills, engine.SkillConfig{Triggers: []engine.SkillTrigger{rule}})
 	}
-	hero.PassiveSynergies = synergies
-	b, err := engine.NewBattle(engine.Setup{BattleID: "passive", Rules: engine.Rules{ATBThreshold: 10000}, Units: []engine.UnitConfig{hero, boss}, Strategies: battleconfig.DefaultStrategies()})
+	hero.Skills = engine.NewSkillSet(basic, nil, skills)
+	b, err := engine.NewBattle(engine.Setup{BattleID: "passive", Rules: engine.Rules{ATBThreshold: 10000}, Units: []engine.UnitConfig{hero, boss}, Strategies: engine.DefaultStrategies()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,9 +81,9 @@ func TestPassiveIceSynergies(t *testing.T) {
 	slow := &engine.StatusConfig{ID: "10", Kind: pb.StatusType_STATUS_TYPE_ATTRIBUTE_MODIFIER, DurationMS: 2000, Modifier: engine.AttributeModifier{SpeedFlat: -12}}
 	armor := &engine.StatusConfig{ID: "20", Kind: pb.StatusType_STATUS_TYPE_ATTRIBUTE_MODIFIER, DurationMS: 3000, Modifier: engine.AttributeModifier{DefenseFlat: 12}}
 	b := newPassiveTestBattle(t, 1, 0,
-		engine.PassiveConfig{ID: 1003, Condition: trigger.Rule{Event: event.Passive, Relation: event.Self, SourcePassiveIDs: []int32{1001}}, Status: slow, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL},
-		engine.PassiveConfig{ID: 1004, Condition: trigger.Rule{Event: event.Passive, Relation: event.Self, SourcePassiveIDs: []int32{1001}, RequireTargetDebuff: true}, BonusDamagePermille: 800},
-		engine.PassiveConfig{ID: 1006, Condition: trigger.Rule{Event: event.Passive, Relation: event.Self, SourcePassiveIDs: []int32{1001}}, TargetRule: pb.TargetRule_TARGET_RULE_SELF, HealCoefficientPermille: 500, Status: armor, StatusTargetRule: pb.TargetRule_TARGET_RULE_SELF})
+		coreRule(1003, skill.EffectFrost, coreConditions(t, []int32{1001}), engine.SkillStep{Status: slow, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}),
+		coreRule(1004, skill.EffectShatter, coreConditions(t, []int32{1001}, trigger.Condition{Type: skill.ConditionSlowed}), engine.SkillStep{BonusDamagePermille: 800}),
+		coreRule(1006, skill.EffectIceArmor, coreConditions(t, []int32{1001}), engine.SkillStep{TargetRule: pb.TargetRule_TARGET_RULE_SELF, HealCoefficientPermille: 500, Status: armor, StatusTargetRule: pb.TargetRule_TARGET_RULE_SELF}))
 	if ack := b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "boss", SkillId: "basic", Sequence: 1}, pb.BattleTeam_BATTLE_TEAM_DEFENDER); ack.GetCode() != pb_common.ErrCode_OK {
 		t.Fatal(ack)
 	}
@@ -92,9 +105,9 @@ func TestPassiveIceSynergies(t *testing.T) {
 // TestPassiveDualCoreSynergy 验证先结算的核心可在同次攻击中充满另一核心，反向补充的积攒值留给下一击。
 func TestPassiveDualCoreSynergy(t *testing.T) {
 	b := newPassiveTestBattle(t, 2, 3,
-		engine.PassiveConfig{ID: 1011, Condition: trigger.Rule{Event: event.Passive, Relation: event.Self, SourcePassiveIDs: []int32{1001, 1002}}, BonusChargeGain: 1},
-		engine.PassiveConfig{ID: 1012, Condition: trigger.Rule{Event: event.Passive, Relation: event.Self, SourcePassiveIDs: []int32{1001, 1002}, ComboWindowMS: 3000}, DamageCoefficientPermille: 1800, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL,
-			Status: &engine.StatusConfig{ID: "1", Kind: pb.StatusType_STATUS_TYPE_STUN, DurationMS: 2000}, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL})
+		coreRule(1011, skill.EffectFrostLink, coreConditions(t, []int32{1001, 1002}), engine.SkillStep{BonusChargeGain: 1}),
+		coreRule(1012, skill.EffectFrostThunder, coreConditions(t, []int32{1001, 1002}, trigger.Condition{Type: skill.ConditionComboWindow, Value: 3000}), engine.SkillStep{DamageCoefficientPermille: 1800, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL,
+			Status: &engine.StatusConfig{ID: "1", Kind: pb.StatusType_STATUS_TYPE_STUN, DurationMS: 2000}, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}))
 	if got := passiveHit(t, b, 1000, 1); !slices.Equal(got, []int64{100}) {
 		t.Fatal(got)
 	}
@@ -115,7 +128,7 @@ func TestPassiveComboWindow(t *testing.T) {
 		at   int64
 		want []int64
 	}{{3100, []int64{100, 150, 180}}, {3101, []int64{100, 150}}} {
-		b := newPassiveTestBattle(t, 2, 3, engine.PassiveConfig{ID: 1012, Condition: trigger.Rule{Event: event.Passive, Relation: event.Self, SourcePassiveIDs: []int32{1001, 1002}, ComboWindowMS: 3000}, DamageCoefficientPermille: 1800, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL})
+		b := newPassiveTestBattle(t, 2, 3, coreRule(1012, skill.EffectFrostThunder, coreConditions(t, []int32{1001, 1002}, trigger.Condition{Type: skill.ConditionComboWindow, Value: 3000}), engine.SkillStep{DamageCoefficientPermille: 1800, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}))
 		passiveHit(t, b, 0, 1)
 		passiveHit(t, b, 100, 2)
 		if got := passiveHit(t, b, tc.at, 3); !slices.Equal(got, tc.want) {

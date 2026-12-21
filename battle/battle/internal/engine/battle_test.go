@@ -1,19 +1,30 @@
 package engine
 
 import (
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
+	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"reflect"
 	"sort"
 	"testing"
-
-	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
+
+// DamageSkillForTest 构造指向单个敌人的普攻或主动伤害技能。
+func DamageSkillForTest(id string) SkillConfig {
+	event := skill.EventActiveCommand
+	if id == "basic" {
+		event = skill.EventBasicCommand
+	}
+	damage := &EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}
+	return SkillConfig{ID: id, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE,
+		Triggers: []SkillTrigger{{Event: event, Steps: []SkillStep{{Direct: damage}}}}}
+}
 
 // testSetup 构建可重复使用的双阵营测试数据。
 func testSetup() Setup {
-	basic := SkillConfig{ID: "basic", TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_SINGLE, Effects: []EffectConfig{{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1000}}}
+	basic := DamageSkillForTest("basic")
 	return Setup{BattleID: "battle-1", Seed: 42, Rules: Rules{ATBThreshold: 1000, CritMultiplierPermille: 1500}, Units: []UnitConfig{
-		{InstanceID: "a", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 100, Attack: 30, Defense: 10, Speed: 100, BasicSkill: basic},
-		{InstanceID: "d", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 100, Attack: 20, Defense: 10, Speed: 50, BasicSkill: basic},
+		{InstanceID: "a", Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, MaxHP: 100, Attack: 30, Defense: 10, Speed: 100, Skills: NewSkillSet(basic, nil, nil)},
+		{InstanceID: "d", Team: pb.BattleTeam_BATTLE_TEAM_DEFENDER, MaxHP: 100, Attack: 20, Defense: 10, Speed: 50, Skills: NewSkillSet(basic, nil, nil)},
 	}, Strategies: testStrategies()}
 }
 
@@ -60,9 +71,9 @@ type testSkills struct{}
 
 // Execute 逐项结算测试技能的效果。
 func (testSkills) Execute(context SkillExecutionContext) ([]EffectResolution, error) {
-	results := make([]EffectResolution, 0, len(context.Skill.Effects))
-	for _, effect := range context.Skill.Effects {
-		result, err := context.Effects.Resolve(EffectContext{Actor: context.Actor, Target: context.Target, Skill: context.Skill, Effect: effect, Rules: context.Rules, RNG: context.RNG})
+	results := make([]EffectResolution, 0, len(context.Steps))
+	for _, step := range context.Steps {
+		result, err := context.Effects.Resolve(EffectContext{Actor: context.Actor, Target: context.Target, Skill: context.Skill, Effect: *step.Direct, Rules: context.Rules, RNG: context.RNG})
 		if err != nil {
 			return nil, err
 		}

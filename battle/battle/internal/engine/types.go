@@ -2,24 +2,14 @@ package engine
 
 import (
 	"fmt"
-
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger"
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/charge"
 	"github.com/gogu-x/gogs/battle/robot/strategy"
-
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
-// AttributeModifier contains flat changes contributed by active statuses.
-type AttributeModifier struct {
-	AttackFlat  int64
-	DefenseFlat int64
-	SpeedFlat   int64
-}
-
 // StatusConfig 表示状态配置，持续毫秒数与持续回合数只能选择一种。
 type StatusConfig struct {
-	jade          *jadeAura         // 魂玉状态的本场数据，独立于配置表和角色存档。
+	Shared        bool              // 同技能、同状态的不同施加者共用持续时间。
+	phase         *PassiveAura      // 被动状态的本场数据，独立于配置表和角色存档。
 	ID            string            // 状态配置编号。
 	Kind          pb.StatusType     // 状态类型。
 	DurationTurns int               // 持续行动回合数。
@@ -40,32 +30,41 @@ type EffectConfig struct {
 
 // SkillConfig 表示运行时技能配置。
 type SkillConfig struct {
+	ConfigID int32 // 技能编号 BattleSkillCfg.skill_id，与战斗操作使用的字符串编号对应。
+	CastRule string
+	Triggers []SkillTrigger // 出手和事件响应都使用这份有序的触发规则。
+
+	MonsterWindupMS   int64 // 技能定义指定的怪物预告时间，仅在支持格挡的玩法启用。
 	WindupMS          int64 // 可格挡重击从锁定单个目标到命中的毫秒数，为零表示即时技能。
 	ID                string
 	InitialCooldownMS int64 // 从本单位入场起至首次可释放的毫秒数。
 	CooldownMS        int64 // 成功释放后至再次可释放的毫秒数。
 	TargetRule        pb.TargetRule
-	Effects           []EffectConfig
-	Charges           []ChargeEffectConfig // 本技能每次有效命中对出手单位积攒值的贡献。
 }
 
-// ChargeEffectConfig 表示一次有效命中对出手单位积攒值的贡献和满值效果。
-type ChargeEffectConfig struct {
-	PassiveID     int32         // 通用被动配置编号，技能自带积攒效果时为零。
-	Kind          pb.EffectType // 冰爆或天雷效果类型。
-	Condition     charge.Rule   // 自身攻击命中时的积攒、阈值及触发条件。
-	TargetRule    pb.TargetRule // 满值效果的目标规则；未指定时为敌方全体。
-	TriggerEffect EffectConfig  // 积攒满值时执行的效果配置。
+// SkillTrigger 将触发条件与有序效果列表分开。一个触发只判断一次，成功后执行所有步骤。
+type SkillTrigger struct {
+	ID        int32
+	Event     EventType
+	Priority  int32
+	Sources   []int32
+	Charge    *ChargeRule // 有效命中积攒条件。达标效果保存在 Steps 中。
+	Condition TriggerRule
+	Phase     PhaseCondition `json:"-"`
+	Steps     []SkillStep
 }
 
-// PassiveConfig 将触发条件和独立的效果处理器绑定到被动编号。
-type PassiveConfig struct {
-	jade      *jadeEffect    // 魂玉专用事件使用单独的结算阶段。
-	ID        int32          // 通用被动配置编号。
-	Condition trigger.Rule   // 事件、来源、次数及时间限制。
-	Handler   PassiveHandler `json:"-"` // 开战时绑定的效果处理器。
+// SkillStep 是一次效果执行所需的只读参数，不持有战斗中的计数或冷却。
+type SkillStep struct {
+	EffectID int32         // 技能效果表编号。
+	ID       int32         // 所属技能编号，写入战报。
+	Handler  SkillHandler  `json:"-"`
+	Action   Action        `json:"-"` // 通用效果，设置后由引擎按 TargetRule 选目标再执行，Handler 为空。
+	Config   *ActionConfig // 通用效果按名字读取的专属参数。
+	Direct   *EffectConfig
+	Params   []int64
 
-	EffectType                pb.EffectType // 追加伤害使用的战报类型。
+	ReportType                pb.EffectType // 追加伤害使用的战报类型。
 	TargetRule                pb.TargetRule // 伤害或治疗的目标规则。
 	DamageCoefficientPermille int64         // 额外伤害系数，千分比。
 	BonusDamagePermille       int64         // 核心伤害追加系数，千分比。
@@ -92,13 +91,9 @@ type UnitConfig struct {
 	Speed           int64
 	Boss            bool            // 首领战或秘境首领点的主怪。
 	DamageModifiers DamageModifiers // 吸血和条件伤害加成，单位为千分比。
-	BasicSkill      SkillConfig
-	ActiveSkills    []SkillConfig
+	Skills          SkillSet
 	CarriedItems    []*pb.BattleCarriedItem
 	InitialStatus   []StatusConfig
-
-	PassiveCharges   []ChargeEffectConfig // 该角色携带的通用积攒类被动效果。
-	PassiveSynergies []PassiveConfig      // 按携带顺序执行的事件被动。
 
 	CultivationRealmID int32 // 玩家或怪物的入场境界，仅用于展示，未配置时为零。
 }
@@ -169,102 +164,17 @@ func (s Setup) validate() error {
 		if !unit.DamageModifiers.Valid() {
 			return invalid("unit.damage_modifiers", "invalid permille values")
 		}
-		if unit.BasicSkill.ID == "" {
-			return invalid("unit.basic_skill", "required")
-		}
-		allSkills := append([]SkillConfig{unit.BasicSkill}, unit.ActiveSkills...)
 		for _, status := range unit.InitialStatus {
 			if err := status.Validate(); err != nil {
 				return err
 			}
 		}
-		thresholds := make(map[pb.EffectType]int64)
-		seenPassive := make(map[pb.EffectType]bool)
-		for _, charge := range unit.PassiveCharges {
-			if err := validateChargeEffect(charge); err != nil {
-				return err
-			}
-			if seenPassive[charge.Kind] {
-				return invalid("unit.passive_charge.kind", "duplicate kind")
-			}
-			seenPassive[charge.Kind] = true
-			thresholds[charge.Kind] = charge.Condition.Threshold
-		}
-		for _, cfg := range unit.PassiveSynergies {
-			if cfg.jade != nil {
-				continue
-			}
-			if !cfg.Condition.Valid() {
-				return invalid("unit.passive.condition", fmt.Sprintf("invalid condition for id=%d", cfg.ID))
-			}
-			if cfg.Handler.Modify == nil && cfg.Handler.Trigger == nil {
-				return invalid("unit.passive_synergy", fmt.Sprintf("missing handler for id=%d", cfg.ID))
-			}
-		}
-		for _, skill := range allSkills {
-			if skill.InitialCooldownMS < 0 || skill.CooldownMS < 0 {
-				return invalid("unit.skill.cooldown", "cannot be negative")
-			}
-			for _, effect := range skill.Effects {
-				if effect.Status != nil {
-					if err := effect.Status.Validate(); err != nil {
-						return err
-					}
-				}
-			}
-			if len(skill.Charges) > 0 {
-				hasDamage := false
-				for _, effect := range skill.Effects {
-					if effect.Kind == pb.EffectType_EFFECT_TYPE_DAMAGE {
-						hasDamage = true
-						break
-					}
-				}
-				if !hasDamage {
-					return invalid("unit.skill.charge", "charged skill requires a damage effect")
-				}
-			}
-			seenCharges := make(map[pb.EffectType]bool)
-			for _, charge := range skill.Charges {
-				kind, threshold := charge.Kind, charge.Condition.Threshold
-				if err := validateChargeEffect(charge); err != nil {
-					return err
-				}
-				if seenCharges[kind] {
-					return invalid("unit.skill.charge.kind", "duplicate kind in one skill")
-				}
-				seenCharges[kind] = true
-				if existing := thresholds[kind]; existing != 0 && existing != threshold {
-					return invalid("unit.skill.charge.threshold", "same kind must share one threshold per unit")
-				}
-				thresholds[kind] = threshold
-			}
+		if err := unit.Skills.validate(); err != nil {
+			return err
 		}
 	}
 	if !teams[pb.BattleTeam_BATTLE_TEAM_ATTACKER] || !teams[pb.BattleTeam_BATTLE_TEAM_DEFENDER] {
 		return invalid("units", "both teams required")
-	}
-	return nil
-}
-
-// validateChargeEffect 校验积攒效果的类型、阈值及增量。
-func validateChargeEffect(charge ChargeEffectConfig) error {
-	if charge.Kind != pb.EffectType_EFFECT_TYPE_ICE_BURST && charge.Kind != pb.EffectType_EFFECT_TYPE_THUNDER {
-		return invalid("unit.charge.kind", "must be ice burst or thunder")
-	}
-	rule := charge.Condition
-	if rule.Threshold <= 0 || rule.Gain < 0 || (!rule.Trigger && rule.Gain == 0) {
-		return invalid("unit.charge", "threshold must be positive and charge must gain or trigger")
-	}
-	if rule.Trigger && (charge.TriggerEffect.Kind != charge.Kind || charge.TriggerEffect.CoefficientPermille <= 0) {
-		return invalid("unit.charge.trigger_effect", "trigger requires a matching effect and positive coefficient")
-	}
-	switch charge.TargetRule {
-	case pb.TargetRule_TARGET_RULE_UNSPECIFIED:
-	case pb.TargetRule_TARGET_RULE_ENEMY_SINGLE:
-	case pb.TargetRule_TARGET_RULE_ENEMY_ALL:
-	default:
-		return invalid("unit.charge.target_rule", "must target enemies")
 	}
 	return nil
 }

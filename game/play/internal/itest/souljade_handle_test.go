@@ -1,7 +1,6 @@
 package itest
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -157,7 +156,9 @@ func TestSoulJadeRandomRefineRequests(t *testing.T) {
 		t.Fatalf("随机洗练后不应再产生待确认结果 %v", item)
 	}
 	snapshot, code := combat.BuildRole(p.DeepCopy())
-	if code != pb_common.ErrCode_OK || !slices.Equal(snapshot.GetPassiveIds(), []int32{1101}) || snapshot.GetPassiveLevels()[1101] != 10 {
+	skills := snapshot.GetSkills()
+	if code != pb_common.ErrCode_OK || len(skills) != 2 || skills[0].GetSkillConfigId() != 6 ||
+		glconf.GetBattleSkillIDOf(skills[1].GetSkillConfigId()) != 1101 || skills[1].GetSkillConfigId() != glconf.GetSoulJadeSkillID(testSoulJadeID, 10) || skills[1].GetLevel() != 10 {
 		t.Fatalf("随机洗练改变了固定被动 %v %v", code, snapshot)
 	}
 	buffs := buffValues(snapshot.GetBuffs())

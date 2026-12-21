@@ -13,13 +13,14 @@ var csvSoulJadeCfg atomic.Value
 
 // SoulJadeCfg 表示 SoulJadeCfg 配置记录。
 type SoulJadeCfg struct {
-	CfgID            int32  `bson:"id"`                // 魂玉定义ID，对应 ItemCfg.id
-	Rarity           string `bson:"rarity"`            // 魂玉品质显示
-	InitialAttribute int32  `bson:"initial_attribute"` // 首次发放主词条，填千分比类型的 BuffCfg.id
-	InitialPermille  int32  `bson:"initial_permille"`  // 首次发放主词条千分比数值
-	InnateEffectID   int32  `bson:"innate_effect_id"`  // 本玉独有战斗被动 BattlePassiveCfg.id，随魂玉等级成长，不参与洗练
-	BranchA          int32  `bson:"branch_a"`          // 停用，填 0
-	BranchB          int32  `bson:"branch_b"`          // 停用，填 0
+	CfgID            int32   `bson:"id"`                // 魂玉定义ID，对应 ItemCfg.id
+	Rarity           string  `bson:"rarity"`            // 魂玉品质显示
+	InitialAttribute int32   `bson:"initial_attribute"` // 首次发放主词条，填千分比类型的 BuffCfg.id
+	InitialPermille  int32   `bson:"initial_permille"`  // 首次发放主词条千分比数值
+	InnateEffectID   int32   `bson:"innate_effect_id"`  // 本玉独有战斗被动的技能编号 BattleSkillCfg.skill_id，供展示使用，战斗按 level_skill_ids 取档位
+	LevelSkillIDs    []int32 `bson:"level_skill_ids"`   // 第 N 个元素为魂玉 N 级使用的 BattleSkillCfg.id，数值不变的等级填相同编号
+	BranchA          int32   `bson:"branch_a"`          // 停用，填 0
+	BranchB          int32   `bson:"branch_b"`          // 停用，填 0
 }
 
 // GetCfgID returns the configured field value.
@@ -65,6 +66,15 @@ func (cfg *SoulJadeCfg) GetInnateEffectID() int32 {
 		return zero
 	}
 	return cfg.InnateEffectID
+}
+
+// GetLevelSkillIDs returns the configured field value.
+func (cfg *SoulJadeCfg) GetLevelSkillIDs() []int32 {
+	if cfg == nil {
+		var zero []int32
+		return zero
+	}
+	return cfg.LevelSkillIDs
 }
 
 // GetBranchA returns the configured field value.

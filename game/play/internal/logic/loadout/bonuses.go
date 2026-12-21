@@ -5,28 +5,35 @@ import (
 	"math"
 	"slices"
 
+	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 )
 
 // Bonuses 只保存本次查询的结果，技能顺序决定同编号技能的优先级。
 type Bonuses struct {
-	Buffs         map[int32]int64
-	ActiveSkills  []*pb_battle.RoleSkill
-	PassiveIDs    []int32
-	PassiveLevels map[int32]int32
+	Buffs  map[int32]int64
+	Skills []*pb_battle.RoleSkill
 }
 
-// AddPassive 按来源顺序记录被动和等级，相同编号只保留首次加入的等级。
-func (b *Bonuses) AddPassive(id, level int32) {
-	if id <= 0 || level <= 0 || b.PassiveLevels[id] > 0 {
+// ValidSkill 校验技能档位存在且类型符合来源要求。等级由来源模块换算为档位编号，level 只要求为正。
+func ValidSkill(id, level, skillType int32) bool {
+	cfg := glconf.GetBattleSkillCfgNoErr(id)
+	return id > 0 && cfg != nil && cfg.SkillType == skillType && level > 0
+}
+
+// AddSkill 按来源顺序记录技能档位，同一技能的多个档位只保留首次加入的一个。
+func (b *Bonuses) AddSkill(id, level int32) {
+	if id <= 0 || level <= 0 {
 		return
 	}
-	if b.PassiveLevels == nil {
-		b.PassiveLevels = make(map[int32]int32)
+	skillID := glconf.GetBattleSkillIDOf(id)
+	for _, skill := range b.Skills {
+		if prev := skill.GetSkillConfigId(); prev == id || skillID != 0 && glconf.GetBattleSkillIDOf(prev) == skillID {
+			return
+		}
 	}
-	b.PassiveIDs = append(b.PassiveIDs, id)
-	b.PassiveLevels[id] = level
+	b.Skills = append(b.Skills, &pb_battle.RoleSkill{SkillConfigId: id, Level: level})
 }
 
 // AddBuff 按词条编号累加数值，正向溢出时保留上限交给战斗属性计算器校验。

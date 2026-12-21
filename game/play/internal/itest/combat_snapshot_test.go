@@ -24,27 +24,29 @@ func installCombatSnapshotConfig(t *testing.T) {
 	installSoulJadeConfig(t)
 	roles, skills, equips := glconf.GetAllBattleRoleCfg(), glconf.GetAllBattleSkillCfg(), glconf.GetAllBattleEquipCfg()
 	monsters, groups, rules := glconf.GetAllBattleMonsterCfg(), glconf.GetAllBattleMonsterGroupCfg(), glconf.GetAllBattleRuleCfg()
-	slots, passives := glconf.GetAllEquipmentSlotCfg(), glconf.GetAllBattlePassiveCfg()
+	slots := glconf.GetAllEquipmentSlotCfg()
 	talentRules, branches, nodes := glconf.GetAllTalentRuleCfg(), glconf.GetAllTalentBranchCfg(), glconf.GetAllTalentNodeCfg()
 	t.Cleanup(func() {
 		_ = glconf.SetBattleConfigsForTest(roles, skills, equips, monsters, groups, rules)
 		_ = glconf.SetEquipmentSlotCfgForTest(slots)
-		_ = glconf.SetBattlePassiveCfgForTest(passives)
 		_ = glconf.SetTalentRuleCfgForTest(talentRules)
 		_ = glconf.SetTalentBranchCfgForTest(branches)
 		_ = glconf.SetTalentNodeCfgForTest(nodes)
 	})
-	ice := glconf.BattlePassiveCfg{
-		CfgID: 1101, TriggerMode: glconf.PassiveTriggerCharge, EffectType: int32(pb_battle.EffectType_EFFECT_TYPE_ICE_BURST),
-		TargetRule: int32(pb_battle.TargetRule_TARGET_RULE_ENEMY_ALL), TriggerThreshold: 3, GainPerHit: 1, DamageCoefficientPermille: 1500,
-	}
-	otherIce := ice
-	otherIce.CfgID = 1001
+	ice := int32(pb_battle.EffectType_EFFECT_TYPE_ICE_BURST)
 	steps := []error{
 		glconf.SetEquipmentSlotCfgForTest([]*glconf.EquipmentSlotCfg{{CfgID: 1}}),
 		glconf.SetBattleConfigsForTest(
 			[]*glconf.BattleRoleCfg{{CfgID: 1, MaxHP: 1000, Attack: 100, Defense: 50, Speed: 100, ActiveSkillIDs: []int32{6, 6}}},
-			nil, []*glconf.BattleEquipCfg{{CfgID: 4001, Slot: 1, ActiveSkillID: 3, Modifier: []*pb_common.TypIDVal{
+			append([]*glconf.BattleSkillCfg{
+				{CfgID: 3, SkillID: 3, SkillType: glconf.SkillActive},
+				{CfgID: 6, SkillID: 6, SkillType: glconf.SkillActive},
+			}, jadeSkillBands(
+				glconf.BattleSkillCfg{CfgID: 1101, SkillType: glconf.SkillPassive, ChargeKind: ice},
+				glconf.BattleSkillCfg{CfgID: 1001, SkillType: glconf.SkillPassive, ChargeKind: ice},
+				glconf.BattleSkillCfg{CfgID: 1004, SkillType: glconf.SkillPassive},
+			)...),
+			[]*glconf.BattleEquipCfg{{CfgID: 4001, Slot: 1, ActiveSkillID: 3, Modifier: []*pb_common.TypIDVal{
 				{Typ: "buff", Id: buffAttack, Val: 20}, {Typ: "buff", Id: buffHP, Val: 25},
 			}}}, nil, nil, nil),
 		glconf.SetTalentRuleCfgForTest([]*glconf.TalentRuleCfg{{CfgID: 1, BasePoints: 1, MaxPoints: 1}}),
@@ -53,16 +55,14 @@ func installCombatSnapshotConfig(t *testing.T) {
 			{CfgID: 1, BranchID: 1, ParentID: -1, IsRoot: true},
 			{CfgID: 2, BranchID: 1, ParentID: 1, PointCost: 1, Buffs: []*pb_common.TypIDVal{{Typ: "buff", Id: buffAttackPermille, Val: 60}}},
 		}),
-		glconf.SetBattlePassiveCfgForTest([]*glconf.BattlePassiveCfg{
-			&ice, &otherIce,
-			{CfgID: 1004, TriggerMode: glconf.PassiveTriggerModify, SourcePassiveIDs: []int32{1101}, TriggerEveryN: 1, BonusDamagePermille: 800},
-		}),
 		glconf.SetSoulJadeLevelCfgForTest([]*glconf.SoulJadeLevelCfg{
 			glconf.GetSoulJadeLevelCfg(1),
 			{CfgID: 2, AffixCount: 2, NewAffixPermille: 5, RefineMinPermille: 1, RefineMaxPermille: 100, AllowedAttributes: []int32{buffAttackPermille, buffDefPermille}},
 		}),
 		glconf.SetSoulJadeCfgForTest([]*glconf.SoulJadeCfg{
-			{CfgID: testSoulJadeID, InnateEffectID: 1101}, {CfgID: 5002, InnateEffectID: 1004}, {CfgID: 5003, InnateEffectID: 1001},
+			{CfgID: testSoulJadeID, InnateEffectID: 1101, LevelSkillIDs: jadeBandIDs(1101)},
+			{CfgID: 5002, InnateEffectID: 1004, LevelSkillIDs: jadeBandIDs(1004)},
+			{CfgID: 5003, InnateEffectID: 1001, LevelSkillIDs: jadeBandIDs(1001)},
 		}),
 	}
 	for _, err := range steps {
@@ -97,9 +97,11 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 	}
 	want := &pb_battle.Role{
 		RoleId: "hero", RoleConfigId: 1, Equips: []*pb_battle.RoleEquip{{EquipId: "sword", EquipConfigId: 4001}},
-		Skills: []*pb_battle.RoleSkill{{SkillConfigId: 6, Level: 1}, {SkillConfigId: 3, Level: 1}}, PassiveIds: []int32{1101, 1004},
-		PassiveLevels: map[int32]int32{1101: 1, 1004: 2},
-		Buffs:         []*pb_common.BuffValue{{BuffId: buffHP, Value: 25}, {BuffId: buffAttack, Value: 20}, {BuffId: buffAttackPermille, Value: 100}, {BuffId: buffDefPermille, Value: 25}},
+		Skills: []*pb_battle.RoleSkill{
+			{SkillConfigId: 6, Level: 1}, {SkillConfigId: 3, Level: 1},
+			{SkillConfigId: 1101, Level: 1}, {SkillConfigId: jadeBandID(1004, 2), Level: 2},
+		},
+		Buffs: []*pb_common.BuffValue{{BuffId: buffHP, Value: 25}, {BuffId: buffAttack, Value: 20}, {BuffId: buffAttackPermille, Value: 100}, {BuffId: buffDefPermille, Value: 25}},
 	}
 	first, code := combat.BuildRole(p)
 	if code != pb_common.ErrCode_OK || !proto.Equal(first, want) {
@@ -119,7 +121,7 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 	}
 	upgraded, code := combat.BuildRole(p)
 	wantUpgrade := proto.Clone(want).(*pb_battle.Role)
-	wantUpgrade.PassiveLevels[1101] = 2
+	wantUpgrade.Skills[2].SkillConfigId, wantUpgrade.Skills[2].Level = jadeBandID(1101, 2), 2
 	if code != pb_common.ErrCode_OK || !proto.Equal(upgraded, wantUpgrade) {
 		t.Fatalf("升级后应仅改变对应被动的等级 %v %v", code, upgraded)
 	}
@@ -131,11 +133,81 @@ func TestCombatSnapshotFromCurrentLoadout(t *testing.T) {
 	}
 	next, code := combat.BuildRole(p)
 	if code != pb_common.ErrCode_OK || len(next.GetSkills()) != 1 || next.GetSkills()[0].GetSkillConfigId() != 3 ||
-		next.GetSkills()[0].GetLevel() != 7 || len(next.GetPassiveIds()) != 0 || len(next.GetPassiveLevels()) != 0 ||
-		buffValues(next.GetBuffs())[buffAttackPermille] != 60 {
+		next.GetSkills()[0].GetLevel() != 7 || buffValues(next.GetBuffs())[buffAttackPermille] != 60 {
 		t.Fatalf("养成变化后快照错误，code=%v role=%v", code, next)
 	}
 	if !proto.Equal(first, want) {
 		t.Fatalf("新的战斗快照修改了旧快照，got=%v want=%v", first, want)
 	}
+}
+
+// TestCombatSnapshotSkillSources 验证角色和装备只能携带主动技能，魂玉只能提供被动技能。
+func TestCombatSnapshotSkillSources(t *testing.T) {
+	installCombatSnapshotConfig(t)
+	p := logic.NewPlayerData(testUID)
+	for _, skill := range []role.Skill{
+		{ConfigID: 1101, Level: 1}, {ConfigID: 9999, Level: 1},
+		{ConfigID: 3, Level: 0},
+	} {
+		p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1, Skills: []role.Skill{skill}})
+		if _, code := combat.BuildRole(p); code != pb_common.ErrCode_LOADOUT_UNAVAILABLE {
+			t.Fatalf("角色不应携带技能 %+v，实际返回 %v", skill, code)
+		}
+	}
+
+	// 模拟配置变更后，角色默认技能或装备附带技能变成被动。
+	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1})
+	if err := glconf.SetBattleSkillCfgForTest([]*glconf.BattleSkillCfg{
+		{CfgID: 6, SkillType: glconf.SkillPassive},
+		{CfgID: 3, SkillType: glconf.SkillPassive},
+		{CfgID: 1101, SkillType: glconf.SkillActive},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := combat.BuildRole(p); code != pb_common.ErrCode_LOADOUT_UNAVAILABLE {
+		t.Fatalf("角色默认技能不应为被动，实际返回 %v", code)
+	}
+	p.GetRoleMgr().SetCharacter(&role.Role{ID: "hero", ConfigID: 1, EquipmentIDs: []string{"sword"}, Skills: []role.Skill{{ConfigID: 1101, Level: 1}}})
+	p.GetEquipmentMgr().AddItem(&equipment.Item{ID: "sword", ConfigID: 4001})
+	if _, code := combat.BuildRole(p); code != pb_common.ErrCode_EQUIPMENT_UNAVAILABLE {
+		t.Fatalf("装备技能不应为被动，实际返回 %v", code)
+	}
+	p.GetSoulJadeMgr().AddItem(&souljade.Item{
+		ID: "jade", ConfigID: testSoulJadeID, Level: 1,
+		Affixes: []*souljade.Affix{{Attribute: buffAttackPermille, Permille: 10}},
+	})
+	p.GetSoulJadeMgr().SetSlot(1, "jade")
+	if got := jadelogic.BattleBonuses(p); len(got.Skills) != 0 || len(got.Buffs) != 0 {
+		t.Fatalf("绑定主动技能的魂玉不应提供战斗加成 %+v", got)
+	}
+}
+
+// jadeBandID 返回测试技能在指定等级使用的档位编号：一级为技能本身，其余为编号 × 100 + 等级。
+func jadeBandID(id, level int32) int32 {
+	if level == 1 {
+		return id
+	}
+	return id*100 + level
+}
+
+// jadeBandIDs 返回技能 1 至 20 级的档位编号，供魂玉表 level_skill_ids 使用。
+func jadeBandIDs(id int32) []int32 {
+	ids := make([]int32, 20)
+	for i := range ids {
+		ids[i] = jadeBandID(id, int32(i+1))
+	}
+	return ids
+}
+
+// jadeSkillBands 为每个被动生成 20 个共用技能编号的等级档位。
+func jadeSkillBands(skills ...glconf.BattleSkillCfg) []*glconf.BattleSkillCfg {
+	var rows []*glconf.BattleSkillCfg
+	for _, skill := range skills {
+		for level := int32(1); level <= 20; level++ {
+			row := skill
+			row.CfgID, row.SkillID = jadeBandID(skill.CfgID, level), skill.CfgID
+			rows = append(rows, &row)
+		}
+	}
+	return rows
 }

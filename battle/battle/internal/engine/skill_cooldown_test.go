@@ -10,9 +10,8 @@ import (
 // TestRobotActionInterval 验证机器人仍在普攻和主动技能之间共用出手间隔。
 func TestRobotActionInterval(t *testing.T) {
 	setup := testSetup()
-	skill := setup.Units[1].BasicSkill
-	skill.ID = "spell"
-	setup.Units[1].ActiveSkills = []SkillConfig{skill}
+	skill := DamageSkillForTest("spell")
+	setup.Units[1].Skills = setup.Units[1].Skills.WithActive([]SkillConfig{skill})
 	b, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)
@@ -37,9 +36,9 @@ func TestRobotActionInterval(t *testing.T) {
 // TestRobotSkillCooldown 验证机器人选招和实际出手共用冷却终点，举刀时启动冷却。
 func TestRobotSkillCooldown(t *testing.T) {
 	setup := testSetup()
-	heavy := setup.Units[1].BasicSkill
-	heavy.ID, heavy.InitialCooldownMS, heavy.CooldownMS, heavy.WindupMS = "heavy", 2000, 6000, 1500
-	setup.Units[1].ActiveSkills = []SkillConfig{heavy}
+	heavy := DamageSkillForTest("heavy")
+	heavy.InitialCooldownMS, heavy.CooldownMS, heavy.WindupMS = 2000, 6000, 1500
+	setup.Units[1].Skills = setup.Units[1].Skills.WithActive([]SkillConfig{heavy})
 	b, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)
@@ -68,9 +67,9 @@ func TestRobotSkillCooldown(t *testing.T) {
 // TestJoinedSkillCooldown 验证增援以本人入场时刻为准，架势、攻速与战中装备不重置技能冷却。
 func TestJoinedSkillCooldown(t *testing.T) {
 	setup := testSetup()
-	spell := setup.Units[0].BasicSkill
-	spell.ID, spell.InitialCooldownMS, spell.CooldownMS = "spell", 2000, 6000
-	setup.Units[0].ActiveSkills = []SkillConfig{spell}
+	spell := DamageSkillForTest("spell")
+	spell.InitialCooldownMS, spell.CooldownMS = 2000, 6000
+	setup.Units[0].Skills = setup.Units[0].Skills.WithActive([]SkillConfig{spell})
 	b, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)
@@ -91,10 +90,10 @@ func TestJoinedSkillCooldown(t *testing.T) {
 		t.Fatal("到期后应可使用技能并独立开启架势")
 	}
 	b.AdvanceClock(3252)
-	gear := ally.BasicSkill
-	gear.ID, gear.InitialCooldownMS = "gear", 3000
+	gear := DamageSkillForTest("gear")
+	gear.InitialCooldownMS = 3000
 	ally.Speed *= 2
-	ally.ActiveSkills = []SkillConfig{spell, gear}
+	ally.Skills = ally.Skills.WithActive([]SkillConfig{spell, gear})
 	grant := &pb.BattleGrant{GrantId: "gear", Effect: &pb.BattleGrant_EquipConfigId{EquipConfigId: 1}}
 	if err := b.ApplyGrant("ally", grant, &ally, nil); err != nil {
 		t.Fatal(err)

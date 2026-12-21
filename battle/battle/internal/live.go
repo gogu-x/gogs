@@ -2,14 +2,13 @@ package internal
 
 import (
 	"context"
-	"time"
-
-	"github.com/gogu-x/gogs/battle/battle/internal/trigger/event"
+	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	"github.com/gogu-x/gogs/battle/robot"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree"
 	"github.com/gogu-x/tree/tlog"
+	"time"
 )
 
 // liveBattle 保存单场即时战斗的时钟、玩家控制信息和 AI 调度入口，由 BattleActor 串行维护。
@@ -24,7 +23,7 @@ type liveBattle struct {
 }
 
 // trackDeath 记录致死伤害的目标，等本批结算完成再移出机器人调度。
-func (live *liveBattle) trackDeath(ctx event.Context) {
+func (live *liveBattle) trackDeath(ctx engine.EventContext) {
 	if ctx.TargetHP == 0 {
 		live.deaths = append(live.deaths, ctx.Target.ID)
 	}
@@ -66,7 +65,7 @@ func (a *BattleActor) beginLive(ctx tree.Context) {
 	for _, m := range a.members {
 		a.sendSnapshot(m, false)
 	}
-	b.StartPassives()
+	b.StartSkills()
 	a.pushLiveEvents(b.Flush())
 	if b.InputDone() {
 		a.completeLive(ctx)

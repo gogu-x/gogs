@@ -10,10 +10,9 @@ import (
 // TestScheduleSnapshotReportsSchedule 验证诊断快照包含出手计划、举刀状态和最近回执。
 func TestScheduleSnapshotReportsSchedule(t *testing.T) {
 	setup := testSetup()
-	heavy := setup.Units[1].BasicSkill
-	heavy.ID = "heavy"
+	heavy := DamageSkillForTest("heavy")
 	heavy.WindupMS = 1500
-	setup.Units[1].ActiveSkills = []SkillConfig{heavy}
+	setup.Units[1].Skills = setup.Units[1].Skills.WithActive([]SkillConfig{heavy})
 	battle, err := NewBattle(setup)
 	if err != nil {
 		t.Fatal(err)

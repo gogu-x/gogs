@@ -1,10 +1,10 @@
 platform:
   http_url: "http://127.0.0.1:7000"
-  project_id: "Y1000"
-  app_key: ""
-  app_secret: ""
+  project_id: "YN100"
+  app_key: "ak_yn100_7bd9abdf3b48"
+  app_secret: "sk_yn100_8b23dbb4a9a422b1655f990f"
 
 gmt:
   is_test: true
   addr: "127.0.0.1:7100"
-  rpc_secret: ""
+  rpc_secret: "d20985516fac658bf539f17e67ec9f5c9e9fb0b69aa6d9faab814a5bf565b59f"

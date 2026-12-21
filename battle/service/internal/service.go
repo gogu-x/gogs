@@ -13,7 +13,6 @@ type Server struct {
 	router   tree.Router
 	self     tree.PID
 	active   map[string]tree.PID
-	compiler *battle.ConfigCompiler
 	reports  battle.Repository
 	notifier battle.Notifier
 }
@@ -21,9 +20,8 @@ type Server struct {
 // New 创建战斗服务实例。
 func New() *Server {
 	return &Server{
-		active:   make(map[string]tree.PID),
-		compiler: battle.NewDefaultConfigCompiler(),
-		reports:  battle.NewMemoryRepository(),
+		active:  make(map[string]tree.PID),
+		reports: battle.NewMemoryRepository(),
 		notifier: battle.NotifyFunc(func(source battle.Source, message proto.Message) error {
 			return natsrpc.Cast(natsrpc.Game, def.BattleClient, source.ServerID, source.NodeID, message)
 		}),

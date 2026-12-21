@@ -17,9 +17,11 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/player/cultivation"
 	"github.com/gogu-x/gogs/game/play/internal/player/equipment"
 	"github.com/gogu-x/gogs/game/play/internal/player/role"
+	"github.com/gogu-x/gogs/glconf"
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestStartAckUsesDeclaredCodes 验证战斗创建结果映射为协议错误码，失败时不携带战斗编号。
@@ -53,6 +55,11 @@ func TestStartAckUsesDeclaredCodes(t *testing.T) {
 
 // TestBuildTowerRequestUsesServerState 验证爬塔战斗只取服务端角色、境界、装备和层数，并覆盖客户端身份信息且不修改入参。
 func TestBuildTowerRequestUsesServerState(t *testing.T) {
+	oldSkills := glconf.GetAllBattleSkillCfg()
+	t.Cleanup(func() { _ = glconf.SetBattleSkillCfgForTest(oldSkills) })
+	if err := glconf.SetBattleSkillCfgForTest([]*glconf.BattleSkillCfg{{CfgID: 3, SkillType: glconf.SkillActive}}); err != nil {
+		t.Fatal(err)
+	}
 	oldServerID, oldNodeID := conf.ServerID, conf.NodeId
 	conf.ServerID, conf.NodeId = 3, 4
 	t.Cleanup(func() { conf.ServerID, conf.NodeId = oldServerID, oldNodeID })
@@ -61,11 +68,14 @@ func TestBuildTowerRequestUsesServerState(t *testing.T) {
 	p.SetCultivationMgr(cultivation.New(12, 0))
 	p.GetRoleMgr().SetCharacter(&role.Role{
 		ID: "role-99", ConfigID: 1, Level: 8, Star: 2, Breakthrough: 1,
-		Skills: []role.Skill{{ConfigID: 11, Level: 3}}, EquipmentIDs: []string{"equip-1"},
+		Skills: []role.Skill{{ConfigID: 3, Level: 3}}, EquipmentIDs: []string{"equip-1"},
 	})
 	p.GetEquipmentMgr().AddItem(&equipment.Item{ID: "equip-1", ConfigID: 4007, Level: 3, RefineLevel: 2})
 	incoming := &pb_battle.StartBattleReq{UID: 123, ServerID: 456, SourceNodeId: 789, BattleType: pb_battle.BattleType_BATTLE_TYPE_PVP, MonsterGroupConfigId: 999}
-	incoming.AttackerRoles = []*pb_battle.Role{{CultivationRealmId: 20}}
+	incoming.AttackerRoles = []*pb_battle.Role{{
+		CultivationRealmId: 20, Skills: []*pb_battle.RoleSkill{{SkillConfigId: 1101, Level: 20}},
+	}}
+	original := proto.Clone(incoming)
 
 	request, code := combat.BuildTowerRequest(p, incoming)
 	if code != pb_common.ErrCode_OK {
@@ -79,12 +89,11 @@ func TestBuildTowerRequestUsesServerState(t *testing.T) {
 	}
 	attackers := request.GetAttackerRoles()
 	if len(attackers) != 1 || attackers[0].GetRoleId() != "role-99" || attackers[0].GetLevel() != 8 || attackers[0].GetCultivationRealmId() != 12 ||
-		len(attackers[0].GetSkills()) != 1 || attackers[0].GetSkills()[0].GetLevel() != 3 ||
+		len(attackers[0].GetSkills()) != 1 || attackers[0].GetSkills()[0].GetSkillConfigId() != 3 || attackers[0].GetSkills()[0].GetLevel() != 3 ||
 		len(attackers[0].GetEquips()) != 1 || attackers[0].GetEquips()[0].GetEquipConfigId() != 4007 || attackers[0].GetEquips()[0].GetRefineLevel() != 2 {
 		t.Fatalf("attacker roles = %#v", attackers)
 	}
-	if incoming.GetUID() != 123 || incoming.GetBattleType() != pb_battle.BattleType_BATTLE_TYPE_PVP || incoming.GetMonsterGroupConfigId() != 999 ||
-		incoming.GetAttackerRoles()[0].GetCultivationRealmId() != 20 {
+	if !proto.Equal(incoming, original) {
 		t.Fatalf("incoming request was mutated: %#v", incoming)
 	}
 

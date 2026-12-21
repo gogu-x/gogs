@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
@@ -102,5 +103,76 @@ func TestStatusDurationValidation(t *testing.T) {
 		if err := config.Validate(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// TestStatusRefreshRestartsTicks 验证不同来源刷新共享状态后，只有新版本按续期时刻重新计时并保留来源。
+func TestStatusRefreshRestartsTicks(t *testing.T) {
+	b := guardBattle(t)
+	b.setup.Strategies.Statuses = healthTestTicks{result: StatusTickResult{Damage: 7}}
+	target := b.units[1]
+	dot := StatusConfig{ID: "dot", Kind: pb.StatusType_STATUS_TYPE_DOT, Shared: true, DurationMS: 600, IntervalMS: 200}
+	if err := b.applyStatusFrom(b.units[0], target, "first", dot, &passiveReport{id: 9001}); err != nil {
+		t.Fatal(err)
+	}
+	first := b.StatusSnapshot()
+	b.AdvanceClock(100)
+	if err := b.applyStatusFrom(b.units[2], target, "second", dot, &passiveReport{id: 9001}); err != nil {
+		t.Fatal(err)
+	}
+	current := b.StatusSnapshot()
+	if len(first) != 1 || len(current) != 1 || first[0].GetInstanceId() != current[0].GetInstanceId() ||
+		first[0].GetVersion() != 1 || current[0].GetVersion() != 2 || current[0].GetExpireMs() != 700 {
+		t.Fatalf("续期前后快照错误 %v %v", first, current)
+	}
+	b.Flush()
+	if got := b.AdvanceClock(299); len(got) != 0 {
+		t.Fatalf("续期前的旧周期任务仍然执行 %v", got)
+	}
+	events := b.AdvanceClock(700)
+	if len(events) != 3 || events[0].GetElapsedMs() != 300 || events[1].GetElapsedMs() != 500 ||
+		events[2].GetElapsedMs() != 700 || events[2].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED ||
+		target.HP != 86 || len(b.StatusSnapshot()) != 0 {
+		t.Fatalf("普通状态应在到期前生效两次并移除 %v", events)
+	}
+	for _, event := range events {
+		if event.GetActorId() != "ally" || event.GetSkillId() != "second" || event.GetPassiveId() != 9001 ||
+			event.GetStatusVersion() != 2 || event.GetStatusInstanceId() != current[0].GetInstanceId() ||
+			len(event.GetTriggeredPassiveIds()) != 0 {
+			t.Fatalf("周期战报应沿用最新施加者及版本且不重复提示 %v", event)
+		}
+	}
+}
+
+// TestStatusRefreshDuringLastTick 验证阶段技能的最后一跳触发同源续期时，旧到期任务不能移除新版本。
+func TestStatusRefreshDuringLastTick(t *testing.T) {
+	b, err := NewBattle(testSetup())
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, target := b.units[0], b.units[1]
+	apply := func() {
+		b.putAura(target, &PassiveAura{owner: owner, id: 9002, AuraInfo: skill.AuraInfo{Value: 1000}}, 1000,
+			pb.StatusType_STATUS_TYPE_DOT, AttributeModifier{})
+	}
+	apply()
+	b.OnDamage(func(_ EventContext) {
+		if b.ElapsedMS() == 1000 {
+			apply()
+		}
+	})
+	b.Flush()
+	first := b.AdvanceClock(1000)
+	if len(first) != 2 || first[0].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_DAMAGE ||
+		first[0].GetStatusVersion() != 1 || first[1].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_APPLIED ||
+		first[1].GetStatusVersion() != 2 || first[1].GetStatusExpireMs() != 2000 || len(b.StatusSnapshot()) != 1 {
+		t.Fatalf("最后一跳续期后的状态未保留 %v", first)
+	}
+	second := b.AdvanceClock(2000)
+	if len(second) != 2 || second[0].GetStatusVersion() != 2 ||
+		second[1].GetType() != pb.BattleEventType_BATTLE_EVENT_TYPE_STATUS_REMOVED ||
+		second[1].GetStatusInstanceId() != first[0].GetStatusInstanceId() ||
+		target.HP != 60 || len(b.StatusSnapshot()) != 0 {
+		t.Fatalf("续期版本未正常结算或移除 %v", second)
 	}
 }

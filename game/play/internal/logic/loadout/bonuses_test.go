@@ -1,26 +1,25 @@
 package loadout
 
 import (
-	"maps"
 	"math"
-	"slices"
 	"testing"
 )
 
-// TestAddPassive 验证未佩戴时不分配等级表，重复被动沿用最先加入的等级。
-func TestAddPassive(t *testing.T) {
+// TestAddSkill 验证无效技能不会写入，重复技能沿用最先加入的等级。
+func TestAddSkill(t *testing.T) {
 	var bonuses Bonuses
-	bonuses.AddPassive(0, 12)
-	bonuses.AddPassive(1101, 0)
-	if bonuses.PassiveLevels != nil || len(bonuses.PassiveIDs) != 0 {
-		t.Fatalf("无效被动被写入快照 %+v", bonuses)
+	bonuses.AddSkill(0, 12)
+	bonuses.AddSkill(1101, 0)
+	if len(bonuses.Skills) != 0 {
+		t.Fatalf("无效技能被写入快照 %+v", bonuses)
 	}
-	bonuses.AddPassive(1101, 3)
-	bonuses.AddPassive(1001, 9)
-	bonuses.AddPassive(1101, 20)
-	if !slices.Equal(bonuses.PassiveIDs, []int32{1101, 1001}) ||
-		!maps.Equal(bonuses.PassiveLevels, map[int32]int32{1101: 3, 1001: 9}) {
-		t.Fatalf("被动顺序或等级错误 %+v", bonuses)
+	bonuses.AddSkill(3, 3)
+	bonuses.AddSkill(1101, 9)
+	bonuses.AddSkill(3, 20)
+	skills := bonuses.Skills
+	if len(skills) != 2 || skills[0].GetSkillConfigId() != 3 || skills[0].GetLevel() != 3 ||
+		skills[1].GetSkillConfigId() != 1101 || skills[1].GetLevel() != 9 {
+		t.Fatalf("技能顺序或等级错误 %+v", bonuses)
 	}
 }
 

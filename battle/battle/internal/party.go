@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/gogu-x/gogs/battle/battle/internal/battleconfig"
+	"github.com/gogu-x/gogs/battle/battle/internal/engine"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	common "github.com/gogu-x/gogs/pb/cspb/pb_common"
 	"github.com/gogu-x/tree"
@@ -159,11 +159,7 @@ func (a *BattleActor) addMember(m *pb.InitialBattleMember, started bool) error {
 	if uid == 0 || m.GetRole() == nil || m.GetServerId() == 0 || m.GetNodeId() == 0 || a.member(uid) != nil {
 		return fmt.Errorf("无效参战成员 %d", uid)
 	}
-	compiler := a.p.Compiler
-	if compiler == nil {
-		compiler = battleconfig.NewDefault()
-	}
-	config, err := compiler.BuildEncounterRole(m.GetRole(), a.p.Request.GetBattleType())
+	config, err := engine.BuildEncounterRole(m.GetRole(), a.p.Request.GetBattleType())
 	if err != nil {
 		return err
 	}

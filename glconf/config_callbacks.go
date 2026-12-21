@@ -13,7 +13,9 @@ func registerConfigCallbacks() {
 	RegisterAfterLoad(TalentNodeCfgKey, loadTalentNodes)
 	RegisterAfterLoad(TalentBranchCfgKey, loadTalentBranches)
 	RegisterAfterLoad(LoadoutInitCfgKey, loadSoulJadeInit)
-	RegisterAfterLoad(BattlePassiveCfgKey, loadBattlePassives)
+	for _, key := range []string{BattleSkillCfgKey, BattleSkillTriggerCfgKey, BattleSkillConditionCfgKey, BattleSkillEffectCfgKey} {
+		RegisterAfterLoad(key, indexSkillRules)
+	}
 	RegisterAfterLoad(SoulJadeLevelCfgKey, loadSoulJadeLevels)
 	RegisterAfterLoad(BuffCfgKey, rebuildBuffDependents)
 	RegisterAfterLoad(BattleEquipCfgKey, loadBattleEquipBuffs)
