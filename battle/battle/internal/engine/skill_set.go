@@ -77,7 +77,8 @@ func (set SkillSet) validate() error {
 			}
 		}
 	}
-	cores := make(map[pb.EffectType]bool)
+	buffIDs := make(map[int32]bool)
+	kindOnly := make(map[pb.EffectType]bool)
 	for _, skill := range set.Triggered() {
 		if len(skill.Triggers) == 0 || skill.CooldownMS < 0 {
 			return invalid("unit.trigger", "missing rule or negative cooldown")
@@ -87,27 +88,34 @@ func (set SkillSet) validate() error {
 				return invalid("unit.steps", "missing effect")
 			}
 			if rule.Charge != nil {
-				if len(rule.Steps) != 1 || rule.Steps[0].Direct == nil {
+				if len(rule.Steps) != 1 || (rule.Steps[0].Direct == nil && rule.Steps[0].Action == nil) {
 					return invalid("unit.charge", "missing charge effect")
 				}
 				step := rule.Steps[0]
 				if err := validateChargeEffect(rule.Charge, step); err != nil {
 					return err
 				}
-				if cores[step.Direct.Kind] {
-					return invalid("unit.charge.kind", "duplicate kind")
+				if step.ID > 0 {
+					if buffIDs[step.ID] {
+						return invalid("unit.charge.id", "duplicate charge buff id")
+					}
+					buffIDs[step.ID] = true
+				} else if step.Direct != nil {
+					if kindOnly[step.Direct.Kind] {
+						return invalid("unit.charge.kind", "duplicate kind")
+					}
+					kindOnly[step.Direct.Kind] = true
 				}
-				cores[step.Direct.Kind] = true
 				continue
 			}
 			for _, step := range rule.Steps {
 				switch {
 				case rule.Condition == nil || rule.Condition.EventKind() == 0:
-					if rule.Phase.Match == nil || step.Handler == nil && step.Action == nil {
-						return invalid("unit.phase", fmt.Sprintf("missing rule or handler for id=%d", step.ID))
+					if rule.Phase.Match == nil || step.Action == nil {
+						return invalid("unit.phase", fmt.Sprintf("missing rule or action for id=%d", step.ID))
 					}
 				default:
-					if !rule.Condition.Valid() || step.Handler == nil {
+					if !rule.Condition.Valid() || step.Handler == nil && step.Action == nil {
 						return invalid("unit.event", fmt.Sprintf("invalid condition or effect for id=%d", step.ID))
 					}
 				}
@@ -118,23 +126,18 @@ func (set SkillSet) validate() error {
 	return nil
 }
 
-// validateChargeEffect 校验积攒效果的类型、阈值及增量。
+// validateChargeEffect 校验积攒型效果 Buff 的阈值、增量及触发步骤。
 func validateChargeEffect(rule *ChargeRule, step SkillStep) error {
-	if step.Direct.Kind != pb.EffectType_EFFECT_TYPE_ICE_BURST && step.Direct.Kind != pb.EffectType_EFFECT_TYPE_THUNDER {
-		return invalid("unit.charge.kind", "must be ice burst or thunder")
-	}
 	if rule.Threshold <= 0 || rule.Gain <= 0 {
 		return invalid("unit.charge", "threshold and gain must be positive")
 	}
-	if step.Direct.CoefficientPermille <= 0 {
-		return invalid("unit.charge.trigger_effect", "trigger requires a matching effect and positive coefficient")
-	}
-	switch step.TargetRule {
-	case pb.TargetRule_TARGET_RULE_UNSPECIFIED:
-	case pb.TargetRule_TARGET_RULE_ENEMY_SINGLE:
-	case pb.TargetRule_TARGET_RULE_ENEMY_ALL:
-	default:
-		return invalid("unit.charge.target_rule", "must target enemies")
+	if step.Direct != nil {
+		if _, ok := DefaultEffectResolver()[step.Direct.Kind]; !ok {
+			return invalid("unit.charge.kind", "unregistered charge effect kind")
+		}
+		if step.Direct.Kind != pb.EffectType_EFFECT_TYPE_APPLY_STATUS && step.Direct.CoefficientPermille <= 0 && step.Direct.Flat <= 0 {
+			return invalid("unit.charge.trigger_effect", "trigger requires positive coefficient or flat value")
+		}
 	}
 	return nil
 }

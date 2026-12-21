@@ -1,6 +1,7 @@
 package engine
 
 import (
+	buffspec "github.com/gogu-x/gogs/battle/battle/internal/buff/spec"
 	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	"github.com/gogu-x/gogs/glconf"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
@@ -33,6 +34,7 @@ type (
 	AttributeModifier = skill.AttributeModifier
 	UnitView          = skill.UnitView
 	TargetQuery       = skill.TargetQuery
+	ParamKey          = skill.ParamKey
 	ActionConfig      = skill.ActionConfig
 	ChargeRule        = skill.ChargeRule
 	DeferredDamage    = skill.DeferredDamage
@@ -46,7 +48,6 @@ type (
 	TriggerState      = skill.EventState
 	EffectDefinition  = skill.EffectDefinition
 	EffectDefinitions = skill.EffectDefinitions
-	CoreHandler       = skill.CoreHandler
 )
 
 // EventKindOf 将通用触发时机转换为结算事件。
@@ -63,11 +64,6 @@ func ScalePermille(value, permille int64) int64 { return skill.ScalePermille(val
 // CompareRatio 比较两个非负分数。
 func CompareRatio(x, a, y, c int64) int { return skill.CompareRatio(x, a, y, c) }
 
-// chargeAdd 按有效命中数逐次累加积攒值。
-func chargeAdd(current, threshold, gain int64, hits int) int64 {
-	return skill.ChargeAdd(current, threshold, gain, hits)
-}
-
 // chanceMatch 判断千分比概率。
 func chanceMatch(permille int32, rng interface{ Permille() int64 }) bool {
 	return skill.ChanceMatch(permille, rng)
@@ -79,18 +75,15 @@ func DefaultTargetSelector() TargetSelector { return activeBehaviors.Targets }
 // DefaultEffectDefinitions 返回注入的直出效果定义。
 func DefaultEffectDefinitions() EffectDefinitions { return activeBehaviors.EffectDefinitions }
 
-// LookupAction 返回配置指定的通用效果。
+// LookupAction 返回配置指定的效果动作（5~51）。
 func LookupAction(kind EffectType) Action { return activeBehaviors.LookupAction(kind) }
 
-// LookupCoreEffect 返回核心效果处理器及其时机。
-func LookupCoreEffect(kind EffectType) (CoreHandler, bool) { return activeBehaviors.LookupCore(kind) }
+// LookupBuff 返回配置指定的效果 Buff 行为处理器。
+func LookupBuff(kind buffspec.BuffType) buffspec.Behavior { return activeBehaviors.LookupBuff(kind) }
 
-// LookupPhaseEffect 按效果类型返回同步阶段处理器。
-func LookupPhaseEffect(kind EffectType) SkillHandler { return activeBehaviors.LookupPhase(kind) }
-
-// ValidPhase 校验同步阶段效果参数和上下文。
-func ValidPhase(kind EffectType, keys string, timing EventType, n int) bool {
-	return activeBehaviors.ValidPhase(kind, keys, timing, n)
+// CompileBuff 将 BattleBuffCfg 配置行编译为经校验的 Buff 配置与行为。
+func CompileBuff(row *glconf.BattleBuffCfg) (*buffspec.Config, buffspec.Behavior, error) {
+	return activeBehaviors.CompileBuff(row)
 }
 
 // EventEffect 为通用事件的普通效果生成处理器。
@@ -194,11 +187,13 @@ func (c *PhaseContext) ActorUnit() skill.Unit { return toSkillUnit(c.Actor) }
 // SkillID 返回当前技能编号。
 func (c *PhaseContext) SkillID() int32 { return c.ID }
 
-// Params 返回按等级调整后的只读参数切片。
-func (c *PhaseContext) Params() []int64 { return c.P }
-
 // ActionCfg 返回当前通用效果的参数配置。
-func (c *PhaseContext) ActionCfg() *ActionConfig { return c.Step.Config }
+func (c *PhaseContext) ActionCfg() *ActionConfig {
+	if c.Step == nil {
+		return nil
+	}
+	return c.Step.Config
+}
 
 // EventSnap 返回通用事件快照。
 func (c *PhaseContext) EventSnap() EventContext { return c.Event }
@@ -456,77 +451,28 @@ func (c *PhaseContext) TransferAura(target skill.Unit, a skill.AuraInfo) {
 	c.transferAura(fromSkillUnit(target), copied)
 }
 
-// StepBonusDamagePermille 返回当前步骤的核心追加伤害系数。
-func (c *PhaseContext) StepBonusDamagePermille() int64 {
-	if c.Step == nil {
-		return 0
-	}
-	return c.Step.BonusDamagePermille
-}
-
-// StepHealCoefficientPermille 返回当前步骤的治疗系数。
-func (c *PhaseContext) StepHealCoefficientPermille() int64 {
-	if c.Step == nil {
-		return 0
-	}
-	return c.Step.HealCoefficientPermille
-}
-
-// StepBonusChargeGain 返回当前步骤的额外积攒增量。
-func (c *PhaseContext) StepBonusChargeGain() int64 {
-	if c.Step == nil {
-		return 0
-	}
-	return c.Step.BonusChargeGain
-}
-
-// StepExtraChancePermille 返回当前步骤的额外触发概率。
-func (c *PhaseContext) StepExtraChancePermille() int32 {
-	if c.Step == nil {
-		return 0
-	}
-	return c.Step.ExtraChancePermille
-}
-
-// StepDamageCoefficientPermille 返回当前步骤的追加伤害系数。
-func (c *PhaseContext) StepDamageCoefficientPermille() int64 {
-	if c.Step == nil {
-		return 0
-	}
-	return c.Step.DamageCoefficientPermille
-}
-
-// StepReportType 返回当前步骤的战报效果类型。
-func (c *PhaseContext) StepReportType() pb.EffectType {
-	if c.Step == nil {
-		return pb.EffectType_EFFECT_TYPE_UNSPECIFIED
-	}
-	return c.Step.ReportType
-}
-
-// StepTargetRule 返回当前步骤的目标规则。
-func (c *PhaseContext) StepTargetRule() pb.TargetRule {
-	if c.Step == nil {
-		return pb.TargetRule_TARGET_RULE_UNSPECIFIED
-	}
-	return c.Step.TargetRule
-}
-
 // StepHasStatus 判断当前步骤是否带有预设状态。
 func (c *PhaseContext) StepHasStatus() bool { return c.Step != nil && c.Step.Status != nil }
 
 // ApplyStepStatus 按状态目标规则施加当前步骤的状态。
 func (c *PhaseContext) ApplyStepStatus() { c.ApplyStatus() }
 
-// ApplyStepDamage 按当前步骤系数结算追加伤害。
-func (c *PhaseContext) ApplyStepDamage(kind pb.EffectType, _ bool) {
-	c.ApplyDamage(damageEffectHandler{kind: kind})
+// ApplyStepDamage 按给定系数与当前步骤战报类型结算追加伤害。
+func (c *PhaseContext) ApplyStepDamage(coef int64) {
+	if c.Step == nil || coef <= 0 {
+		return
+	}
+	kind := c.Step.ReportType
+	if kind == pb.EffectType_EFFECT_TYPE_UNSPECIFIED {
+		kind = pb.EffectType_EFFECT_TYPE_DAMAGE
+	}
+	c.ApplyWith(c.Step.TargetRule, EffectConfig{Kind: kind, CoefficientPermille: coef}, damageEffectHandler{kind: kind})
 }
 
-// ApplyStepHealSelf 按当前步骤系数治疗自身。
-func (c *PhaseContext) ApplyStepHealSelf() {
-	if c.Step != nil && c.Step.HealCoefficientPermille > 0 {
-		c.Apply(pb.TargetRule_TARGET_RULE_SELF, EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_HEAL, CoefficientPermille: c.Step.HealCoefficientPermille})
+// ApplyStepHealSelf 按给定系数治疗自身。
+func (c *PhaseContext) ApplyStepHealSelf(coef int64) {
+	if c.Step != nil && coef > 0 {
+		c.Apply(pb.TargetRule_TARGET_RULE_SELF, EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_HEAL, CoefficientPermille: coef})
 	}
 }
 

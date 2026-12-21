@@ -324,7 +324,7 @@ func TestGenericActionConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := s.Triggers[0].Steps[0]
-	if step.Action == nil || step.TargetRule != pb.TargetRule_TARGET_RULE_ALLY_LOWEST_HP || step.Config.Param("value") != 12 || step.Config.Param("duration_ms") != 3000 {
+	if step.Action == nil || step.TargetRule != pb.TargetRule_TARGET_RULE_ALLY_LOWEST_HP || step.Config.Param(skill.ParamValue) != 12 || step.Config.Param(skill.ParamDurationMS) != 3000 {
 		t.Fatalf("雷衣应编译为防御增减、目标最低血友方 %+v", step)
 	}
 }

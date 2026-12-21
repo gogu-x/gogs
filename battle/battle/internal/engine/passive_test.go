@@ -23,12 +23,12 @@ func coreConditions(t *testing.T, sources []int32, conditions ...trigger.Conditi
 	return rule
 }
 
-// coreRule 用独立的事件条件和效果处理器构造一条测试规则。
-func coreRule(id int32, effect engine.EffectType, rule engine.TriggerRule, step engine.SkillStep) engine.SkillTrigger {
+// coreRule 用独立的事件条件和统一动作处理器构造一条测试规则。
+func coreRule(id int32, timing engine.EventType, effect engine.EffectType, rule engine.TriggerRule, step engine.SkillStep, params map[skill.ParamKey]int64) engine.SkillTrigger {
 	step.ID = id
-	core, _ := engine.LookupCoreEffect(effect)
-	step.Handler = core.Handler
-	return engine.SkillTrigger{ID: id, Event: core.Timing, Condition: rule, Steps: []engine.SkillStep{step}}
+	step.Action = engine.LookupAction(effect)
+	step.Config = &engine.ActionConfig{Params: params}
+	return engine.SkillTrigger{ID: id, Event: timing, Condition: rule, Steps: []engine.SkillStep{step}}
 }
 
 // newPassiveTestBattle 组装使用真实效果处理器的双单位战斗，允许单独指定核心触发阈值。
@@ -81,9 +81,9 @@ func TestPassiveIceSynergies(t *testing.T) {
 	slow := &engine.StatusConfig{ID: "10", Kind: pb.StatusType_STATUS_TYPE_ATTRIBUTE_MODIFIER, DurationMS: 2000, Modifier: engine.AttributeModifier{SpeedFlat: -12}}
 	armor := &engine.StatusConfig{ID: "20", Kind: pb.StatusType_STATUS_TYPE_ATTRIBUTE_MODIFIER, DurationMS: 3000, Modifier: engine.AttributeModifier{DefenseFlat: 12}}
 	b := newPassiveTestBattle(t, 1, 0,
-		coreRule(1003, skill.EffectFrost, coreConditions(t, []int32{1001}), engine.SkillStep{Status: slow, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}),
-		coreRule(1004, skill.EffectShatter, coreConditions(t, []int32{1001}, trigger.Condition{Type: skill.ConditionSlowed}), engine.SkillStep{BonusDamagePermille: 800}),
-		coreRule(1006, skill.EffectIceArmor, coreConditions(t, []int32{1001}), engine.SkillStep{TargetRule: pb.TargetRule_TARGET_RULE_SELF, HealCoefficientPermille: 500, Status: armor, StatusTargetRule: pb.TargetRule_TARGET_RULE_SELF}))
+		coreRule(1003, skill.EventAfterCore, skill.EffectCoreApplyStatus, coreConditions(t, []int32{1001}), engine.SkillStep{Status: slow, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}, nil),
+		coreRule(1004, skill.EventBeforeCoreDamage, skill.EffectCoreBonusDamage, coreConditions(t, []int32{1001}, trigger.Condition{Type: skill.ConditionSlowed}), engine.SkillStep{}, map[skill.ParamKey]int64{skill.ParamCoefficient: 800}),
+		coreRule(1006, skill.EventAfterCore, skill.EffectCoreHealAndStatus, coreConditions(t, []int32{1001}), engine.SkillStep{TargetRule: pb.TargetRule_TARGET_RULE_SELF, Status: armor, StatusTargetRule: pb.TargetRule_TARGET_RULE_SELF}, map[skill.ParamKey]int64{skill.ParamCoefficient: 500}))
 	if ack := b.ApplyInput(&pb.BattleInputReq{BattleId: b.ID(), UnitId: "boss", SkillId: "basic", Sequence: 1}, pb.BattleTeam_BATTLE_TEAM_DEFENDER); ack.GetCode() != pb_common.ErrCode_OK {
 		t.Fatal(ack)
 	}
@@ -105,9 +105,9 @@ func TestPassiveIceSynergies(t *testing.T) {
 // TestPassiveDualCoreSynergy 验证先结算的核心可在同次攻击中充满另一核心，反向补充的积攒值留给下一击。
 func TestPassiveDualCoreSynergy(t *testing.T) {
 	b := newPassiveTestBattle(t, 2, 3,
-		coreRule(1011, skill.EffectFrostLink, coreConditions(t, []int32{1001, 1002}), engine.SkillStep{BonusChargeGain: 1}),
-		coreRule(1012, skill.EffectFrostThunder, coreConditions(t, []int32{1001, 1002}, trigger.Condition{Type: skill.ConditionComboWindow, Value: 3000}), engine.SkillStep{DamageCoefficientPermille: 1800, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL,
-			Status: &engine.StatusConfig{ID: "1", Kind: pb.StatusType_STATUS_TYPE_STUN, DurationMS: 2000}, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}))
+		coreRule(1011, skill.EventAfterCore, skill.EffectCoreChargeOther, coreConditions(t, []int32{1001, 1002}), engine.SkillStep{}, map[skill.ParamKey]int64{skill.ParamGain: 1}),
+		coreRule(1012, skill.EventAfterCore, skill.EffectCoreDamageAndStatus, coreConditions(t, []int32{1001, 1002}, trigger.Condition{Type: skill.ConditionComboWindow, Value: 3000}), engine.SkillStep{TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL,
+			Status: &engine.StatusConfig{ID: "1", Kind: pb.StatusType_STATUS_TYPE_STUN, DurationMS: 2000}, StatusTargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}, map[skill.ParamKey]int64{skill.ParamCoefficient: 1800}))
 	if got := passiveHit(t, b, 1000, 1); !slices.Equal(got, []int64{100}) {
 		t.Fatal(got)
 	}
@@ -128,11 +128,34 @@ func TestPassiveComboWindow(t *testing.T) {
 		at   int64
 		want []int64
 	}{{3100, []int64{100, 150, 180}}, {3101, []int64{100, 150}}} {
-		b := newPassiveTestBattle(t, 2, 3, coreRule(1012, skill.EffectFrostThunder, coreConditions(t, []int32{1001, 1002}, trigger.Condition{Type: skill.ConditionComboWindow, Value: 3000}), engine.SkillStep{DamageCoefficientPermille: 1800, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}))
+		b := newPassiveTestBattle(t, 2, 3, coreRule(1012, skill.EventAfterCore, skill.EffectCoreDamageAndStatus, coreConditions(t, []int32{1001, 1002}, trigger.Condition{Type: skill.ConditionComboWindow, Value: 3000}), engine.SkillStep{TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL}, map[skill.ParamKey]int64{skill.ParamCoefficient: 1800}))
 		passiveHit(t, b, 0, 1)
 		passiveHit(t, b, 100, 2)
 		if got := passiveHit(t, b, tc.at, 3); !slices.Equal(got, tc.want) {
 			t.Fatalf("时间 %d，实际 %v，期望 %v", tc.at, got, tc.want)
 		}
+	}
+}
+
+// TestCustomChargeBuffWithoutHardcoding 验证任意新增的第三种积攒型自身 Buff（非冰爆/天雷）可直接挂载并参与联动。
+func TestCustomChargeBuffWithoutHardcoding(t *testing.T) {
+	swordQi := engine.SkillTrigger{
+		ID:     1020,
+		Charge: &engine.ChargeRule{Threshold: 2, Gain: 1},
+		Steps:  []engine.SkillStep{{ID: 1020, TargetRule: pb.TargetRule_TARGET_RULE_ENEMY_ALL, Direct: &engine.EffectConfig{Kind: pb.EffectType_EFFECT_TYPE_DAMAGE, CoefficientPermille: 1200}}},
+	}
+	synergy := coreRule(1021, skill.EventAfterCore, skill.EffectCoreChargeOther, coreConditions(t, []int32{1020, 1002}), engine.SkillStep{}, map[skill.ParamKey]int64{skill.ParamGain: 1})
+	// 同时携带 1001 冰爆(阈4)、1002 天雷(阈3)、1020 剑气(阈2)，且 1020 触发时给 1002 充 1 层。
+	b := newPassiveTestBattle(t, 4, 3, swordQi, synergy)
+	if got := passiveHit(t, b, 0, 1); !slices.Equal(got, []int64{100}) {
+		t.Fatalf("第 1 击伤害 %v，预期 [100]", got)
+	}
+	// 第 2 击：1020 剑气满 2 层打出 120，并联动给 1002 天雷补 1 层使其提前满 3 层打出 150！
+	if got := passiveHit(t, b, 100, 2); !slices.Equal(got, []int64{100, 120}) {
+		t.Fatalf("第 2 击伤害 %v，预期 [100 120]", got)
+	}
+	// 第 3 击：1002 天雷因剑气充能触发 150 并反向给 1020 剑气充 1 层，紧接着本击命中使 1020 剑气再次满 2 层打出 120。
+	if got := passiveHit(t, b, 200, 3); !slices.Equal(got, []int64{100, 150, 120}) {
+		t.Fatalf("第 3 击双向联动伤害 %v，预期 [100 150 120]", got)
 	}
 }

@@ -313,33 +313,50 @@ const attributeCount = 4
 
 // applyBuffs 在基础属性上叠加属性词条，词条编号不存在、数值为负或计算溢出时返回错误。
 func applyBuffs(base [attributeCount]int64, buffs []*common.BuffValue) (RoleAttributes, error) {
-	flat, permille := base, [glconf.BuffAttrThunderDamage]int64{}
-	for _, buff := range buffs {
-		config := glconf.GetBuffCfgNoErr(buff.GetBuffId())
-		index := int(config.GetAttr()) - 1
-		if config == nil || index < 0 || index >= len(permille) {
-			return RoleAttributes{}, fmt.Errorf("unknown buff id=%d", buff.GetBuffId())
+	flat, permille := base, [glconf.BuffAttrBossDamage]int64{}
+	var buffBonus map[int32]int64
+	for _, b := range buffs {
+		config := glconf.GetBuffCfgNoErr(b.GetBuffId())
+		if config == nil {
+			return RoleAttributes{}, fmt.Errorf("unknown buff id=%d", b.GetBuffId())
 		}
-		value := buff.GetValue()
+		value := b.GetValue()
 		if value < 0 {
-			return RoleAttributes{}, fmt.Errorf("buff id=%d has negative value %d", buff.GetBuffId(), value)
+			return RoleAttributes{}, fmt.Errorf("buff id=%d has negative value %d", b.GetBuffId(), value)
+		}
+		if targetID := config.GetTargetBuffID(); targetID > 0 {
+			if config.GetValueType() != glconf.BuffValuePermille {
+				return RoleAttributes{}, fmt.Errorf("buff id=%d requires a permille value", b.GetBuffId())
+			}
+			if buffBonus == nil {
+				buffBonus = make(map[int32]int64)
+			}
+			if buffBonus[targetID] > math.MaxInt64-value {
+				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows modifier", b.GetBuffId())
+			}
+			buffBonus[targetID] += value
+			continue
+		}
+		index := int(config.GetAttr()) - 1
+		if index < 0 || index >= len(permille) {
+			return RoleAttributes{}, fmt.Errorf("unknown buff id=%d", b.GetBuffId())
 		}
 		switch config.GetValueType() {
 		case glconf.BuffValueFlat:
 			if index >= attributeCount {
-				return RoleAttributes{}, fmt.Errorf("buff id=%d requires a permille value", buff.GetBuffId())
+				return RoleAttributes{}, fmt.Errorf("buff id=%d requires a permille value", b.GetBuffId())
 			}
 			if flat[index] > math.MaxInt64-value {
-				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows attribute", buff.GetBuffId())
+				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows attribute", b.GetBuffId())
 			}
 			flat[index] += value
 		case glconf.BuffValuePermille:
 			if permille[index] > math.MaxInt64-value {
-				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows modifier", buff.GetBuffId())
+				return RoleAttributes{}, fmt.Errorf("buff id=%d overflows modifier", b.GetBuffId())
 			}
 			permille[index] += value
 		default:
-			return RoleAttributes{}, fmt.Errorf("buff id=%d has invalid value type %d", buff.GetBuffId(), config.GetValueType())
+			return RoleAttributes{}, fmt.Errorf("buff id=%d has invalid value type %d", b.GetBuffId(), config.GetValueType())
 		}
 	}
 	var result [attributeCount]int64
@@ -353,8 +370,7 @@ func applyBuffs(base [attributeCount]int64, buffs []*common.BuffValue) (RoleAttr
 	modifiers := DamageModifiers{
 		Lifesteal: permille[glconf.BuffAttrLifesteal-1],
 		Boss:      permille[glconf.BuffAttrBossDamage-1],
-		IceBurst:  permille[glconf.BuffAttrIceDamage-1],
-		Thunder:   permille[glconf.BuffAttrThunderDamage-1],
+		BuffBonus: buffBonus,
 	}
 	if !modifiers.Valid() {
 		return RoleAttributes{}, fmt.Errorf("damage modifier out of range")

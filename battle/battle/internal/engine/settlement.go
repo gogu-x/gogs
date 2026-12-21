@@ -22,7 +22,7 @@ func (s *Settlement) adjustHPForGrant(actor *unit, missing int64) {
 
 // effectSource 保存一次结算的来源。只有原技能持有命中记录，周期效果保留状态实例。
 type effectSource struct {
-	charge     pb.EffectType // 仅积攒核心享受对应增伤，沿用冰爆战报类型的冰锥不计入。
+	buffID     int32 // 积攒型自身 Buff 触发时写入其编号，用于匹配对应词条增伤；派生技能不计入。
 	hit        *strike
 	passive    *passiveReport
 	modifiers  []int32
@@ -87,7 +87,7 @@ func (s *Settlement) settle(actor, target *unit, source effectSource, result Eff
 		// 暂缓量已经在原命中时结算增伤和吸收，后续每跳只扣除本次分摊量。
 		deferred := source.status != nil && source.status.Config.phase != nil && source.status.Config.phase.Wound != nil
 		if actor != nil && !deferred {
-			result.Amount = actor.damageAgainst(target, result.Amount, source.charge)
+			result.Amount = actor.damageAgainst(target, result.Amount, source.buffID)
 			if b.hasPhaseSkills || len(target.Statuses) > 0 {
 				broken = s.beforeDamage(actor, target, &result, source.hit)
 			}
@@ -317,22 +317,28 @@ func strikeDamage(amount int64, blocked, counter bool) int64 {
 	return amount
 }
 
-// DamageModifiers 是角色伤害结算时使用的千分比属性，按同属性合计。
+// DamageModifiers 是角色伤害结算时使用的千分比属性，按同属性或效果 Buff 编号合计。
 type DamageModifiers struct {
 	Lifesteal int64
 	Boss      int64
-	IceBurst  int64
-	Thunder   int64
+	BuffBonus map[int32]int64 // 按效果 Buff 编号（如 1001 冰爆、1002 天雷）索引的伤害加成千分比。
 }
 
-// Valid 校验属性非负，并保证首领和任一核心增伤相加后不会溢出。
+// Valid 校验属性非负，并保证首领和任一效果 Buff 增伤相加后不会溢出。
 func (m DamageModifiers) Valid() bool {
-	return m.Lifesteal >= 0 && m.Boss >= 0 && m.IceBurst >= 0 && m.Thunder >= 0 &&
-		max(m.IceBurst, m.Thunder) <= math.MaxInt64-1000-m.Boss
+	if m.Lifesteal < 0 || m.Boss < 0 {
+		return false
+	}
+	for _, bonus := range m.BuffBonus {
+		if bonus < 0 || bonus > math.MaxInt64-1000-m.Boss {
+			return false
+		}
+	}
+	return true
 }
 
-// damageAgainst 在护盾吸收前叠加对敌增伤，仅积攒核心本身享受冰爆或天雷加成。
-func (actor *unit) damageAgainst(target *unit, amount int64, charge pb.EffectType) int64 {
+// damageAgainst 在护盾吸收前叠加对敌增伤，积攒型自身 Buff 按 buffID 享受对应词条加成。
+func (actor *unit) damageAgainst(target *unit, amount int64, buffID int32) int64 {
 	if amount <= 0 || actor.Config.Team == target.Config.Team {
 		return amount
 	}
@@ -341,11 +347,8 @@ func (actor *unit) damageAgainst(target *unit, amount int64, charge pb.EffectTyp
 	if target.Config.Boss {
 		bonus = m.Boss
 	}
-	switch charge {
-	case pb.EffectType_EFFECT_TYPE_ICE_BURST:
-		bonus += m.IceBurst
-	case pb.EffectType_EFFECT_TYPE_THUNDER:
-		bonus += m.Thunder
+	if buffID > 0 && m.BuffBonus != nil {
+		bonus += m.BuffBonus[buffID]
 	}
 	if bonus == 0 {
 		return amount

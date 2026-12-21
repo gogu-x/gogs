@@ -35,6 +35,7 @@ func InitGameCfg() {
 			{source: ActvShopGoodsCfgKey, loader: loadActvShopGoodsCfg},
 			{source: ActvTaskCfgKey, loader: loadActvTaskCfg},
 			{source: ActvTaskLotteryCfgKey, loader: loadActvTaskLotteryCfg},
+			{source: BattleBuffCfgKey, loader: loadBattleBuffCfg},
 			{source: BattleEquipCfgKey, loader: loadBattleEquipCfg},
 			{source: BattleMonsterCfgKey, loader: loadBattleMonsterCfg},
 			{source: BattleMonsterGroupCfgKey, loader: loadBattleMonsterGroupCfg},

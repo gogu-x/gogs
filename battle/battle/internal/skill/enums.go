@@ -74,15 +74,13 @@ func (t EventType) Valid() bool { return t >= EventBasicCommand && t <= EventCor
 type ConditionType int32
 
 const (
-	ConditionNone        ConditionType = 0 // 未指定。
-	ConditionAlways      ConditionType = 1 // 无附加条件。
-	ConditionReady       ConditionType = 2 // 持有者存活且冷却结束。
-	ConditionCharge      ConditionType = 3 // 按命中次数积攒。
-	ConditionEvery       ConditionType = 4 // 每达到指定次数。
-	ConditionChance      ConditionType = 5 // 按千分比概率判定。
-	ConditionComboWindow ConditionType = 7 // 在指定时间内完成组合。
-
-	// 已移除的条件编号不复用。
+	ConditionNone           ConditionType = 0  // 未指定。
+	ConditionAlways         ConditionType = 1  // 无附加条件。
+	ConditionReady          ConditionType = 2  // 持有者存活且冷却结束。
+	ConditionCharge         ConditionType = 3  // 按命中次数积攒。
+	ConditionEvery          ConditionType = 4  // 每达到指定次数。
+	ConditionChance         ConditionType = 5  // 按千分比概率判定。
+	ConditionComboWindow    ConditionType = 7  // 在指定时间内完成组合。
 	ConditionAlive          ConditionType = 53 // 单位存活。
 	ConditionHPRatio        ConditionType = 54 // 当前生命千分比。
 	ConditionSolo           ConditionType = 55 // 单人战斗。
@@ -172,87 +170,65 @@ const (
 	EffectHeal   EffectType = 2 // 直接治疗。
 	EffectStatus EffectType = 3 // 施加状态。
 
-	EffectIceBurst       EffectType = 4  // 冰爆。
-	EffectThunder        EffectType = 5  // 天雷。
-	EffectFrost          EffectType = 6  // 凝霜。
-	EffectShatter        EffectType = 7  // 碎冰。
-	EffectIcicle         EffectType = 8  // 冰锥。
-	EffectIceArmor       EffectType = 9  // 玄冰甲。
-	EffectThunderHaste   EffectType = 10 // 疾雷。
-	EffectShock          EffectType = 11 // 感电。
-	EffectNineThunder    EffectType = 12 // 九霄劫。
-	EffectThunderSilence EffectType = 13 // 雷殛。
-	EffectFrostLink      EffectType = 14 // 霜雷引。
-	EffectFrostThunder   EffectType = 15 // 劫霜鸣。
+	// 积攒 Buff 联动动作（统一实现 skill.Action，挂接在积攒 Buff 触发前后）。
+	EffectCoreApplyStatus     EffectType = 4 // 积攒 Buff 结算后施加预设状态。
+	EffectCoreBonusDamage     EffectType = 5 // 积攒 Buff 伤害前置追加系数，参数 coefficient。
+	EffectCoreExtraDamage     EffectType = 6 // 积攒 Buff 结算后追加伤害，参数 coefficient。
+	EffectCoreHealAndStatus   EffectType = 7 // 积攒 Buff 结算后自身治疗并施加预设状态，参数 coefficient。
+	EffectCoreChargeOther     EffectType = 8 // 积攒 Buff 结算后为来源列表中其他积攒 Buff 补充层数，参数 gain，可选 extra_chance。
+	EffectCoreDamageAndStatus EffectType = 9 // 积攒 Buff 结算后造成伤害并施加预设状态，参数 coefficient。
 
-	EffectBreakLine     EffectType = 16 // 破阵。
-	EffectPartnerShot   EffectType = 17 // 合刃。
-	EffectHeartGuard    EffectType = 18 // 护心。
-	EffectPulse         EffectType = 19 // 振脉。
-	EffectDoubleEdge    EffectType = 20 // 双刃。
-	EffectWatch         EffectType = 21 // 守望。
-	EffectSpring        EffectType = 22 // 引泉。
-	EffectIgnite        EffectType = 23 // 焚天。
-	EffectRescue        EffectType = 24 // 续脉。
-	EffectNectar        EffectType = 25 // 饮霞。
-	EffectDeferWound    EffectType = 26 // 镇岳。
-	EffectSeal          EffectType = 27 // 封灵。
-	EffectPoison        EffectType = 28 // 蚀骨。
-	EffectMoon          EffectType = 29 // 月轮。
-	EffectEvade         EffectType = 30 // 掠影。
-	EffectHarmony       EffectType = 31 // 和鸣。
-	EffectInsight       EffectType = 32 // 天机。
-	EffectAbyss         EffectType = 33 // 归墟。
-	EffectRend          EffectType = 34 // 裂甲。
-	EffectClearPath     EffectType = 35 // 开路。
-	EffectPierce        EffectType = 36 // 穿杨。
-	EffectScatter       EffectType = 37 // 连珠。
-	EffectRampart       EffectType = 38 // 山垒。
-	EffectReflectShield EffectType = 39 // 反震。
-	EffectChargeStrike  EffectType = 40 // 奔袭。
-	EffectPack          EffectType = 41 // 狼群。
-	EffectBloodBlade    EffectType = 42 // 血刃。
-	EffectReturnDragon  EffectType = 45 // 回龙。
-	EffectLotus         EffectType = 46 // 莲心。
-	EffectPetals        EffectType = 47 // 花雨。
-	EffectSpread        EffectType = 48 // 燎原。
-	EffectDetonate      EffectType = 49 // 熔心。
-	EffectRestore       EffectType = 51 // 回魂。
-	EffectMutual        EffectType = 52 // 相濡。
-	EffectOverflow      EffectType = 53 // 游鳞。
-	EffectAvert         EffectType = 54 // 化劫。
-	EffectChime         EffectType = 55 // 钟鸣。
-	EffectCurse         EffectType = 56 // 禁咒。
-	EffectMarrow        EffectType = 58 // 腐髓。
-	EffectVenomBurst    EffectType = 59 // 毒爆。
-	EffectCrescent      EffectType = 61 // 缺月。
-	EffectFeather       EffectType = 63 // 拂羽。
-	EffectBattleSong    EffectType = 65 // 战歌。
-	EffectRotation      EffectType = 66 // 斗转。
-	EffectShift         EffectType = 67 // 移星。
-	EffectDevour        EffectType = 68 // 吞星。
-	EffectRupture       EffectType = 69 // 破界。
-	EffectSplit         EffectType = 70 // 分春。
-	EffectCleanse       EffectType = 71 // 涤尘。
-	EffectGift          EffectType = 73 // 留锋。
-	EffectMelt          EffectType = 74 // 融雪。
-	EffectDrawThunder   EffectType = 75 // 引雷。
-	EffectSpringThunder EffectType = 77 // 春雷。
-	EffectRegulate      EffectType = 79 // 调息。
-	EffectReplyShield   EffectType = 82 // 还锋。
-	EffectBrotherhood   EffectType = 83 // 同袍。
-	EffectOpenWindow    EffectType = 84 // 登记配合窗口。
+	// 同步阶段通用与机制效果：统一实现 skill.Action，作用对象由 target_rule 或动作自身选取，数值从 params 按参数名读取。
+	EffectAttackChange        EffectType = 10 // 攻击增减，参数 value,duration_ms，可选 emit_before,emit_after。
+	EffectDefenseChange       EffectType = 11 // 防御增减，参数 value,duration_ms，可选 emit_before,emit_after。
+	EffectSpeedChange         EffectType = 12 // 速度增减，参数 value,duration_ms，可选 self_value,remove_control,emit_before,emit_after。
+	EffectMultiAttr           EffectType = 13 // 同源复合属性增益（作用于持有者并保留当前目标），参数 duration_ms，可选 attack,defense,speed,emit_after。
+	EffectSpreadDefenseDebuff EffectType = 14 // 扩散同源减防，参数 targets，可选 extra_chance。
 
-	// 通用效果：不按技能命名，作用对象由效果行 target_rule 选取，数值从 params 按参数名读取。
-	// 43、44、50、57、60、62、64、72、76、78、80、81 为已停用的按技能命名的效果，编号不再复用。
-	EffectAttackChange     EffectType = 85 // 攻击增减，参数 value,duration_ms。
-	EffectDefenseChange    EffectType = 86 // 防御增减，参数 value,duration_ms。
-	EffectSpeedChange      EffectType = 87 // 速度增减，参数 value,duration_ms。
-	EffectExtraAttack      EffectType = 88 // 追加攻击，参数 coefficient,crit。
-	EffectHealingBonus     EffectType = 89 // 受疗加成，参数 value,duration_ms。
-	EffectBasicDamageBonus EffectType = 90 // 普攻增伤，参数 value,duration_ms。
-	EffectDamageReduction  EffectType = 91 // 直接减伤，参数 value,duration_ms。
-	EffectControlImmunity  EffectType = 92 // 控制免疫，参数 duration_ms。
+	EffectHealingBonus     EffectType = 15 // 受疗加成，参数 value,duration_ms。
+	EffectBasicDamageBonus EffectType = 16 // 普攻增伤，参数 value,duration_ms。
+	EffectDamageReduction  EffectType = 17 // 直接减伤，参数 value,duration_ms。
+	EffectControlImmunity  EffectType = 18 // 控制免疫，参数 duration_ms。
+	EffectReserveHit       EffectType = 19 // 保留下一次普攻/技能附伤，参数 kind,priority,value，可选 duration_ms,scale_event,attack_cap,keep_max,dispel_with_src。
+
+	EffectExtraAttack    EffectType = 20 // 追加攻击，参数 coefficient,crit，可选 emit_before,emit_after。
+	EffectSplashAttack   EffectType = 21 // 除主目标外溅射追击，参数 targets,coefficient，可选 crit。
+	EffectBounceAttack   EffectType = 22 // 多段递减弹射攻击，参数 first_ratio,second_ratio,third_ratio。
+	EffectForceCritPhase EffectType = 23 // 普攻强制暴击三阶段钩子，无参。
+	EffectAddBuffCharge  EffectType = 24 // 为指定效果 Buff 补充积攒层数，参数 buff_id,gain。
+
+	EffectDirectHeal EffectType = 25 // 单体直接治疗，参数 ratio，可选 basis,target_mode,direct,emit_before,before_coeff,emit_after,after_mode,emit_overflow,apply_on_healed,hp_cap,same_ratio。
+	EffectGroupHeal  EffectType = 26 // 群体治疗，参数 ratio，可选 targets,paired,apply_on_healed,emit_after_each。
+	EffectApplyHOT   EffectType = 27 // 持续治疗 HOT，参数 tick_ratio,seconds，可选 targets,basis。
+
+	EffectGrantShield     EffectType = 28 // 施加护盾，参数 ratio,duration_ms，可选 from_event,hp_cap,emit_before。
+	EffectReflectDamage   EffectType = 29 // 护盾吸收反伤，参数 absorb_ratio,attack_cap。
+	EffectCleanseOrShield EffectType = 30 // 优先解控一名队友，否则自身加盾，参数 hp_ratio,duration_ms。
+
+	EffectOverrideContext    EffectType = 31 // 前置覆盖上下文数值/时长，可选 amount,duration_ms。
+	EffectScaleContextAmount EffectType = 32 // 前置按千分比缩放上下文数值，参数 multiplier。
+	EffectAddContextByHP     EffectType = 33 // 前置叠加目标最大生命千分比到上下文数值，参数 hp_ratio。
+
+	EffectCleanse         EffectType = 34 // 解除目标控制状态，可选 apply_flag,notice。
+	EffectApplyBurn       EffectType = 35 // 对命中前 N 名敌人施加灼烧 DOT，参数 targets,tick_ratio,seconds。
+	EffectStackPoison     EffectType = 36 // 叠加同源毒层数 DOT，参数 stacks,tick_ratio,seconds。
+	EffectBurstPoison     EffectType = 37 // 消耗满层毒并立刻追击，参数 coefficient。
+	EffectDetonateBurn    EffectType = 38 // 结清灼烧剩余跳伤并追加伤害，参数 coefficient。
+	EffectSpreadAura      EffectType = 39 // 目标阵亡时保留节奏转移持续状态，参数 targets，可选 extra_chance。
+	EffectDispelOrSilence EffectType = 40 // 先驱散增益，无增益或联动时施加沉默，参数 silence_ms。
+	EffectModifyHealScale EffectType = 41 // 受疗修正阶段扣减目标受疗系数，参数 reduction_ratio。
+
+	EffectDeferWound  EffectType = 42 // 暂缓伤害登记与周期均摊扣血，参数 defer_ratio,seconds,hp_cap。
+	EffectCancelWound EffectType = 43 // 受直接治疗时抵消暂缓伤害余额，参数 cancel_ratio。
+	EffectChimeWound  EffectType = 44 // 暂缓结清时按原始暂缓总量对全体敌方造成伤害，参数 deferred_ratio,attack_cap。
+
+	EffectShortenCooldown EffectType = 45 // 缩短持有者剩余冷却最长的主动技能，参数 reduction_ms。
+	EffectShareCooldown   EffectType = 46 // 组队缩短队友最长冷却技能，单人叠加自身减冷却，参数 reduction_ms,solo_ms。
+
+	EffectOpenWindow     EffectType = 47 // 登记配合窗口，参数 window_ms,scope。
+	EffectMark           EffectType = 48 // 归墟印记建标、记账与到期/阵亡结算，参数 duration_ms,record_ratio,attack_cap。
+	EffectUpgradeMarkCap EffectType = 49 // 锁定抬高印记结算攻击上限，参数 attack_cap。
+	EffectTransferMark   EffectType = 50 // 印记目标提前死亡时转移到低血敌人并增伤，参数 bonus_ratio。
 )
 
 // CooldownPolicy 对应 BattleSkillTriggerCfg.cooldown_policy，配置编号固定，新增值不能复用已有编号。
@@ -265,4 +241,80 @@ const (
 	CooldownApplied CooldownPolicy = 3 // 效果实际生效后消耗机会。
 	CooldownWindow  CooldownPolicy = 4 // 效果生效后消耗机会并关闭窗口。
 	CooldownAlways  CooldownPolicy = 5 // 无冷却限制。
+)
+
+// ParamKey 对应 BattleSkillEffectCfg.param_keys 中的具名参数键。
+type ParamKey string
+
+const (
+	// 通用数值、时长与属性
+	ParamValue         ParamKey = "value"          // 通用数值或千分比（属性增减时负为降低）。
+	ParamAmount        ParamKey = "amount"         // 前置覆盖的上下文结算数值（可正可负）。
+	ParamDurationMS    ParamKey = "duration_ms"    // 持续或保留时长（毫秒）。
+	ParamSeconds       ParamKey = "seconds"        // 持续跳伤或持续治疗的秒数。
+	ParamAttack        ParamKey = "attack"         // 攻击力增减值（负为降低）。
+	ParamDefense       ParamKey = "defense"        // 防御力增减值（负为降低）。
+	ParamSpeed         ParamKey = "speed"          // 速度增减值（负为降低）。
+	ParamSelfValue     ParamKey = "self_value"     // 目标为持有者自身时改用的替代增减值。
+	ParamRemoveControl ParamKey = "remove_control" // 是否先移除本次施加的控制状态，1 启用、0 关闭。
+
+	// 联动与目标数量
+	ParamEmitBefore    ParamKey = "emit_before"     // 执行前是否派发 EventBeforeEffect 前置联动，1 启用、0 关闭。
+	ParamEmitAfter     ParamKey = "emit_after"      // 执行后是否派发 EventAfterEffect 后置联动，1 启用、0 关闭。
+	ParamEmitAfterEach ParamKey = "emit_after_each" // 群疗后是否逐目标派发 EventAfterEffect，1 启用、0 关闭。
+	ParamEmitOverflow  ParamKey = "emit_overflow"   // 治疗后是否将溢出量派发 EventHealOverflow，1 启用、0 关闭。
+	ParamTargets       ParamKey = "targets"         // 选取或波及的目标数量上限。
+	ParamExtraChance   ParamKey = "extra_chance"    // 额外增加 1 个目标的概率（千分比，0 至 1000）。
+
+	// 伤害、追击、弹射与核心充能
+	ParamCoefficient ParamKey = "coefficient"  // 攻防差伤害系数（千分比）。
+	ParamCrit        ParamKey = "crit"         // 追加攻击是否允许暴击，1 可暴击、0 不可暴击。
+	ParamFirstRatio  ParamKey = "first_ratio"  // 弹射第 1 段伤害系数（千分比）。
+	ParamSecondRatio ParamKey = "second_ratio" // 弹射第 2 段伤害系数（千分比）。
+	ParamThirdRatio  ParamKey = "third_ratio"  // 弹射第 3 段伤害系数（千分比）。
+	ParamBuffID      ParamKey = "buff_id"      // 目标效果 Buff 编号（如 1001 冰爆、1002 天雷，支持任意积攒型 Buff）。
+	ParamGain        ParamKey = "gain"         // 为效果 Buff 补充的积攒层数。
+
+	// 保留附伤
+	ParamKind          ParamKey = "kind"            // 保留附伤类型：1 普攻追击、2 普攻固伤、3 主动技能追击。
+	ParamPriority      ParamKey = "priority"        // 同次出手多个保留附伤的结算优先级（正整数）。
+	ParamScaleEvent    ParamKey = "scale_event"     // 是否按上游事件 Amount 乘以 value‰ 计算附伤值，1 启用、0 关闭。
+	ParamAttackCap     ParamKey = "attack_cap"      // 伤害或附伤的攻击力上限系数（持有者攻击力千分比）。
+	ParamKeepMax       ParamKey = "keep_max"        // 刷新同源附伤时是否与已有数值取较大值，1 启用、0 关闭。
+	ParamDispelWithSrc ParamKey = "dispel_with_src" // 来源增益被驱散时是否一并移除该附伤，1 启用、0 关闭。
+
+	// 治疗、持续治疗与护盾
+	ParamRatio         ParamKey = "ratio"           // 治疗或护盾的基础比例系数（千分比）。
+	ParamBasis         ParamKey = "basis"           // 计算基数：0 持有者攻击力、1 持有者最大生命、2 上游事件结算值。
+	ParamTargetMode    ParamKey = "target_mode"     // 单疗选人模式：0 当前目标、1 最低血友方、2 他方最低血受伤友方、3 自身、4 事件发起者。
+	ParamDirect        ParamKey = "direct"          // 是否作为直接治疗事件参与下游联动，1 是、0 否。
+	ParamBeforeCoeff   ParamKey = "before_coeff"    // 前置联动阶段是否传递系数而非最终治疗量，1 传系数、0 传治疗量。
+	ParamAfterMode     ParamKey = "after_mode"      // 后置联动前写入 Amount 的值：0 不改、1 治疗前攻击力、2 实际回血量。
+	ParamApplyOnHealed ParamKey = "apply_on_healed" // 是否仅在实际回血大于 0 时标记 Applied 消耗冷却，1 是、0 否。
+	ParamHPCap         ParamKey = "hp_cap"          // 治疗、护盾或暂缓伤害的最大生命上限系数（千分比）。
+	ParamSameRatio     ParamKey = "same_ratio"      // 事件发起者与当前目标为同一人时改用的治疗比例（千分比）。
+	ParamPaired        ParamKey = "paired"          // 群疗是否治疗事件发起者与当前目标配对双人，1 是、0 否。
+	ParamTickRatio     ParamKey = "tick_ratio"      // 持续伤害或持续治疗每跳系数（千分比）。
+	ParamFromEvent     ParamKey = "from_event"      // 护盾是否按上游事件 Amount（如溢出治疗）转化，1 是、0 按自身最大生命。
+	ParamAbsorbRatio   ParamKey = "absorb_ratio"    // 护盾反伤占护盾已吸收伤害的比例（千分比）。
+	ParamHPRatio       ParamKey = "hp_ratio"        // 按最大生命千分比计算护盾或叠加治疗量的比例。
+
+	// 前置修正、净化、状态与暂缓
+	ParamMultiplier     ParamKey = "multiplier"      // 前置放大或缩小上下文 Amount 的倍率（千分比，2000 即 2 倍）。
+	ParamApplyFlag      ParamKey = "apply_flag"      // 净化成功时是否标记 Applied 消耗冷却，1 是、0 否（默认 1）。
+	ParamNotice         ParamKey = "notice"          // 净化成功时是否推送触发提示，1 是、0 否（默认 1）。
+	ParamStacks         ParamKey = "stacks"          // 叠层持续伤害（如毒）的最大层数上限。
+	ParamSilenceMS      ParamKey = "silence_ms"      // 沉默持续时长（毫秒）。
+	ParamReductionRatio ParamKey = "reduction_ratio" // 降低目标受疗系数的比例（千分比）。
+	ParamDeferRatio     ParamKey = "defer_ratio"     // 单次直接伤害转为暂缓扣除的比例（千分比）。
+	ParamCancelRatio    ParamKey = "cancel_ratio"    // 受直接治疗时抵消剩余暂缓伤害的比例（千分比）。
+	ParamDeferredRatio  ParamKey = "deferred_ratio"  // 暂缓结清时按原始暂缓总量反响伤害的比例（千分比）。
+
+	// 冷却、窗口与归墟印记
+	ParamReductionMS ParamKey = "reduction_ms" // 缩短主动技能冷却的时长（毫秒）。
+	ParamSoloMS      ParamKey = "solo_ms"      // 单人作战时额外叠加到自身减冷却的时长（毫秒）。
+	ParamWindowMS    ParamKey = "window_ms"    // 配合窗口的有效时长（毫秒）。
+	ParamScope       ParamKey = "scope"        // 配合窗口作用域：1 整个技能共用、2 按目标分别登记。
+	ParamRecordRatio ParamKey = "record_ratio" // 归墟印记结算伤害占累计直接伤害的比例（千分比）。
+	ParamBonusRatio  ParamKey = "bonus_ratio"  // 印记目标提前死亡转移时额外提高结算伤害的比例（千分比）。
 )

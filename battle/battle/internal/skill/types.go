@@ -155,7 +155,7 @@ type TargetQuery struct {
 
 // ActionConfig 是效果表一行编译后的专属参数，所有通用效果共用。
 type ActionConfig struct {
-	Params map[string]int64 // 按 param_keys 的名字索引的 params。
+	Params map[ParamKey]int64 // 按 param_keys 的名字索引的 params。
 }
 
 // NewActionConfig 按参数名组装专属参数，名字为空、重复或与数值个数不符时返回错误。
@@ -163,21 +163,36 @@ func NewActionConfig(keys []string, values []int64) (*ActionConfig, error) {
 	if len(keys) != len(values) {
 		return nil, fmt.Errorf("参数名 %d 个，数值 %d 个", len(keys), len(values))
 	}
-	cfg := &ActionConfig{Params: make(map[string]int64, len(keys))}
-	for i, key := range keys {
+	cfg := &ActionConfig{Params: make(map[ParamKey]int64, len(keys))}
+	for i, raw := range keys {
+		key := ParamKey(raw)
 		if _, dup := cfg.Params[key]; key == "" || dup {
-			return nil, fmt.Errorf("参数名 %q 为空或重复", key)
+			return nil, fmt.Errorf("参数名 %q 为空或重复", raw)
 		}
 		cfg.Params[key] = values[i]
 	}
 	return cfg, nil
 }
 
-// Param 按名字读取专属参数，名字已在 Check 中校验过。
-func (cfg *ActionConfig) Param(name string) int64 { return cfg.Params[name] }
+// Param 按参数键读取专属参数，键已在 Check 中校验过。
+func (cfg *ActionConfig) Param(name ParamKey) int64 { return cfg.Params[name] }
 
-// Require 要求参数恰好为给定的名字集合，供各效果的 Check 使用。
-func (cfg *ActionConfig) Require(names ...string) error {
+// Has 判断专属参数中是否配置了指定参数键。
+func (cfg *ActionConfig) Has(name ParamKey) bool {
+	_, ok := cfg.Params[name]
+	return ok
+}
+
+// Optional 按参数键读取可选专属参数，未配置时返回默认值。
+func (cfg *ActionConfig) Optional(name ParamKey, def int64) int64 {
+	if v, ok := cfg.Params[name]; ok {
+		return v
+	}
+	return def
+}
+
+// Require 要求参数恰好为给定的参数键集合，供各效果的 Check 使用。
+func (cfg *ActionConfig) Require(names ...ParamKey) error {
 	if len(cfg.Params) != len(names) {
 		return fmt.Errorf("参数应为 %v", names)
 	}
@@ -187,6 +202,30 @@ func (cfg *ActionConfig) Require(names ...string) error {
 		}
 	}
 	return nil
+}
+
+// Allow 要求所有必填参数存在，且不允许出现必填和可选集合之外的参数键。
+func (cfg *ActionConfig) Allow(required, optional []ParamKey) error {
+	for _, name := range required {
+		if _, ok := cfg.Params[name]; !ok {
+			return fmt.Errorf("缺少参数 %s，必填 %v，可选 %v", name, required, optional)
+		}
+	}
+	for name := range cfg.Params {
+		if !containsKey(required, name) && !containsKey(optional, name) {
+			return fmt.Errorf("未知参数 %s，必填 %v，可选 %v", name, required, optional)
+		}
+	}
+	return nil
+}
+
+func containsKey(list []ParamKey, target ParamKey) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }
 
 // ChargeRule 描述每个有效命中的增量和一次触发阈值。

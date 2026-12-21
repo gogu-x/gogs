@@ -1,6 +1,7 @@
 package skill
 
 import (
+	buffspec "github.com/gogu-x/gogs/battle/battle/internal/buff/spec"
 	"github.com/gogu-x/gogs/glconf"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
@@ -18,12 +19,6 @@ type EffectDefinition struct {
 
 // EffectDefinitions 保存配置效果类型到运行时定义的映射。
 type EffectDefinitions map[EffectType]EffectDefinition
-
-// CoreHandler 绑定核心联动处理器及其所在时机（15 前置修饰 / 16 后置联动）。
-type CoreHandler struct {
-	Handler Handler
-	Timing  EventType
-}
 
 // EventTrigger 是单个事件触发行为包的统一接口。
 type EventTrigger interface {
@@ -55,8 +50,7 @@ type Behaviors struct {
 	NewEventState     func() EventState
 	EffectDefinitions EffectDefinitions
 	LookupAction      func(EffectType) Action
-	LookupCore        func(EffectType) (CoreHandler, bool)
-	LookupPhase       func(EffectType) Handler
-	ValidPhase        func(kind EffectType, keys string, timing EventType, n int) bool
+	LookupBuff        func(buffspec.BuffType) buffspec.Behavior
+	CompileBuff       func(*glconf.BattleBuffCfg) (*buffspec.Config, buffspec.Behavior, error)
 	EventEffect       func(useEventAmount, useMaxHP bool) Handler
 }

@@ -7,7 +7,16 @@ import (
 
 	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	"github.com/gogu-x/gogs/def"
+	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
+
+type testContextAction func(skill.Context)
+
+func (testContextAction) SelfTargeted() bool { return true }
+func (testContextAction) Check(skill.EventType, pb.TargetRule, *skill.ActionConfig) error {
+	return nil
+}
+func (fn testContextAction) Apply(c skill.Context, _ skill.Unit) { fn(c) }
 
 // TestPhaseHandlerRequired 验证任一被动缺少触发条件或效果处理器时拒绝开战。
 func TestPhaseHandlerRequired(t *testing.T) {
@@ -18,7 +27,7 @@ func TestPhaseHandlerRequired(t *testing.T) {
 			if missing == "Match" {
 				handler.Phase.Match = nil
 			} else {
-				handler.Steps[0].Handler = nil
+				handler.Steps[0].Action = nil
 			}
 			if _, err := NewBattle(setup); err == nil || !strings.Contains(err.Error(), "unit.phase") {
 				t.Fatalf("缺少 %s 应返回被动配置错误，实际 %v", missing, err)
@@ -53,15 +62,15 @@ func TestPhaseHandlerDispatch(t *testing.T) {
 				if c.GetSourceID() != source {
 					t.Fatalf("%s 来源技能 %d，预期 %d", step, c.GetSourceID(), source)
 				}
-				expected := passives[0].Triggers[0].Steps[0].Params
+				expected := passives[0].Triggers[0].Steps[0].Config
 				if id == def.PassiveRend {
-					expected = passives[1].Triggers[0].Steps[0].Params
+					expected = passives[1].Triggers[0].Steps[0].Config
 				}
 				if strings.HasPrefix(step, "判定") {
 					expected = nil
 				}
-				if c.SkillID() != id || !slices.Equal(c.Params(), expected) {
-					t.Fatalf("%s 应使用被动 %d 的参数，实际编号 %d，参数 %v", step, id, c.SkillID(), c.Params())
+				if c.SkillID() != id || c.ActionCfg() != expected {
+					t.Fatalf("%s 应使用被动 %d 的参数，实际编号 %d，参数 %v", step, id, c.SkillID(), c.ActionCfg())
 				}
 			}
 			// 仅替换本场破阵和裂甲的回调，改用固定伤害观察联动结果和战报来源。
@@ -69,7 +78,7 @@ func TestPhaseHandlerDispatch(t *testing.T) {
 				record(c, def.PassiveBreakLine, "判定破阵")
 				return tc.main
 			}
-			passives[0].Triggers[0].Steps[0].Handler = func(c skill.Context) {
+			passives[0].Triggers[0].Steps[0].Action = testContextAction(func(c skill.Context) {
 				record(c, def.PassiveBreakLine, "执行破阵")
 				c.SetAmount(10)
 				if c.Linked(skill.EventBeforeEffect) != def.PassiveRend || c.Linked(skill.EventAfterEffect) != 0 {
@@ -84,7 +93,7 @@ func TestPhaseHandlerDispatch(t *testing.T) {
 				}
 				record(c, def.PassiveBreakLine, "恢复破阵")
 				c.Hurt(c.TargetUnit(), c.GetAmount())
-			}
+			})
 			passives[0].Triggers[0].Phase.OnApplied = func(skill.Context) {
 				t.Fatal("裂甲的成功标记不应触发破阵的提交回调")
 			}
@@ -92,11 +101,11 @@ func TestPhaseHandlerDispatch(t *testing.T) {
 				record(c, def.PassiveRend, "判定裂甲")
 				return tc.branch
 			}
-			passives[1].Triggers[0].Steps[0].Handler = func(c skill.Context) {
+			passives[1].Triggers[0].Steps[0].Action = testContextAction(func(c skill.Context) {
 				record(c, def.PassiveRend, "执行裂甲")
 				c.SetAmount(c.GetAmount() + 5)
 				c.SetApplied(true)
-			}
+			})
 			passives[1].Triggers[0].Phase.OnApplied = func(c skill.Context) {
 				record(c, def.PassiveRend, "提交裂甲")
 			}
@@ -134,13 +143,13 @@ func TestPhasePriority(t *testing.T) {
 						rule.Priority = 100
 					}
 					rule.Phase.Match = func(skill.Context) bool { return true }
-					rule.Steps[0].Handler = func(c skill.Context) {
+					rule.Steps[0].Action = testContextAction(func(c skill.Context) {
 						got = append(got, c.SkillID())
 						if c.GetAmount() != 100 {
 							t.Fatalf("技能 %d 收到被其他订阅改写的伤害 %d", c.SkillID(), c.GetAmount())
 						}
 						c.SetAmount(0)
-					}
+					})
 				}
 			}
 			eventAction(t, startEventBattle(t, setup), 0, "hero", "basic")

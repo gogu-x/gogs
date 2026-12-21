@@ -14,8 +14,8 @@ func TestSkillEnumBindings(t *testing.T) {
 		conditions []ConditionType
 		effect     EffectType
 	}{
-		{1119, []ConditionType{skill.ConditionCount, skill.ConditionOtherCooldown}, skill.EffectInsight},
-		{2110, []ConditionType{skill.ConditionAlways}, skill.EffectRegulate},
+		{1119, []ConditionType{skill.ConditionCount, skill.ConditionOtherCooldown}, skill.EffectShortenCooldown},
+		{2110, []ConditionType{skill.ConditionAlways}, skill.EffectApplyHOT},
 	} {
 		rules := glconf.GetSkillRules(tc.id)
 		if rules == nil || len(rules.Triggers) != 1 {

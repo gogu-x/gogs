@@ -1,4 +1,4 @@
-// Package effect 汇总各类通用效果行为包，统一对外提供直出定义、通用 Action、核心联动与阶段效果注册表。
+// Package effect 汇总各类通用与机制效果动作包，统一对外提供直出定义（1~3）与全量 skill.Action 注册表（4~50）。
 package effect
 
 import (
@@ -16,7 +16,7 @@ import (
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
-// DefaultDefinitions 返回内置直出效果的配置定义。
+// DefaultDefinitions 返回内置直出效果（1~3）的配置定义。
 func DefaultDefinitions() skill.EffectDefinitions {
 	return skill.EffectDefinitions{
 		skill.EffectDamage: {Kind: pb.EffectType_EFFECT_TYPE_DAMAGE},
@@ -26,23 +26,80 @@ func DefaultDefinitions() skill.EffectDefinitions {
 }
 
 var registeredActions = map[skill.EffectType]skill.Action{
-	skill.EffectAttackChange:     attribute.Attack{},
-	skill.EffectDefenseChange:    attribute.Defense{},
-	skill.EffectSpeedChange:      attribute.Speed{},
-	skill.EffectExtraAttack:      extraattack.Action{},
+	// 核心联动动作（5~10）
+	skill.EffectCoreApplyStatus:     core.ApplyStatus{},
+	skill.EffectCoreBonusDamage:     core.AddBonusDamage{},
+	skill.EffectCoreExtraDamage:     core.ExtraDamage{},
+	skill.EffectCoreHealAndStatus:   core.HealAndStatus{},
+	skill.EffectCoreChargeOther:     core.ChargeOtherCore{},
+	skill.EffectCoreDamageAndStatus: core.DamageAndStatus{},
+
+	// 属性增减与扩散（11~15）
+	skill.EffectAttackChange:        attribute.Attack{},
+	skill.EffectDefenseChange:       attribute.Defense{},
+	skill.EffectSpeedChange:         attribute.Speed{},
+	skill.EffectMultiAttr:           attribute.MultiAttr{},
+	skill.EffectSpreadDefenseDebuff: attribute.SpreadDefenseDebuff{},
+
+	// 限时加成、免控与保留附伤（16~20）
 	skill.EffectHealingBonus:     timedbonus.HealingBonus,
 	skill.EffectBasicDamageBonus: timedbonus.BasicDamageBonus,
 	skill.EffectDamageReduction:  timedbonus.DamageReduction,
 	skill.EffectControlImmunity:  timedbonus.ControlImmunity{},
+	skill.EffectReserveHit:       timedbonus.ReserveHit{},
+
+	// 追加攻击与核心充能（21~25）
+	skill.EffectExtraAttack:    extraattack.Action{},
+	skill.EffectSplashAttack:   extraattack.Splash{},
+	skill.EffectBounceAttack:   extraattack.Bounce{},
+	skill.EffectForceCritPhase: timedbonus.ForceCrit{},
+	skill.EffectAddBuffCharge:  timedbonus.AddBuffCharge{},
+
+	// 治疗与持续治疗（26~28）
+	skill.EffectDirectHeal: heal.Direct{},
+	skill.EffectGroupHeal:  heal.Group{},
+	skill.EffectApplyHOT:   heal.HOT{},
+
+	// 护盾与反伤（29~31）
+	skill.EffectGrantShield:     shield.Grant{},
+	skill.EffectReflectDamage:   shield.Reflect{},
+	skill.EffectCleanseOrShield: shield.CleanseOrShield{},
+
+	// 前置上下文参数修正（32~34）
+	skill.EffectOverrideContext:    modifier.OverrideContext{},
+	skill.EffectScaleContextAmount: modifier.ScaleAmount{},
+	skill.EffectAddContextByHP:     modifier.AddTargetMaxHP{},
+
+	// 状态、净化、驱散与 DOT（35~42）
+	skill.EffectCleanse:         status.Cleanse{},
+	skill.EffectApplyBurn:       status.Burn{},
+	skill.EffectStackPoison:     status.StackPoison{},
+	skill.EffectBurstPoison:     status.BurstPoison{},
+	skill.EffectDetonateBurn:    status.DetonateBurn{},
+	skill.EffectSpreadAura:      status.SpreadAura{},
+	skill.EffectDispelOrSilence: status.DispelOrSilence{},
+	skill.EffectModifyHealScale: status.ReduceHealing{},
+
+	// 暂缓伤害（43~45）
+	skill.EffectDeferWound:  status.DeferWound{},
+	skill.EffectCancelWound: status.CancelWound{},
+	skill.EffectChimeWound:  status.ChimeWound{},
+
+	// 冷却缩减（46~47）
+	skill.EffectShortenCooldown: cooldown.ShortenLongest{},
+	skill.EffectShareCooldown:   cooldown.ShareCooldown{},
+
+	// 配合窗口与归墟印记（48~51）
+	skill.EffectOpenWindow:     window.Open{},
+	skill.EffectMark:           window.Mark{},
+	skill.EffectUpgradeMarkCap: window.UpgradeMarkCap{},
+	skill.EffectTransferMark:   window.TransferMark{},
 }
 
-// LookupAction 返回配置指定的通用效果，未注册时返回 nil。
+// LookupAction 返回配置指定的效果动作（5~51），未注册时返回 nil。
 func LookupAction(kind skill.EffectType) skill.Action { return registeredActions[kind] }
 
-// LookupCore 返回核心效果处理器及其时机。
-func LookupCore(kind skill.EffectType) (skill.CoreHandler, bool) { return core.Lookup(kind) }
-
-// EventEffect 为通用事件的普通效果生成处理器，治疗可额外以事件实际值或生命上限为基数。
+// EventEffect 为通用事件的普通直出效果（1~3）生成处理器，治疗可额外以事件实际值或生命上限为基数。
 func EventEffect(useEventAmount, useMaxHP bool) skill.Handler {
 	return func(c skill.Context) {
 		if c.StepHasStatus() {
@@ -51,91 +108,4 @@ func EventEffect(useEventAmount, useMaxHP bool) skill.Handler {
 		}
 		c.ApplyStepDirect(useEventAmount, useMaxHP)
 	}
-}
-
-// phaseEffects 将所有阶段效果枚举绑定到统一的通用效果行为结构体（实现 skill.Effect）。
-var phaseEffects = map[skill.EffectType]skill.Effect{
-	// 前置参数修正（modifier）
-	skill.EffectRend:     modifier.ReplaceAmountAndDuration{},
-	skill.EffectRampart:  modifier.ReplaceAmountAndDuration{},
-	skill.EffectPierce:   modifier.ReplaceAmount{},
-	skill.EffectLotus:    modifier.ReplaceAmount{},
-	skill.EffectCurse:    modifier.ReplaceDuration{},
-	skill.EffectRotation: modifier.ReplaceDuration{},
-	skill.EffectCrescent: modifier.ScaleAmount{},
-	skill.EffectRestore:  modifier.AddTargetMaxHP{},
-
-	// 治疗与持续治疗（heal）
-	skill.EffectSpring:        heal.Direct{Target: heal.TargetLowestAlly, Basis: heal.BasisAttack, DirectEvent: true, BeforeEffect: true, BeforeIsCoefficient: true, AfterEffect: true},
-	skill.EffectSplit:         heal.Direct{Target: heal.TargetOtherLowestAlly, Basis: heal.BasisEventAmount, ApplyOnHealed: true},
-	skill.EffectRescue:        heal.Direct{Target: heal.TargetCurrent, Basis: heal.BasisAttack, DirectEvent: true, BeforeEffect: true, AfterEffect: true},
-	skill.EffectNectar:        heal.Direct{Target: heal.TargetLowestAlly, Basis: heal.BasisAttack, DirectEvent: true, AfterEffect: true, AfterUsesAttack: true, EmitOverflow: true},
-	skill.EffectMelt:          heal.Direct{Target: heal.TargetLowestAlly, Basis: heal.BasisAttack, DirectEvent: true, ApplyOnHealed: true},
-	skill.EffectWatch:         heal.Direct{Target: heal.TargetLowestAlly, Basis: heal.BasisOwnerMaxHP, DirectEvent: true, AfterEffect: true, AfterUsesActual: true},
-	skill.EffectMutual:        heal.Direct{Target: heal.TargetActor, Basis: heal.BasisEventAmount, SameTargetRatioIdx: 1},
-	skill.EffectBloodBlade:    heal.Direct{Target: heal.TargetOwner, Basis: heal.BasisEventAmount, DirectEvent: true, CapByOwnerMaxHPIdx: 1},
-	skill.EffectSpringThunder: heal.Group{ApplyOnHealed: true},
-	skill.EffectHarmony:       heal.Group{PairedTargets: true, EmitAfterEach: true},
-	skill.EffectPetals:        heal.HOT{OwnerOnly: false},
-	skill.EffectRegulate:      heal.HOT{OwnerOnly: true},
-
-	// 护盾（shield）
-	skill.EffectHeartGuard:    shield.Grant{BeforeEffect: true},
-	skill.EffectBrotherhood:   shield.Grant{},
-	skill.EffectOverflow:      shield.Grant{FromEventAmount: true},
-	skill.EffectReflectShield: shield.Reflect{},
-	skill.EffectFeather:       shield.CleanseOrShield{},
-
-	// 属性增减（attribute）
-	skill.EffectBreakLine: attribute.DebuffDefense{},
-	skill.EffectClearPath: attribute.SpreadDefenseDebuff{},
-	skill.EffectPulse:     attribute.BuffOwner{WithAttack: true},
-	skill.EffectEvade:     attribute.BuffOwner{RemoveControl: true},
-	skill.EffectPack:      attribute.BuffTargetSpeed{},
-
-	// 追加攻击（extraattack）
-	skill.EffectPartnerShot: extraattack.Single{},
-	skill.EffectScatter:     extraattack.Splash{},
-	skill.EffectMoon:        extraattack.Bounce{},
-
-	// 限时附伤与强化（timedbonus）
-	skill.EffectChargeStrike: timedbonus.ReserveHit{TargetOwner: true, Kind: skill.NextBasicAttack, Priority: 2, UseDurationCtx: true, ValueIdx: 0, DispelWithSrc: true},
-	skill.EffectReturnDragon: timedbonus.ReserveHit{TargetOwner: true, Kind: skill.NextBasicFlat, Priority: 4, DurationIdx: 1, ValueIdx: 0, ScaleEvent: true},
-	skill.EffectGift:         timedbonus.ReserveHit{Kind: skill.NextBasicFlat, Priority: 1, DurationIdx: 1, ValueIdx: 0, ScaleEvent: true, CapAttackIdx: 2, KeepMax: true},
-	skill.EffectReplyShield:  timedbonus.ReserveHit{Kind: skill.NextBasicAttack, Priority: 3, DurationIdx: 0, ValueIdx: 1},
-	skill.EffectBattleSong:   timedbonus.ReserveHit{Kind: skill.NextSkillAttack, Priority: 1, DurationIdx: 1, ValueIdx: 0},
-	skill.EffectDoubleEdge:   timedbonus.ForceCrit{},
-	skill.EffectDrawThunder:  timedbonus.AddCoreCharge{CoreKind: pb.EffectType_EFFECT_TYPE_THUNDER},
-
-	// 状态、净化与暂缓（status）
-	skill.EffectCleanse:    status.Cleanse{},
-	skill.EffectIgnite:     status.Burn{},
-	skill.EffectPoison:     status.StackPoison{},
-	skill.EffectVenomBurst: status.BurstPoison{},
-	skill.EffectDetonate:   status.DetonateBurn{},
-	skill.EffectSpread:     status.SpreadAura{},
-	skill.EffectSeal:       status.DispelOrSilence{},
-	skill.EffectMarrow:     status.ReduceHealing{},
-	skill.EffectDeferWound: status.DeferWound{},
-	skill.EffectAvert:      status.CancelWound{},
-	skill.EffectChime:      status.ChimeWound{},
-
-	// 冷却缩减（cooldown）
-	skill.EffectInsight: cooldown.ShortenLongest{},
-	skill.EffectShift:   cooldown.ShareCooldown{},
-
-	// 配合窗口与印记（window）
-	skill.EffectOpenWindow: window.Open{},
-	skill.EffectAbyss:      window.Mark{},
-	skill.EffectRupture:    window.UpgradeMarkCap{},
-	skill.EffectDevour:     window.TransferMark{},
-}
-
-// LookupPhase 按效果类型返回同步阶段处理器。
-func LookupPhase(kind skill.EffectType) skill.Handler {
-	eff := phaseEffects[kind]
-	if eff == nil {
-		return nil
-	}
-	return eff.Apply
 }

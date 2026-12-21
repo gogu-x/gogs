@@ -16,14 +16,17 @@ func installPassiveEffects(t *testing.T) {
 	glconf.GetBattleSkillEffectCfg(101).Flat = 0
 }
 
-// installSkillCatalog 将正式技能表及关联状态原样装入内存，测试结束后恢复。
+// installSkillCatalog 将正式技能表及关联状态与效果 Buff 原样装入内存，测试结束后恢复。
 func installSkillCatalog(t *testing.T) {
 	t.Helper()
 	const dir = "../../../../../glconf"
-	skills, statuses := glconf.GetAllBattleSkillCfg(), glconf.GetAllBattleStatusCfg()
+	skills, statuses, battleBuffs := glconf.GetAllBattleSkillCfg(), glconf.GetAllBattleStatusCfg(), glconf.GetAllBattleBuffCfg()
 	triggers, conditions := glconf.GetAllBattleSkillTriggerCfg(), glconf.GetAllBattleSkillConditionCfg()
 	effects := glconf.GetAllBattleSkillEffectCfg()
 	t.Cleanup(func() {
+		if err := glconf.SetBattleBuffCfgForTest(battleBuffs); err != nil {
+			t.Error(err)
+		}
 		if err := glconf.SetBattleStatusConfigsForTest(statuses); err != nil {
 			t.Error(err)
 		}
@@ -34,6 +37,9 @@ func installSkillCatalog(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	if err := glconf.SetBattleBuffCfgForTest(configtest.Rows[glconf.BattleBuffCfg](t, dir)); err != nil {
+		t.Fatal(err)
+	}
 	if err := glconf.SetBattleSkillCfgForTest(configtest.Rows[glconf.BattleSkillCfg](t, dir)); err != nil {
 		t.Fatal(err)
 	}

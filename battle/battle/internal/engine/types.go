@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	buffspec "github.com/gogu-x/gogs/battle/battle/internal/buff/spec"
 	"github.com/gogu-x/gogs/battle/robot/strategy"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
@@ -48,7 +49,8 @@ type SkillTrigger struct {
 	Event     EventType
 	Priority  int32
 	Sources   []int32
-	Charge    *ChargeRule // 有效命中积攒条件。达标效果保存在 Steps 中。
+	Charge    *ChargeRule      // 有效命中积攒条件。达标效果保存在 Steps 中。
+	Buff      *buffspec.Config // 积攒型自身 Buff 的编译配置（来自 BattleBuffCfg，未配置时按 ChargeRule 合成）。
 	Condition TriggerRule
 	Phase     PhaseCondition `json:"-"`
 	Steps     []SkillStep
@@ -58,21 +60,15 @@ type SkillTrigger struct {
 type SkillStep struct {
 	EffectID int32         // 技能效果表编号。
 	ID       int32         // 所属技能编号，写入战报。
-	Handler  SkillHandler  `json:"-"`
-	Action   Action        `json:"-"` // 通用效果，设置后由引擎按 TargetRule 选目标再执行，Handler 为空。
-	Config   *ActionConfig // 通用效果按名字读取的专属参数。
-	Direct   *EffectConfig
-	Params   []int64
+	Handler  SkillHandler  `json:"-"` // 通用事件直出效果（1~3）处理器。
+	Action   Action        `json:"-"` // 统一动作处理器（5~51：核心联动与同步阶段效果）。
+	Config   *ActionConfig // 动作按参数名读取的专属参数。
+	Direct   *EffectConfig // 直出效果配置（1~4）。
 
-	ReportType                pb.EffectType // 追加伤害使用的战报类型。
-	TargetRule                pb.TargetRule // 伤害或治疗的目标规则。
-	DamageCoefficientPermille int64         // 额外伤害系数，千分比。
-	BonusDamagePermille       int64         // 核心伤害追加系数，千分比。
-	HealCoefficientPermille   int64         // 治疗系数，千分比。
-	Status                    *StatusConfig // 附加状态配置。
-	StatusTargetRule          pb.TargetRule // 附加状态目标规则。
-	BonusChargeGain           int64         // 为另一核心补充的积攒值。
-	ExtraChancePermille       int32         // 额外增加一个目标或一点积攒值的概率，零为不追加。
+	ReportType       pb.EffectType // 战报效果类型。
+	TargetRule       pb.TargetRule // 目标选取规则。
+	Status           *StatusConfig // 附加状态配置。
+	StatusTargetRule pb.TargetRule // 附加状态目标规则。
 }
 
 // UnitConfig 表示 BattleActor 已从 glconf 还原的运行时单位。

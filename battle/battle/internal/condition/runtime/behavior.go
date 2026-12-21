@@ -4,7 +4,6 @@ package runtime
 import (
 	"github.com/gogu-x/gogs/battle/battle/internal/condition/param"
 	"github.com/gogu-x/gogs/battle/battle/internal/skill"
-	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 )
 
 // Ready 判断持有者存活且当前技能冷却就绪。
@@ -36,14 +35,14 @@ func (Linked) Match(c skill.Context, p param.Args) bool {
 	return c.Linked(skill.EventType(p.Ref)) != 0
 }
 
-// CoreCheck 统一判断核心携带或核心积攒未满。
+// CoreCheck 统一判断持有者是否携带指定积攒型自身 Buff 或其进度未满。
 type CoreCheck struct {
-	RequireRoom bool // true 表示积攒未满，false 表示仅检查携带核心。
+	RequireRoom bool // true 表示积攒未满，false 表示仅检查携带该 Buff。
 }
 
-// Match 读取指定核心的当前积攒值与阈值进行判定。
+// Match 按 Buff 编号读取持有者的当前积攒进度与阈值进行判定。
 func (cc CoreCheck) Match(c skill.Context, p param.Args) bool {
-	current, threshold := c.Charge(pb.EffectType(p.Ref))
+	current, threshold := c.BuffCharge(p.Ref)
 	if cc.RequireRoom {
 		return current < threshold
 	}

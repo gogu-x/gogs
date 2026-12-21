@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/gogu-x/gogs/battle/battle/internal/buff"
 	"github.com/gogu-x/gogs/battle/battle/internal/condition"
 	"github.com/gogu-x/gogs/battle/battle/internal/effect"
 	"github.com/gogu-x/gogs/battle/battle/internal/skill"
@@ -21,9 +22,8 @@ func init() {
 		NewEventState:     trigger.NewState,
 		EffectDefinitions: effect.DefaultDefinitions(),
 		LookupAction:      effect.LookupAction,
-		LookupCore:        effect.LookupCore,
-		LookupPhase:       effect.LookupPhase,
-		ValidPhase:        effect.ValidPhase,
+		LookupBuff:        buff.Lookup,
+		CompileBuff:       buff.Compile,
 		EventEffect:       effect.EventEffect,
 	})
 }

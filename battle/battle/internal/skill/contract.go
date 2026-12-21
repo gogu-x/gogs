@@ -66,7 +66,6 @@ type Context interface {
 	SetTargetUnit(u Unit)
 	ActorUnit() Unit
 	SkillID() int32
-	Params() []int64
 	ActionCfg() *ActionConfig
 	EventSnap() EventContext
 	CurrentStage() PassiveStage
@@ -98,7 +97,7 @@ type Context interface {
 	// 只读查询
 	Ready() bool
 	Has(id int32) bool
-	Extra() int64
+	ExtraChance(permille int32) int64
 	Solo() bool
 	Now() int64
 	Deadline(duration int64) int64
@@ -115,7 +114,7 @@ type Context interface {
 	Lowest(exclude Unit) Unit
 	Injured(limit int64) []Unit
 	LongestCooldown(target Unit, except string) (string, int64)
-	Charge(kind pb.EffectType) (current, threshold int64)
+	BuffCharge(buffID int32) (current, threshold int64)
 	ControlApplied() bool
 	ControlImmune() bool
 	EventStatus() (kind pb.StatusType, expires, interval int64)
@@ -151,8 +150,7 @@ type Context interface {
 	ForceCritical()
 	ConfirmHit()
 	Shorten(target Unit, skillID string, duration int64)
-	AddSkillCharge(id int32, gain int64, extraChance int32)
-	AddCharge(kind pb.EffectType, amount int64)
+	AddBuffCharge(buffID int32, gain int64, extraChance int32)
 	DeferDamage(amount, ticks int64)
 	PeriodicDamage(amount int64)
 	RemoveAura()
@@ -164,18 +162,11 @@ type Context interface {
 	ApplyAura(target Unit, a *AuraInfo, duration int64, kind pb.StatusType)
 	TransferAura(target Unit, a AuraInfo)
 
-	// 核心与通用事件效果派发
-	StepBonusDamagePermille() int64
-	StepHealCoefficientPermille() int64
-	StepBonusChargeGain() int64
-	StepExtraChancePermille() int32
-	StepDamageCoefficientPermille() int64
-	StepReportType() pb.EffectType
-	StepTargetRule() pb.TargetRule
+	// 通用事件与直出步骤派发
 	StepHasStatus() bool
 	ApplyStepStatus()
-	ApplyStepDamage(kind pb.EffectType, crit bool)
-	ApplyStepHealSelf()
+	ApplyStepDamage(coef int64)
+	ApplyStepHealSelf(coef int64)
 	ApplyStepDirect(useEventAmount, useMaxHP bool)
 }
 
@@ -186,16 +177,26 @@ type PhaseCondition struct {
 	OnApplied  func(Context)
 }
 
-// Effect 是所有上层技能效果行为包的统一行为接口。
-type Effect interface {
-	Apply(c Context)
-}
-
-// Handler 是统一的效果执行函数签名。
+// Handler 是直出事件的效果执行函数签名。
 type Handler func(Context)
 
-// Action 是通用参数化效果接口：Check 校验配置，Apply 对单个目标生效。
+// Action 是所有非直出效果（5~51：核心联动与同步阶段动作）的统一接口：
+// Check 在编译期校验触发时机、目标规则与参数；Apply 对单个目标或上下文执行效果。
 type Action interface {
-	Check(cfg *ActionConfig) error
+	Check(timing EventType, targetRule pb.TargetRule, cfg *ActionConfig) error
 	Apply(c Context, target Unit)
+}
+
+// ContextAction 是可选扩展接口：需要自选多目标、修改上下文数值或在目标阵亡阶段执行的 Action 实现此接口，
+// 返回 true 时引擎不按 target_rule 遍历存活单位，而是直接以当前目标调用一次 Apply(c, c.TargetUnit())。
+type ContextAction interface {
+	Action
+	SelfTargeted() bool
+}
+
+// CoreAction 是可选扩展接口：挂接在核心前后联动时机（15/16）、按需携带预设状态与来源数量校验的 Action 实现此接口。
+type CoreAction interface {
+	Action
+	NeedsStatus() bool
+	MinSources() int
 }

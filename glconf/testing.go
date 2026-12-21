@@ -96,3 +96,10 @@ func SetBattleStatusConfigsForTest(statuses []*BattleStatusCfg) error {
 		csvBattleStatusCfg.Store(table)
 	})
 }
+
+// SetBattleBuffCfgForTest 安装效果 Buff 配置。
+func SetBattleBuffCfgForTest(buffs []*BattleBuffCfg) error {
+	return installRecordsForTest(&BattleBuffCfg{}, interfacesOf(buffs), func(table *CsvConf) {
+		csvBattleBuffCfg.Store(table)
+	})
+}

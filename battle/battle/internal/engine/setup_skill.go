@@ -56,7 +56,7 @@ func (c *Compiler) compileSkill(id int32) (SkillConfig, error) {
 		}
 		result.Triggers = append(result.Triggers, rule)
 	}
-	if (command != skill.EventNone && (commands != 1 || len(rows.Triggers) != 1)) || cores > 1 || (cfg.ChargeKind != 0) != (cores == 1) {
+	if (command != skill.EventNone && (commands != 1 || len(rows.Triggers) != 1)) || cores > 1 {
 		return empty, fmt.Errorf("技能 %d 的出手或积攒规则数量错误", id)
 	}
 	return result, nil
@@ -83,8 +83,8 @@ func (c *Compiler) compileTrigger(cfg *glconf.BattleSkillCfg, all []glconf.Skill
 		if source == nil || id == cfg.SkillID && !sharesEffects(all, rows) || slices.Contains(out.Sources[:i], id) {
 			return out, fmt.Errorf("来源技能 %d 不存在、重复或自引用", id)
 		}
-		if kind == skill.EventKindPassive && source.ChargeKind == 0 {
-			return out, fmt.Errorf("来源技能 %d 未定义积攒类型", id)
+		if kind == skill.EventKindPassive && !isChargeSkill(source) {
+			return out, fmt.Errorf("来源技能 %d 不是积攒型效果 Buff", id)
 		}
 	}
 	switch timing {
@@ -104,6 +104,13 @@ func (c *Compiler) compileTrigger(cfg *glconf.BattleSkillCfg, all []glconf.Skill
 		progress, phase, err := CompileChargeCondition(rows.Conditions)
 		if err != nil {
 			return out, err
+		}
+		if buffRow := glconf.GetBattleBuffCfgNoErr(cfg.SkillID); buffRow != nil {
+			buffCfg, _, err := CompileBuff(buffRow)
+			if err != nil {
+				return out, err
+			}
+			out.Buff = buffCfg
 		}
 		out.Charge, out.Phase = progress, phase
 	default:
@@ -142,7 +149,7 @@ func (c *Compiler) compileTrigger(cfg *glconf.BattleSkillCfg, all []glconf.Skill
 func (c *Compiler) compileEffect(cfg *glconf.BattleSkillCfg, rows glconf.SkillTriggerRows, timing EventType, e *glconf.BattleSkillEffectCfg) (SkillStep, error) {
 	effect := EffectType(e.EffectType)
 	step := SkillStep{ID: cfg.SkillID, EffectID: e.CfgID, ReportType: pb.EffectType(e.ReportType),
-		TargetRule: pb.TargetRule(e.TargetRule), StatusTargetRule: pb.TargetRule(e.StatusTargetRule), ExtraChancePermille: e.ExtraChancePermille}
+		TargetRule: pb.TargetRule(e.TargetRule), StatusTargetRule: pb.TargetRule(e.StatusTargetRule)}
 	if step.TargetRule == 0 {
 		step.TargetRule = pb.TargetRule(cfg.TargetRule)
 	}
@@ -165,60 +172,54 @@ func (c *Compiler) compileEffect(cfg *glconf.BattleSkillCfg, rows glconf.SkillTr
 	} else if e.StatusID < 0 || e.DurationMS != 0 || e.SharedStatus != 0 || e.StatusTargetRule != 0 {
 		return step, fmt.Errorf("缺少状态")
 	}
-	if timing == skill.EventAttackFinished {
-		if !validCharge(effect, e, step.TargetRule) || cfg.ChargeKind != e.ReportType {
-			return step, fmt.Errorf("积攒效果与主表不符")
-		}
-		step.Direct = &EffectConfig{Kind: step.ReportType, CoefficientPermille: int64(e.Coefficient)}
-		return step, nil
-	}
 	command := timing == skill.EventBasicCommand || timing == skill.EventActiveCommand
-	if !command && EventKindOf(timing) == 0 {
+	charge := timing == skill.EventAttackFinished
+	if !command && !charge && EventKindOf(timing) == 0 {
 		return compilePhase(timing, effect, e, step)
 	}
-	if len(e.Params) > 0 || e.ParamKeys != "" || step.TargetRule < 1 || step.TargetRule > 4 || step.StatusTargetRule < 1 || step.StatusTargetRule > 4 {
-		return step, fmt.Errorf("普通效果参数或选取规则无效")
-	}
 	if def, ok := c.effectDefinitions[effect]; ok {
+		if len(e.Params) > 0 || e.ParamKeys != "" || step.TargetRule < 1 || step.TargetRule > 4 || step.StatusTargetRule < 1 || step.StatusTargetRule > 4 {
+			return step, fmt.Errorf("普通效果参数或选取规则无效")
+		}
 		if timing == skill.EventBeforeCoreDamage || def.RequiresStatus != (step.Status != nil) || command && step.TargetRule != pb.TargetRule(cfg.TargetRule) {
 			return step, fmt.Errorf("效果与触发时点或状态不符")
 		}
-		if err := validateDirectEffect(e, def.Kind); err != nil {
+		if charge {
+			if buffRow := glconf.GetBattleBuffCfgNoErr(cfg.SkillID); buffRow != nil && buffRow.ReportType != 0 && buffRow.ReportType != e.ReportType {
+				return step, fmt.Errorf("积攒效果战报类型与 BattleBuffCfg 不符")
+			} else if cfg.ChargeKind != 0 && cfg.ChargeKind != e.ReportType {
+				return step, fmt.Errorf("积攒效果与主表不符")
+			}
+		}
+		if err := validateDirectEffect(e, def.Kind, charge); err != nil {
 			return step, err
 		}
 		kind := EventKindOf(timing)
-		if e.ValueBasis < 0 || e.ValueBasis > 2 || e.ValueBasis != 0 && (command || def.Kind != pb.EffectType_EFFECT_TYPE_HEAL || e.Flat != 0) ||
+		if e.ValueBasis < 0 || e.ValueBasis > 2 || e.ValueBasis != 0 && (command || charge || def.Kind != pb.EffectType_EFFECT_TYPE_HEAL || e.Flat != 0) ||
 			e.ValueBasis == 1 && kind != skill.EventKindDamaged && kind != skill.EventKindCritical && kind != skill.EventKindHeal && kind != skill.EventKindDeath {
 			return step, fmt.Errorf("治疗基数与事件不符")
 		}
-		step.Direct = &EffectConfig{Kind: def.Kind, CoefficientPermille: int64(e.Coefficient), Flat: e.Flat, Status: step.Status}
+		directKind := def.Kind
+		if charge && e.ReportType != 0 {
+			directKind = pb.EffectType(e.ReportType)
+		}
+		step.Direct = &EffectConfig{Kind: directKind, CoefficientPermille: int64(e.Coefficient), Flat: e.Flat, Status: step.Status}
 		if step.Status != nil {
 			step.Direct.StatusID = step.Status.ID
 		}
-		if !command {
+		if !command && !charge {
 			step.Handler = EventEffect(e.ValueBasis == 1, e.ValueBasis == 2)
 		}
 		return step, nil
 	}
-	core, ok := LookupCoreEffect(effect)
-	if !ok || timing != core.Timing || len(rows.Rule.SourceSkillIDs) == 0 {
+	if command {
+		return step, fmt.Errorf("出手技能仅支持直出效果")
+	}
+	action := LookupAction(effect)
+	if action == nil {
 		return step, fmt.Errorf("处理器未注册或触发时点无效")
 	}
-	if err := validateCoreEffect(effect, e, len(rows.Rule.SourceSkillIDs)); err != nil {
-		return step, err
-	}
-	step.Handler = core.Handler
-	switch effect {
-	case skill.EffectIceArmor:
-		step.HealCoefficientPermille = int64(e.Coefficient)
-	case skill.EffectFrostLink:
-		step.BonusChargeGain = e.Flat
-	case skill.EffectIcicle, skill.EffectFrostThunder:
-		step.DamageCoefficientPermille = int64(e.Coefficient)
-	case skill.EffectShatter, skill.EffectNineThunder:
-		step.BonusDamagePermille = int64(e.Coefficient)
-	}
-	return step, nil
+	return compileAction(timing, action, e, len(rows.Rule.SourceSkillIDs), step)
 }
 
 // sharesEffects 判断同一档位是否有另一条规则引用完全相同的效果列表。多时点技能借此监听自身发出的时点。
@@ -231,34 +232,35 @@ func sharesEffects(all []glconf.SkillTriggerRows, rows glconf.SkillTriggerRows) 
 	return false
 }
 
-// compilePhase 预先检查同步结算需要的上下文与参数，不在战中通过技能编号分支。
+// compilePhase 统一将同步阶段效果编译为 skill.Action：由效果自身按参数名、触发时机与目标规则校验。
 func compilePhase(timing EventType, effect EffectType, e *glconf.BattleSkillEffectCfg, step SkillStep) (SkillStep, error) {
-	if action := LookupAction(effect); action != nil {
-		return compileAction(action, e, step)
-	}
-	if effect == skill.EffectOpenWindow && (len(e.Params) != 2 || e.Params[1] < 1 || e.Params[1] > 2) {
-		return step, fmt.Errorf("窗口范围无效")
-	}
-	if !ValidPhase(effect, e.ParamKeys, timing, len(e.Params)) {
-		return step, fmt.Errorf("未知阶段、事件上下文不符或参数布局错误")
-	}
-	for _, v := range e.Params {
-		if v <= 0 {
-			return step, fmt.Errorf("专属参数必须为正数")
-		}
-		step.Params = append(step.Params, int64(v))
-	}
-	step.Handler = LookupPhaseEffect(effect)
-	if step.Handler == nil {
+	action := LookupAction(effect)
+	if action == nil {
 		return step, fmt.Errorf("阶段效果未注册")
 	}
-	return step, nil
+	return compileAction(timing, action, e, 0, step)
 }
 
-// compileAction 绑定通用效果：作用对象只取效果行自己的 target_rule（0 为当前目标），参数由效果按名字校验。
-func compileAction(action Action, e *glconf.BattleSkillEffectCfg, step SkillStep) (SkillStep, error) {
-	if e.TargetRule < 0 || e.TargetRule > int32(pb.TargetRule_TARGET_RULE_SELF) || e.StatusID != 0 || e.Coefficient != 0 || e.Flat != 0 || e.ValueBasis != 0 || e.ExtraChancePermille != 0 {
-		return step, fmt.Errorf("通用效果的目标规则无效或填写了不读取的字段")
+// compileAction 统一绑定非直出效果（5~51：核心联动与同步阶段动作），参数全部按名校验。
+func compileAction(timing EventType, action Action, e *glconf.BattleSkillEffectCfg, sources int, step SkillStep) (SkillStep, error) {
+	if e.Coefficient != 0 || e.Flat != 0 || e.ValueBasis != 0 || e.ExtraChancePermille != 0 {
+		return step, fmt.Errorf("动作效果填写了不读取的字段")
+	}
+	core, isCore := action.(skill.CoreAction)
+	if isCore {
+		if EventKindOf(timing) == 0 || step.TargetRule < 1 || step.TargetRule > 4 || step.StatusTargetRule < 1 || step.StatusTargetRule > 4 {
+			return step, fmt.Errorf("核心联动动作的时机或目标规则无效")
+		}
+		if (step.Status != nil) != core.NeedsStatus() || sources < core.MinSources() {
+			return step, fmt.Errorf("核心联动动作缺少必需的状态或来源技能")
+		}
+	} else {
+		if EventKindOf(timing) != 0 {
+			return step, fmt.Errorf("同步阶段动作不能挂接在通用事件时机")
+		}
+		if e.TargetRule < 0 || e.TargetRule > int32(pb.TargetRule_TARGET_RULE_SELF) || e.StatusID != 0 {
+			return step, fmt.Errorf("通用效果的目标规则无效或填写了不读取的状态字段")
+		}
 	}
 	var keys []string
 	if e.ParamKeys != "" {
@@ -272,35 +274,51 @@ func compileAction(action Action, e *glconf.BattleSkillEffectCfg, step SkillStep
 	if err != nil {
 		return step, err
 	}
-	if err := action.Check(cfg); err != nil {
+	targetRule := pb.TargetRule(e.TargetRule)
+	if isCore {
+		targetRule = step.TargetRule
+	} else if ca, ok := action.(skill.ContextAction); ok && ca.SelfTargeted() && targetRule != pb.TargetRule_TARGET_RULE_UNSPECIFIED {
+		return step, fmt.Errorf("自选目标或上下文效果的 target_rule 必须为 0")
+	}
+	if err := action.Check(timing, targetRule, cfg); err != nil {
 		return step, err
 	}
-	step.TargetRule, step.Action, step.Config = pb.TargetRule(e.TargetRule), action, cfg
+	step.TargetRule, step.Action, step.Config = targetRule, action, cfg
 	return step, nil
 }
 
-// validCharge 确保核心类型、目标与达标伤害一致。积攒阈值和增量由条件表校验。
-func validCharge(effect EffectType, e *glconf.BattleSkillEffectCfg, target pb.TargetRule) bool {
-	if target != pb.TargetRule_TARGET_RULE_ENEMY_SINGLE && target != pb.TargetRule_TARGET_RULE_ENEMY_ALL {
+// isChargeSkill 判断技能是否配置为积攒型效果 Buff（来自 BattleBuffCfg 或包含 EventAttackFinished 积攒规则）。
+func isChargeSkill(source *glconf.BattleSkillCfg) bool {
+	if source == nil {
 		return false
 	}
-	if e.Coefficient <= 0 || e.Flat != 0 || e.StatusID != 0 || e.ValueBasis != 0 || e.ParamKeys != "" || len(e.Params) != 0 || e.ExtraChancePermille != 0 {
-		return false
+	if glconf.GetBattleBuffCfgNoErr(source.SkillID) != nil || source.ChargeKind != 0 {
+		return true
 	}
-	switch effect {
-	case skill.EffectIceBurst:
-		return pb.EffectType(e.ReportType) == pb.EffectType_EFFECT_TYPE_ICE_BURST
-	case skill.EffectThunder:
-		return pb.EffectType(e.ReportType) == pb.EffectType_EFFECT_TYPE_THUNDER
-	default:
-		return false
+	if rules := glconf.GetSkillRules(source.CfgID); rules != nil {
+		for _, tr := range rules.Triggers {
+			if EventType(tr.Rule.EventType) == skill.EventAttackFinished {
+				return true
+			}
+		}
 	}
+	return false
 }
 
 // validateDirectEffect 拒绝普通伤害、治疗及状态处理器不会读取的参数。
-func validateDirectEffect(e *glconf.BattleSkillEffectCfg, kind pb.EffectType) error {
-	if e.ReportType != 0 && pb.EffectType(e.ReportType) != kind || e.ExtraChancePermille != 0 {
-		return fmt.Errorf("普通效果的战报类型或额外概率无效")
+func validateDirectEffect(e *glconf.BattleSkillEffectCfg, kind pb.EffectType, charge bool) error {
+	if e.ExtraChancePermille != 0 {
+		return fmt.Errorf("普通效果不支持额外概率")
+	}
+	if e.ReportType != 0 {
+		report := pb.EffectType(e.ReportType)
+		if charge {
+			if _, ok := DefaultEffectResolver()[report]; !ok || (kind == pb.EffectType_EFFECT_TYPE_DAMAGE && (report == pb.EffectType_EFFECT_TYPE_HEAL || report == pb.EffectType_EFFECT_TYPE_APPLY_STATUS)) {
+				return fmt.Errorf("积攒效果的战报类型 %d 无效", e.ReportType)
+			}
+		} else if report != kind {
+			return fmt.Errorf("普通效果的战报类型无效")
+		}
 	}
 	switch kind {
 	case pb.EffectType_EFFECT_TYPE_DAMAGE, pb.EffectType_EFFECT_TYPE_HEAL:
@@ -311,28 +329,6 @@ func validateDirectEffect(e *glconf.BattleSkillEffectCfg, kind pb.EffectType) er
 		if e.Coefficient != 0 || e.Flat != 0 {
 			return fmt.Errorf("附加状态不能同时结算数值")
 		}
-	}
-	return nil
-}
-
-// validateCoreEffect 按独立处理器的实际输入检查核心联动，不依赖技能编号。
-func validateCoreEffect(effect EffectType, e *glconf.BattleSkillEffectCfg, sources int) error {
-	var needsStatus, needsValue bool
-	switch effect {
-	case skill.EffectFrost, skill.EffectShock, skill.EffectThunderHaste, skill.EffectThunderSilence:
-		needsStatus = true
-	case skill.EffectFrostThunder, skill.EffectIceArmor:
-		needsStatus, needsValue = true, true
-	case skill.EffectIcicle, skill.EffectNineThunder, skill.EffectShatter:
-		needsValue = true
-	case skill.EffectFrostLink:
-		if e.Flat <= 0 || sources < 2 {
-			return fmt.Errorf("关联充能需要正增量和至少两个来源")
-		}
-	}
-	if (e.StatusID > 0) != needsStatus || (e.Coefficient > 0) != needsValue || e.ValueBasis != 0 ||
-		effect != skill.EffectFrostLink && (e.Flat != 0 || e.ExtraChancePermille != 0) {
-		return fmt.Errorf("状态、效果系数或充能参数与处理器不符")
 	}
 	return nil
 }

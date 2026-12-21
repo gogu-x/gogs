@@ -64,11 +64,13 @@ func TestJadeSourceCatalog(t *testing.T) {
 					if step.ID != id || cfg == nil {
 						t.Fatalf("技能 %d 效果 %d 的所属技能或编号错误", id, step.EffectID)
 					}
-					if LookupAction(EffectType(cfg.EffectType)) != nil && (trigger.Phase.Match == nil || step.Action == nil || step.Config == nil) {
-						t.Fatalf("技能 %d 规则 %d 缺少通用效果或参数", id, trigger.ID)
-					}
-					if LookupPhaseEffect(EffectType(cfg.EffectType)) != nil && (trigger.Phase.Match == nil || step.Handler == nil) {
-						t.Fatalf("技能 %d 规则 %d 缺少阶段触发条件或效果处理器", id, trigger.ID)
+					if LookupAction(EffectType(cfg.EffectType)) != nil {
+						if step.Action == nil || step.Config == nil {
+							t.Fatalf("技能 %d 规则 %d 缺少通用效果或参数", id, trigger.ID)
+						}
+						if EventKindOf(trigger.Event) == 0 && trigger.Phase.Match == nil {
+							t.Fatalf("技能 %d 规则 %d 缺少同步阶段触发条件", id, trigger.ID)
+						}
 					}
 				}
 			}
@@ -101,7 +103,7 @@ func TestJadePhaseParameterCount(t *testing.T) {
 			timing := EventType(rules.Rule.EventType)
 			for _, row := range rules.Effects {
 				kind := EffectType(row.EffectType)
-				if LookupPhaseEffect(kind) == nil && LookupAction(kind) == nil || checked[row.CfgID] {
+				if EventKindOf(timing) != 0 || LookupAction(kind) == nil || checked[row.CfgID] {
 					continue
 				}
 				checked[row.CfgID] = true

@@ -13,11 +13,12 @@ var csvBuffCfg atomic.Value
 
 // BuffCfg 表示 BuffCfg 配置记录。
 type BuffCfg struct {
-	CfgID     int32  `bson:"id"`         // 属性词条编号，属性编号×100+数值类型
-	Name      string `bson:"name"`       // 词条名称
-	Attr      int32  `bson:"attr"`       // 属性编号。1 至 4 对应 BattleAttributeDisplayCfg.id，5 吸血，6 对首领增伤，7 冰爆伤害加成，8 天雷伤害加成，9 合道，仅放大同玉其他数值词条
-	ValueType int32  `bson:"value_type"` // 数值类型：1=固定值；2=千分比加成
-	IconKey   string `bson:"icon_key"`   // 图标
+	CfgID        int32  `bson:"id"`             // 属性词条编号，属性编号×100+数值类型
+	Name         string `bson:"name"`           // 词条名称
+	Attr         int32  `bson:"attr"`           // 属性编号。1 至 4 对应 BattleAttributeDisplayCfg.id，5 吸血，6 对首领增伤，7 冰爆伤害加成，8 天雷伤害加成，9 合道，仅放大同玉其他数值词条
+	ValueType    int32  `bson:"value_type"`     // 数值类型：1=固定值；2=千分比加成
+	IconKey      string `bson:"icon_key"`       // 图标
+	TargetBuffID int32  `bson:"target_buff_id"` // 目标效果Buff编号（0表示非特定效果Buff增伤，>0时对应 BattleBuffCfg.id）
 }
 
 // GetCfgID returns the configured field value.
@@ -63,6 +64,15 @@ func (cfg *BuffCfg) GetIconKey() string {
 		return zero
 	}
 	return cfg.IconKey
+}
+
+// GetTargetBuffID returns the configured field value.
+func (cfg *BuffCfg) GetTargetBuffID() int32 {
+	if cfg == nil {
+		var zero int32
+		return zero
+	}
+	return cfg.TargetBuffID
 }
 
 func loadBuffCfg(dbURI, dbName, confName string) (*CsvConf, error) {

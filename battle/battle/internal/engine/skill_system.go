@@ -48,7 +48,7 @@ func (sys *SkillSystem) onActionCompleted(action *battleAction, hits []*unit, he
 type unitSkills struct {
 	skillReadyMS map[string]int64
 	triggers     TriggerState
-	cores        []chargeState
+	buffs        []chargeBuff
 	modifiers    []*SkillTrigger
 	reactions    []*SkillTrigger
 	phases       phaseState
@@ -84,7 +84,7 @@ func (u *unit) initSkillTriggers() {
 		step := rule.Steps[0]
 		switch {
 		case rule.Charge != nil:
-			u.cores = append(u.cores, chargeState{rule: rule.Charge, step: step, match: rule.Phase.Match})
+			u.mountChargeBuff(rule, step)
 		case rule.Event == skill.EventBeforeCoreDamage:
 			u.modifiers = append(u.modifiers, rule)
 		case rule.Condition != nil && rule.Condition.EventKind() != 0:
@@ -310,6 +310,10 @@ func (sys *SkillSystem) dispatchTrigger(trigger pendingTrigger) {
 			c := sys.eventContext(owner, cfg, pending.skill, current, &passiveReport{id: cfg.Steps[0].ID}, pending.core)
 			for j := range cfg.Steps {
 				c.useStep(&cfg.Steps[j])
+				if cfg.Steps[j].Action != nil {
+					c.runAction(&cfg.Steps[j])
+					continue
+				}
 				cfg.Steps[j].Handler(c)
 			}
 		}
@@ -360,7 +364,11 @@ func (sys *SkillSystem) modifiedTriggerEffect(actor, target *unit, skill SkillCo
 			c := sys.eventContext(actor, rule, skill, ctx, nil, nil)
 			c.Target, c.Amount = PhaseUnit{target}, effect.CoefficientPermille
 			c.useStep(step)
-			step.Handler(c)
+			if step.Action != nil {
+				c.runAction(step)
+			} else {
+				step.Handler(c)
+			}
 			if bonus := c.Amount - effect.CoefficientPermille; bonus != 0 {
 				effect.CoefficientPermille = c.Amount
 				modifiers = append(modifiers, step.ID)
@@ -381,9 +389,9 @@ func (sys *SkillSystem) eventContext(owner *unit, rule *SkillTrigger, skill Skil
 		SourceID: ctx.PassiveID, sources: sources, passive: report, core: core}
 }
 
-// useStep 切换到当前执行的效果行，参数、额外概率和技能编号随之更新。
+// useStep 切换到当前执行的效果行，步骤配置和技能编号随之更新。
 func (c *PhaseContext) useStep(step *SkillStep) {
-	c.Step, c.P, c.extraChance = step, step.Params, step.ExtraChancePermille
+	c.Step = step
 	if c.effect == nil {
 		c.ID = step.ID
 	}
@@ -391,18 +399,6 @@ func (c *PhaseContext) useStep(step *SkillStep) {
 
 // Sources 返回当前触发规则允许的来源技能。
 func (c *PhaseContext) Sources() []int32 { return c.sources }
-
-// modifiedTriggerEffect 逐目标判断前置强化条件，不改动原始配置或重复累计核心次数。
-func (c *PhaseContext) ApplyDamage(handler EffectResolver) {
-	if c.Step == nil || c.Step.DamageCoefficientPermille <= 0 {
-		return
-	}
-	kind := c.Step.ReportType
-	if kind == pb.EffectType_EFFECT_TYPE_UNSPECIFIED {
-		kind = pb.EffectType_EFFECT_TYPE_DAMAGE
-	}
-	c.ApplyWith(c.Step.TargetRule, EffectConfig{Kind: kind, CoefficientPermille: c.Step.DamageCoefficientPermille}, handler)
-}
 
 // ApplyStatus 按状态目标规则派发当前效果行已编译的状态。
 func (c *PhaseContext) ApplyStatus() {

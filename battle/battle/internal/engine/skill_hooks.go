@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	buffspec "github.com/gogu-x/gogs/battle/battle/internal/buff/spec"
 	"github.com/gogu-x/gogs/battle/battle/internal/skill"
 	pb "github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"slices"
@@ -112,80 +113,83 @@ func (c *PhaseContext) shorten(target PhaseUnit, skill string, duration int64) {
 }
 
 // chargeState 保存本单位的积攒进度，条件和效果直接引用技能的触发规则。
-type chargeState struct {
-	rule    *ChargeRule
-	match   func(skill.Context) bool
-	step    SkillStep
-	current int64
+// chargeBuff 持有单位身上的一个积攒触发型效果 Buff 实例及其满层触发配置。
+type chargeBuff struct {
+	inst  *buffspec.Instance
+	hook  buffspec.ChargeHook
+	match func(skill.Context) bool
+	step  SkillStep
 }
 
-// addCharge 补充核心积攒值，尚未满值时才进行额外概率判定，返回是否增加。
-func (s *SkillSystem) addCharge(core *chargeState, gain int64, extraChance int32) bool {
-	if gain <= 0 {
-		return false
+// mountChargeBuff 通过 buff 行为包为单位挂载一个积攒型自身 Buff 实例。
+func (u *unit) mountChargeBuff(rule *SkillTrigger, step SkillStep) {
+	cfg := &buffspec.Config{
+		ID:          step.ID,
+		Type:        buffspec.BuffCharge,
+		MaxStacks:   rule.Charge.Threshold,
+		StackPolicy: buffspec.StackConsumeOnFull,
+		Params:      map[buffspec.ParamKey]int64{buffspec.ParamGain: rule.Charge.Gain},
 	}
-	before := core.current
-	core.current = chargeAdd(before, core.rule.Threshold, gain, 1)
-	if !core.rule.Match(core.current) {
-		core.current += s.extraCount(extraChance)
+	if rule.Buff != nil {
+		copied := *rule.Buff
+		copied.MaxStacks = rule.Charge.Threshold
+		copied.Params = map[buffspec.ParamKey]int64{buffspec.ParamGain: rule.Charge.Gain}
+		cfg = &copied
 	}
-	return core.current > before
+	behavior := LookupBuff(cfg.Type)
+	hook, ok := behavior.(buffspec.ChargeHook)
+	if !ok {
+		return
+	}
+	inst, err := buffspec.NewInstance(cfg, behavior)
+	if err != nil {
+		return
+	}
+	u.buffs = append(u.buffs, chargeBuff{inst: inst, hook: hook, match: rule.Phase.Match, step: step})
 }
 
-// AddSkillCharge 按来源技能编号补充积攒，为产生实际增量的联动记录战报。
-func (c *PhaseContext) AddSkillCharge(id int32, gain int64, extraChance int32) {
-	for i := range c.Owner.u.cores {
-		core := &c.Owner.u.cores[i]
-		if core.step.ID == id {
-			if c.battle.addCharge(core, gain, extraChance) && c.passive != nil {
-				c.core.announce(c.passive.id)
-			}
-			return
-		}
-	}
-}
-
-// chargeCore 按效果类型查找当前持有者的积攒进度。
-func (c *PhaseContext) chargeCore(kind pb.EffectType) *chargeState {
-	for i := range c.Owner.u.cores {
-		core := &c.Owner.u.cores[i]
-		if core.step.Direct.Kind == kind {
-			return core
+// chargeBuffByID 按效果 Buff 编号查找持有者身上的积攒 Buff 实例。
+func (c *PhaseContext) chargeBuffByID(buffID int32) *chargeBuff {
+	for i := range c.Owner.u.buffs {
+		b := &c.Owner.u.buffs[i]
+		if b.inst.ID == buffID {
+			return b
 		}
 	}
 	return nil
 }
 
-// Charge 返回持有者指定核心的积攒值和上限，未携带时均为零。
-func (c *PhaseContext) Charge(kind pb.EffectType) (current, threshold int64) {
-	if core := c.chargeCore(kind); core != nil {
-		return core.current, core.rule.Threshold
+// BuffCharge 返回持有者指定效果 Buff 的当前积攒进度与阈值，未携带时均为零。
+func (c *PhaseContext) BuffCharge(buffID int32) (current, threshold int64) {
+	if b := c.chargeBuffByID(buffID); b != nil {
+		return b.hook.Progress(b.inst.State)
 	}
 	return 0, 0
 }
 
-// AddCharge 按效果类型补充积攒，满值后由下一次有效出手触发。
-func (c *PhaseContext) AddCharge(kind pb.EffectType, amount int64) {
-	if core := c.chargeCore(kind); core != nil {
-		c.battle.addCharge(core, amount, 0)
+// AddBuffCharge 按效果 Buff 编号补充积攒层数，产生实际增量且处于联动战报上下文时记录提示。
+func (c *PhaseContext) AddBuffCharge(buffID int32, gain int64, extraChance int32) {
+	if b := c.chargeBuffByID(buffID); b != nil {
+		if b.hook.AddExternal(b.inst.State, gain, extraChance, c.battle.extraCount) && c.passive != nil && c.core != nil {
+			c.core.announce(c.passive.id)
+		}
 	}
 }
 
-// applyCharges 在全部目标结算后按命中人数积攒，有存活目标时才消耗积攒值。
+// applyCharges 在全部目标结算后按命中人数推进所有积攒型 Buff 进度，满层且有存活目标时消耗并触发。
 func (s *SkillSystem) applyCharges(actor *unit, cfg SkillConfig, attack EventContext) {
-	if len(actor.cores) == 0 || !matchAttackEvent(attack, actor.eventUnit(), skill.RelationSelf) {
+	if len(actor.buffs) == 0 || !matchAttackEvent(attack, actor.eventUnit(), skill.RelationSelf) {
 		return
 	}
-	for i := range actor.cores {
+	for i := range actor.buffs {
 		if !actor.alive() {
 			return
 		}
-		core := &actor.cores[i]
-		core.current = chargeAdd(core.current, core.rule.Threshold, core.rule.Gain, attack.Hits)
-		if !core.rule.Match(core.current) {
+		b := &actor.buffs[i]
+		if !b.hook.AddHits(b.inst.State, attack.Hits) {
 			continue
 		}
-		rule := core.step.TargetRule
+		rule := b.step.TargetRule
 		if rule == pb.TargetRule_TARGET_RULE_UNSPECIFIED {
 			rule = pb.TargetRule_TARGET_RULE_ENEMY_ALL
 		}
@@ -193,32 +197,38 @@ func (s *SkillSystem) applyCharges(actor *unit, cfg SkillConfig, attack EventCon
 		if len(targets) == 0 {
 			continue
 		}
-		if core.match != nil {
+		if b.match != nil {
 			owner := PhaseUnit{actor}
-			if !core.match(&PhaseContext{battle: s.battle, Owner: owner, Actor: owner, Target: PhaseUnit{targets[0]}, Skill: &cfg, ID: core.step.ID}) {
+			if !b.match(&PhaseContext{battle: s.battle, Owner: owner, Actor: owner, Target: PhaseUnit{targets[0]}, Skill: &cfg, ID: b.step.ID}) {
 				continue
 			}
 		}
-		core.current = 0
-		s.triggerCharge(actor, cfg, core.step, targets)
+		b.hook.Consume(b.inst.State)
+		s.triggerCharge(actor, cfg, b.step, targets)
 	}
 }
 
-// triggerCharge 逐个目标执行积攒效果及前置修饰，所有目标结算后才通知联动。
+// triggerCharge 逐个目标执行积攒 Buff 效果及前置修饰，所有目标结算后才通知搭配联动。
 func (s *SkillSystem) triggerCharge(actor *unit, cfg SkillConfig, step SkillStep, targets []*unit) {
 	ctx := EventContext{Kind: skill.EventKindPassive, Source: actor.eventUnit(), SkillID: cfg.ID, PassiveID: step.ID}
 	core := &passiveReport{id: step.ID}
 	if step.ID > 0 {
 		ctx.PassiveCount = actor.triggerState().RecordPassive(step.ID, s.battle.elapsedMS)
 	}
-	for _, target := range targets {
-		if !target.alive() {
-			continue
+	if step.Action != nil {
+		c := &PhaseContext{battle: s.battle, Owner: PhaseUnit{actor}, Actor: PhaseUnit{actor}, Target: PhaseUnit{targets[0]}, ID: step.ID, Skill: &cfg, Event: ctx, core: core}
+		c.useStep(&step)
+		c.runAction(&step)
+	} else {
+		for _, target := range targets {
+			if !target.alive() {
+				continue
+			}
+			effect, modifiers := s.modifiedTriggerEffect(actor, target, cfg, *step.Direct, ctx)
+			current := step
+			current.Direct = &effect
+			s.executeSteps(actor, target, cfg, []SkillStep{current}, s.battle.setup.Strategies.Effects, effectSource{buffID: step.ID, passive: core, modifiers: modifiers})
 		}
-		effect, modifiers := s.modifiedTriggerEffect(actor, target, cfg, *step.Direct, ctx)
-		current := step
-		current.Direct = &effect
-		s.executeSteps(actor, target, cfg, []SkillStep{current}, s.battle.setup.Strategies.Effects, effectSource{charge: effect.Kind, passive: core, modifiers: modifiers})
 	}
 	if step.ID > 0 {
 		s.dispatchTrigger(pendingTrigger{context: ctx, skill: cfg, core: core})

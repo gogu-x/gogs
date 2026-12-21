@@ -63,11 +63,8 @@ func validStatusRef(p param.Args) bool {
 	return validReference(p) && skill.ValidControlStatus(pb.StatusType(p.Ref))
 }
 
-// validCoreRef 校验积攒核心类型。
-func validCoreRef(p param.Args) bool {
-	kind := pb.EffectType(p.Ref)
-	return validReference(p) && (kind == pb.EffectType_EFFECT_TYPE_ICE_BURST || kind == pb.EffectType_EFFECT_TYPE_THUNDER)
-}
+// validBuffRef 校验引用的效果 Buff 编号为正整数（支持任意积攒型自身 Buff）。
+func validBuffRef(p param.Args) bool { return validReference(p) }
 
 // validEventRef 校验死亡时允许查询的关联时机。
 func validEventRef(p param.Args) bool {
@@ -130,8 +127,8 @@ var registry = map[skill.ConditionType]definition{
 	skill.ConditionHasSource:     define(runtime.HasSource{}, validNoArgs, skill.EventBasicStatusHit),
 	skill.ConditionOtherCooldown: define(runtime.OtherCooldown{}, validNoArgs, skill.EventActiveCast),
 	skill.ConditionLinked:        define(runtime.Linked{}, validEventRef, skill.EventStatusOwnerDied),
-	skill.ConditionHasCore:       define(runtime.CoreCheck{}, validCoreRef, skill.EventAllyCoreTriggered),
-	skill.ConditionChargeRoom:    define(runtime.CoreCheck{RequireRoom: true}, validCoreRef, skill.EventAllyCoreTriggered),
+	skill.ConditionHasCore:       define(runtime.CoreCheck{}, validBuffRef, skill.EventAllyCoreTriggered),
+	skill.ConditionChargeRoom:    define(runtime.CoreCheck{RequireRoom: true}, validBuffRef, skill.EventAllyCoreTriggered),
 
 	// 窗口、保护期、配对与印记检测（condition/window）
 	skill.ConditionWindow:       define(window.Within{}, validNoArgs, skill.EventCoreFinished),

@@ -11,18 +11,16 @@ type PhaseUnit struct{ u *unit }
 
 // PhaseContext 只在一次同步结算内有效。联动共享本次计算值，冷却和计数各归持有者。
 type PhaseContext struct {
-	battle      *Battle
-	effect      *phaseEffect
-	extraChance int32
-	Owner       PhaseUnit    // 当前技能持有者。
-	Target      PhaseUnit    // 本次作用对象，联动可以重新选取。
-	Actor       PhaseUnit    // 产生事件的单位，如暴击或施法者。
-	ID          int32        // 当前处理器对应的技能编号。
-	P           []int64      // 已按等级调整的只读参数，顺序对应效果表 ParamKeys。
-	Step        *SkillStep   // 正在执行的效果行，核心联动读取其中的系数和状态。
-	Event       EventContext // 通用事件和核心联动的事件快照，同步阶段为零值。
-	Stage       PassiveStage // 同一被动需要在多个时点执行时区分阶段。
-	Applied     bool         // 仅需按结果消耗冷却的处理器写入。
+	battle  *Battle
+	effect  *phaseEffect
+	Owner   PhaseUnit    // 当前技能持有者。
+	Target  PhaseUnit    // 本次作用对象，联动可以重新选取。
+	Actor   PhaseUnit    // 产生事件的单位，如暴击或施法者。
+	ID      int32        // 当前处理器对应的技能编号。
+	Step    *SkillStep   // 正在执行的效果行，核心联动与通用动作读取其中的配置。
+	Event   EventContext // 通用事件和核心联动的事件快照，同步阶段为零值。
+	Stage   PassiveStage // 同一被动需要在多个时点执行时区分阶段。
+	Applied bool         // 仅需按结果消耗冷却的处理器写入。
 
 	Amount   int64 // 本次伤害、治疗或等待分支修正的数值。
 	Duration int64 // 本次效果或状态的持续毫秒数。
@@ -79,7 +77,7 @@ func (c *PhaseContext) Linked(event EventType) int32 {
 
 // Emit 在父效果的上下文中执行联动，共享本次结算值并恢复父技能身份与参数。
 func (c *PhaseContext) Emit(event EventType) int32 {
-	parent, id, source, p, step, sources, applied, chance := c.effect, c.ID, c.SourceID, c.P, c.Step, c.sources, c.Applied, c.extraChance
+	parent, id, source, step, sources, applied := c.effect, c.ID, c.SourceID, c.Step, c.sources, c.Applied
 	c.SourceID = id
 	var last int32
 	for _, binding := range c.Owner.u.phases.listeners[event] {
@@ -87,7 +85,7 @@ func (c *PhaseContext) Emit(event EventType) int32 {
 			last = binding.state.id
 		}
 	}
-	c.effect, c.ID, c.SourceID, c.P, c.Step, c.sources, c.Applied, c.extraChance = parent, id, source, p, step, sources, applied, chance
+	c.effect, c.ID, c.SourceID, c.Step, c.sources, c.Applied = parent, id, source, step, sources, applied
 	return last
 }
 
@@ -99,18 +97,14 @@ func (c *PhaseContext) invoke(binding *phaseBinding) bool {
 	binding.running = true
 	defer func() { binding.running = false }()
 	state, steps := binding.state, binding.rule.Steps
-	c.effect, c.ID, c.P, c.Step, c.sources, c.Applied, c.extraChance = state, state.id, nil, nil, binding.rule.Sources, false, 0
+	c.effect, c.ID, c.Step, c.sources, c.Applied = state, state.id, nil, binding.rule.Sources, false
 	handler := binding.rule.Phase
 	if !handler.Match(c) {
 		return false
 	}
 	for i := range steps {
 		c.useStep(&steps[i])
-		if steps[i].Action != nil {
-			c.runAction(&steps[i])
-			continue
-		}
-		steps[i].Handler(c)
+		c.runAction(&steps[i])
 	}
 	if c.Applied && handler.OnApplied != nil {
 		handler.OnApplied(c)
@@ -144,8 +138,8 @@ func (c *PhaseContext) Ready() bool { return c.Owner.Alive() && c.Now() >= c.eff
 // Has 判断当前持有者是否携带另一个阶段被动。
 func (c *PhaseContext) Has(id int32) bool { return c.Owner.u.phase(id) != nil }
 
-// Extra 按该被动成长概率判定额外目标数。
-func (c *PhaseContext) Extra() int64 { return c.battle.extraCount(c.extraChance) }
+// ExtraChance 按给定千分比概率判定额外目标数。
+func (c *PhaseContext) ExtraChance(permille int32) int64 { return c.battle.extraCount(permille) }
 
 // Solo 根据存活队友判断当前是否单人作战。
 func (c *PhaseContext) Solo() bool { return c.battle.isSolo(c.Owner.u) }
@@ -259,8 +253,12 @@ func (c *PhaseContext) actionTargets(step *SkillStep) []PhaseUnit {
 	return phaseUnits(c.battle.targets(c.Owner.u, step.TargetRule))
 }
 
-// runAction 对选出的每个目标执行通用效果，执行期间把当前目标切换为作用对象，结束后恢复。
+// runAction 对选出的每个目标执行通用效果，自选目标或上下文动作直接执行一次。
 func (c *PhaseContext) runAction(step *SkillStep) {
+	if ca, ok := step.Action.(skill.ContextAction); ok && ca.SelfTargeted() {
+		step.Action.Apply(c, toSkillUnit(c.Target))
+		return
+	}
 	origin := c.Target
 	for _, target := range c.actionTargets(step) {
 		c.Target = target
