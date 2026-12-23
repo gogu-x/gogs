@@ -78,6 +78,12 @@ func (a *BattleActor) join(ctx tree.Context, req *pb.StartBattleReq) {
 	} else if !original.GetAllowJoin() || req.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
 		reject()
 		return
+	} else if original.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM {
+		if req.GetRoomId() != original.GetRoomId() || req.GetRealmId() != original.GetRealmId() ||
+			req.GetRealmPointId() != original.GetRealmPointId() {
+			reject()
+			return
+		}
 	}
 	if m := a.member(uid); m != nil {
 		if source != m.Source {

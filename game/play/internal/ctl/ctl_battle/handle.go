@@ -9,10 +9,14 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/core"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_assets"
 	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
+	"github.com/gogu-x/gogs/game/play/internal/logic/multirealm"
 	"github.com/gogu-x/gogs/game/play/internal/logic/realm"
+	"github.com/gogu-x/gogs/game/play/internal/logic/room"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/pb/cspb/pb_battle"
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
+	"github.com/gogu-x/gogs/pb/cspb/pb_multirealm"
+	"github.com/gogu-x/gogs/pb/sspb"
 	"github.com/gogu-x/tree"
 	"github.com/gogu-x/tree/comm"
 	"github.com/gogu-x/tree/tlog"
@@ -34,6 +38,10 @@ func RegisterEvent(actor *core.PlayerActor) {
 
 // OnCreateBattle 按玩法组装权威战斗请求并提交给战斗客户端，结果异步回给当前会话。
 func OnCreateBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
+	if req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_MULTI_REALM || req.GetRoomId() != "" {
+		onCreateMultiRealmBattle(ctx, req)
+		return
+	}
 	uid := ctx.PlayerID()
 	build := combat.BuildTowerRequest
 	if req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_REALM || req.GetRealmId() != "" || req.GetRealmPointId() != 0 {
@@ -59,6 +67,66 @@ func OnCreateBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
 		tlog.Log.Error("[ctl_battle/OnCreateBattle] 战斗客户端不可用, pid=%v", uid)
 		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_BATTLE_UNAVAILABLE})
 	}
+}
+
+// onCreateMultiRealmBattle 先经跨服秘境房间仲裁点位开战或助战，再向 BattleClient 发起开放战斗创建或加入。
+func onCreateMultiRealmBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
+	uid := ctx.PlayerID()
+	engageCall, code := multirealm.BuildEngagePointCall(ctx.GetPlayer(), req)
+	if code != pb_common.ErrCode_OK {
+		tlog.Log.Error("[ctl_battle/onCreateMultiRealmBattle] 校验多人秘境开战请求失败, pid=%v code=%v", uid, code)
+		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: code})
+		return
+	}
+	actor := ctx.Actor
+	roomID := req.GetRoomId()
+	reply := ipb.SessionReply(uid, ctx.SessionGeneration())
+	if !ctx.CastCall(def.CrossClient, engageCall, func(cbTree tree.Context, value interface{}, err error) {
+		if err != nil {
+			reply(&pb_battle.StartBattleAck{Code: room.MapCallError(err)})
+			return
+		}
+		engageAck, ok := value.(*sspb.CrossEngageMultiRealmPointAck)
+		if !ok || engageAck == nil {
+			reply(&pb_battle.StartBattleAck{Code: pb_common.ErrCode_CROSS_UNAVAILABLE})
+			return
+		}
+		if engageAck.GetCode() != pb_common.ErrCode_OK {
+			reply(&pb_battle.StartBattleAck{Code: engageAck.GetCode()})
+			return
+		}
+		cbCtx := &core.Context{Actor: actor, TreeCtx: cbTree}
+		request, buildCode := multirealm.BuildBattleRequest(cbCtx.GetPlayer(), roomID, engageAck)
+		if buildCode != pb_common.ErrCode_OK {
+			abortMultiRealmEngage(cbCtx, uid, roomID, engageAck.GetPointId(), engageAck.GetActiveBattleId())
+			reply(&pb_battle.StartBattleAck{Code: buildCode})
+			return
+		}
+		submitted := cbCtx.CastCall(def.BattleClient, &battle.Begin{Request: request}, func(battleTree tree.Context, bVal interface{}, bErr error) {
+			ack := StartAck(bVal, bErr)
+			if ack.GetCode() != pb_common.ErrCode_OK {
+				tlog.Log.Error("[ctl_battle/onCreateMultiRealmBattle] 提交战斗失败, pid=%v room=%v point=%v code=%v err=%v",
+					uid, roomID, engageAck.GetPointId(), ack.GetCode(), bErr)
+				abortMultiRealmEngage(&core.Context{Actor: actor, TreeCtx: battleTree}, uid, roomID, engageAck.GetPointId(), engageAck.GetActiveBattleId())
+			}
+			_ = reply(ack)
+		})
+		if !submitted {
+			abortMultiRealmEngage(cbCtx, uid, roomID, engageAck.GetPointId(), engageAck.GetActiveBattleId())
+			reply(&pb_battle.StartBattleAck{Code: pb_common.ErrCode_BATTLE_UNAVAILABLE})
+		}
+	}) {
+		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_CROSS_UNAVAILABLE})
+	}
+}
+
+// abortMultiRealmEngage 在本地开战提交失败时异步通知跨服房间回滚点位占用。
+func abortMultiRealmEngage(ctx *core.Context, uid uint64, roomID string, pointID int32, battleID string) {
+	if ctx == nil || uid == 0 || roomID == "" || pointID <= 0 {
+		return
+	}
+	abortCall := multirealm.BuildAbortPointCall(uid, roomID, pointID, battleID)
+	ctx.CastCall(def.CrossClient, abortCall, func(tree.Context, interface{}, error) {})
 }
 
 // StartAck 把战斗客户端的创建结果转换为客户端回包，失败时只返回错误码。
@@ -120,6 +188,10 @@ func OnBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
 	}
 	tlog.Log.Info("[ctl_battle/OnBattleFinished] 收到玩家战斗结算, pid=%v battleID=%v type=%v outcome=%v units=%v checksum=%v",
 		uid, settlement.BattleID, settlement.BattleType, settlement.Outcome, len(settlement.Units), settlement.Checksum)
+	if settlement.BattleType == pb_battle.BattleType_BATTLE_TYPE_MULTI_REALM {
+		onMultiRealmBattleFinished(ctx, settlement)
+		return
+	}
 	if settlement.BattleType == pb_battle.BattleType_BATTLE_TYPE_REALM && settlement.Outcome == pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN {
 		ack := realm.Settle(ctx.GetPlayer(), settlement)
 		if ack == nil {
@@ -138,6 +210,55 @@ func OnBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
 	arg := comm.NewArg()
 	arg.Set("settlement", settlement)
 	ctx.Emit(core.BattleSettled, arg)
+}
+
+// onMultiRealmBattleFinished 将多人秘境终局同步至跨服房间（胜利推进揭雾并发奖，失败或平局释放点位锁）。
+func onMultiRealmBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
+	uid := ctx.PlayerID()
+	call, code := multirealm.BuildSettleBattleCall(uid, settlement)
+	if code != pb_common.ErrCode_OK {
+		ctx.CastPlayerMsg(uid, &pb_multirealm.MultiRealmBattleSettledNtf{
+			Code:     code,
+			RoomId:   settlement.RoomID,
+			RealmId:  settlement.RealmID,
+			PointId:  settlement.RealmPointID,
+			BattleId: settlement.BattleID,
+		})
+		return
+	}
+	actor := ctx.Actor
+	if !ctx.CastCall(def.CrossClient, call, func(cbTree tree.Context, value interface{}, err error) {
+		cbCtx := &core.Context{Actor: actor, TreeCtx: cbTree}
+		if err != nil {
+			cbCtx.CastPlayerMsg(uid, &pb_multirealm.MultiRealmBattleSettledNtf{
+				Code:     room.MapCallError(err),
+				RoomId:   settlement.RoomID,
+				RealmId:  settlement.RealmID,
+				PointId:  settlement.RealmPointID,
+				BattleId: settlement.BattleID,
+			})
+			return
+		}
+		ack, _ := value.(*sspb.CrossSettleMultiRealmBattleAck)
+		ntf, granted := multirealm.ApplyBattleSettlement(cbCtx.GetPlayer(), settlement, ack)
+		if granted {
+			ctl_assets.PushChanges(cbCtx)
+		}
+		cbCtx.CastPlayerMsg(uid, ntf)
+		if ntf.GetCode() == pb_common.ErrCode_OK && settlement.Outcome == pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN {
+			arg := comm.NewArg()
+			arg.Set("settlement", settlement)
+			cbCtx.Emit(core.BattleSettled, arg)
+		}
+	}) {
+		ctx.CastPlayerMsg(uid, &pb_multirealm.MultiRealmBattleSettledNtf{
+			Code:     pb_common.ErrCode_CROSS_UNAVAILABLE,
+			RoomId:   settlement.RoomID,
+			RealmId:  settlement.RealmID,
+			PointId:  settlement.RealmPointID,
+			BattleId: settlement.BattleID,
+		})
+	}
 }
 
 // OnBattleSettled 当前玩家作为进攻方获胜时触发战斗胜利任务，参数为战斗类型；测试战斗不计入。

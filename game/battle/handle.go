@@ -5,6 +5,7 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_common"
 
 	"github.com/gogu-x/gogs/def"
+	"github.com/gogu-x/gogs/game/cross"
 	gameevent "github.com/gogu-x/gogs/game/event"
 	"github.com/gogu-x/gogs/ipb"
 	"github.com/gogu-x/gogs/natsrpc"
@@ -95,14 +96,30 @@ func (c *Client) begin(ctx tree.Context, msg *Begin) {
 	}
 	id := request.GetJoinBattleId()
 	realm := request.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM
+	multiRealm := request.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM
 	if realm && (request.GetRealmId() == "" || request.GetRealmPointId() <= 0 || request.GetMonsterGroupConfigId() <= 0 ||
 		id != "" || request.GetAllowJoin() || len(request.GetInitialMembers()) > 0) {
+		ctx.Response(r.State, ErrInvalidRequest)
+		return
+	}
+	if multiRealm && (request.GetRoomId() == "" || request.GetRealmId() == "" || request.GetRealmPointId() <= 0 ||
+		request.GetMonsterGroupConfigId() <= 0 || len(request.GetInitialMembers()) > 0 ||
+		(id == "" && !request.GetAllowJoin()) || (id != "" && request.GetAllowJoin())) {
 		ctx.Response(r.State, ErrInvalidRequest)
 		return
 	}
 	if current := r.roomRequest; r.Status == Running && current.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
 		// 玩家重新登录后再次点同一怪物，仅请求本场快照。其他入口和普通加入请求不得复用这场战斗。
 		if !realm || current.GetRealmId() != request.GetRealmId() || current.GetRealmPointId() != request.GetRealmPointId() {
+			ctx.Response(r.State, ErrInProgress)
+			return
+		}
+		ctx.Response(r.State, c.resync(r))
+		return
+	}
+	if current := r.roomRequest; r.Status == Running && current.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM {
+		if !multiRealm || current.GetRoomId() != request.GetRoomId() ||
+			current.GetRealmId() != request.GetRealmId() || current.GetRealmPointId() != request.GetRealmPointId() {
 			ctx.Response(r.State, ErrInProgress)
 			return
 		}
@@ -153,7 +170,7 @@ func (c *Client) begin(ctx tree.Context, msg *Begin) {
 		m.NodeId = request.GetSourceNodeId()
 	}
 	r.roomRequest = nil
-	if realm || request.GetAllowJoin() || id != "" {
+	if realm || multiRealm || request.GetAllowJoin() || id != "" {
 		r.roomRequest = request
 	}
 	r.State = State{UID: uid, Status: Creating, Node: node, BattleID: id}
@@ -196,12 +213,74 @@ func (c *Client) created(ctx tree.Context, msg *pb.BattleCreatedNtf) {
 	}
 	r.snapshotFloor = msg.GetSnapshotSequence()
 	r.LastSequence = msg.GetSnapshotSequence()
+	firstBind := r.BattleID == "" && r.roomRequest.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM &&
+		r.roomRequest.GetRoomId() != "" && r.roomRequest.GetJoinBattleId() == ""
 	r.BattleID = msg.BattleId
 	r.Status = Running
+	if firstBind {
+		c.bindMultiRealmBattle(ctx, r.roomRequest, msg.BattleId)
+	}
 	if r.playback == nil && len(msg.GetControls()) == 0 {
 		r.playback = newPlaybackWindow()
 	}
 	c.push(ctx, msg.Uid, msg)
+}
+
+// bindMultiRealmBattle 将新创建的开放战斗编号异步回绑到跨服秘境房间点位，供同队成员中途助战。
+func (c *Client) bindMultiRealmBattle(ctx tree.Context, request *pb.StartBattleReq, battleID string) {
+	if request == nil || battleID == "" {
+		return
+	}
+	crossPID, ok := ctx.Lookup(def.CrossClient)
+	if !ok {
+		return
+	}
+	call := &cross.CallRoom{
+		RoomID:      request.GetRoomId(),
+		ActorPrefix: def.CrossRoomActorPrefix,
+		Message: &sspb.CrossBindMultiRealmBattleReq{
+			RoomId:   request.GetRoomId(),
+			PointId:  request.GetRealmPointId(),
+			BattleId: battleID,
+			Operator: &sspb.CrossPlayerEndpoint{
+				Uid:      request.GetUID(),
+				ServerId: uint32(c.gameServerID),
+				NodeId:   uint32(c.gameNodeID),
+			},
+		},
+	}
+	ctx.RequestCallback(crossPID, call, func(_ tree.Context, _ interface{}, err error) {
+		if err != nil && tlog.Log != nil {
+			tlog.Log.Warn("[battle/Client.bindMultiRealmBattle] 绑定多人秘境战斗编号失败, room=%v point=%v battle=%v err=%v",
+				request.GetRoomId(), request.GetRealmPointId(), battleID, err)
+		}
+	})
+}
+
+// abortMultiRealmBattle 在战斗创建或入场被拒时通知跨服秘境房间释放点位预占或参战计数。
+func (c *Client) abortMultiRealmBattle(ctx tree.Context, request *pb.StartBattleReq, battleID string) {
+	if request == nil || request.GetBattleType() != pb.BattleType_BATTLE_TYPE_MULTI_REALM || request.GetRoomId() == "" {
+		return
+	}
+	crossPID, ok := ctx.Lookup(def.CrossClient)
+	if !ok {
+		return
+	}
+	call := &cross.CallRoom{
+		RoomID:      request.GetRoomId(),
+		ActorPrefix: def.CrossRoomActorPrefix,
+		Message: &sspb.CrossAbortMultiRealmBattleReq{
+			RoomId:   request.GetRoomId(),
+			PointId:  request.GetRealmPointId(),
+			BattleId: battleID,
+			Operator: &sspb.CrossPlayerEndpoint{
+				Uid:      request.GetUID(),
+				ServerId: uint32(c.gameServerID),
+				NodeId:   uint32(c.gameNodeID),
+			},
+		},
+	}
+	ctx.RequestCallback(crossPID, call, func(tree.Context, interface{}, error) {})
 }
 
 // resync 用原始参战身份和战斗编号请求重发快照，避免覆盖权威开战数据。
@@ -314,6 +393,15 @@ func (c *Client) buildSettlement(msg *pb.BattleFinishedNtf, request *pb.StartBat
 		settlement.RealmPointID = request.GetRealmPointId()
 		settlement.RealmOwnerUID = request.GetUID()
 	}
+	if request.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM || msg.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM {
+		if request.GetBattleType() != msg.GetBattleType() || request.GetUID() != msg.GetUid() ||
+			request.GetRoomId() == "" || request.GetRealmId() == "" || request.GetRealmPointId() <= 0 {
+			return nil
+		}
+		settlement.RoomID = request.GetRoomId()
+		settlement.RealmID = request.GetRealmId()
+		settlement.RealmPointID = request.GetRealmPointId()
+	}
 	return settlement
 }
 
@@ -380,8 +468,10 @@ func (c *Client) admissionFailed(ctx tree.Context, msg *pb.BattleAdmissionFailed
 		return
 	}
 
+	prevReq := r.roomRequest
 	r.roomRequest = nil
 	r.State = State{UID: msg.GetUid(), Status: Idle}
+	c.abortMultiRealmBattle(ctx, prevReq, msg.GetBattleId())
 	c.push(ctx, msg.GetUid(), msg)
 }
 

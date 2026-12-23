@@ -47,8 +47,10 @@ type StartBattleReq struct {
 	// 加入指定开放战斗，由游戏服提供本人的权威角色。
 	JoinBattleId string `protobuf:"bytes,9,opt,name=join_battle_id,json=joinBattleId,proto3" json:"join_battle_id,omitempty"`
 	// 秘境入口与怪物点必须同时指定，由 Game 校验后选取怪物组。
-	RealmId       string `protobuf:"bytes,12,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
-	RealmPointId  int32  `protobuf:"varint,13,opt,name=realm_point_id,json=realmPointId,proto3" json:"realm_point_id,omitempty"`
+	RealmId      string `protobuf:"bytes,12,opt,name=realm_id,json=realmId,proto3" json:"realm_id,omitempty"`
+	RealmPointId int32  `protobuf:"varint,13,opt,name=realm_point_id,json=realmPointId,proto3" json:"realm_point_id,omitempty"`
+	// 多人秘境等房间制玩法关联的跨服房间编号。
+	RoomId        string `protobuf:"bytes,14,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -179,6 +181,13 @@ func (x *StartBattleReq) GetRealmPointId() int32 {
 		return x.RealmPointId
 	}
 	return 0
+}
+
+func (x *StartBattleReq) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
 }
 
 type GetRealmMapReq struct {
@@ -593,7 +602,7 @@ var File_cspb_battle_req_proto protoreflect.FileDescriptor
 
 const file_cspb_battle_req_proto_rawDesc = "" +
 	"\n" +
-	"\x15cspb/battle/req.proto\x1a\x18cspb/battle/struct.proto\"\xc2\x04\n" +
+	"\x15cspb/battle/req.proto\x1a\x18cspb/battle/struct.proto\"\xdb\x04\n" +
 	"\x0eStartBattleReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +
@@ -612,7 +621,8 @@ const file_cspb_battle_req_proto_rawDesc = "" +
 	"\x0finitial_members\x18\v \x03(\v2\x14.InitialBattleMemberR\x0einitialMembers\x12$\n" +
 	"\x0ejoin_battle_id\x18\t \x01(\tR\fjoinBattleId\x12\x19\n" +
 	"\brealm_id\x18\f \x01(\tR\arealmId\x12$\n" +
-	"\x0erealm_point_id\x18\r \x01(\x05R\frealmPointIdJ\x04\b\b\x10\tJ\x04\b\a\x10\bR\vinteractive\"\x93\x01\n" +
+	"\x0erealm_point_id\x18\r \x01(\x05R\frealmPointId\x12\x17\n" +
+	"\aroom_id\x18\x0e \x01(\tR\x06roomIdJ\x04\b\b\x10\tJ\x04\b\a\x10\bR\vinteractive\"\x93\x01\n" +
 	"\x0eGetRealmMapReq\x12\x10\n" +
 	"\x03uID\x18e \x01(\x04R\x03uID\x12\x1a\n" +
 	"\bserverID\x18f \x01(\rR\bserverID\x12\x1c\n" +

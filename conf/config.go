@@ -24,6 +24,11 @@ var (
 
 	BattleHost = "127.0.0.1"
 
+	// CrossBasePort 与 CrossHost 用于 Cross 服务发现登记地址（跨服业务消息通过 NATS）。
+	CrossBasePort = 11900
+
+	CrossHost = "127.0.0.1"
+
 	// LogLevel 日志级别
 	LogLevel = "debug"
 
@@ -106,6 +111,8 @@ func ConnectionFlags() []cli.Flag {
 		&cli.IntFlag{Name: "game-base-port", Usage: "game gRPC base port"},
 		&cli.IntFlag{Name: "battle-base-port", Usage: "battle service discovery base port"},
 		&cli.StringFlag{Name: "battle-host", Usage: "battle service discovery host"},
+		&cli.IntFlag{Name: "cross-base-port", Usage: "cross service discovery base port"},
+		&cli.StringFlag{Name: "cross-host", Usage: "cross service discovery host"},
 		&cli.StringFlag{Name: "battle-config", Usage: "battle engine JSON config"},
 		&cli.IntFlag{Name: "battle-retry-count", Usage: "battle result delivery attempts"},
 		&cli.IntFlag{Name: "battle-retry-delay-ms", Usage: "battle result retry delay in milliseconds"},
@@ -151,6 +158,12 @@ func LoadAndApply(c *cli.Command) error {
 	}
 	if c.IsSet("battle-host") {
 		BattleHost = c.String("battle-host")
+	}
+	if c.IsSet("cross-base-port") {
+		CrossBasePort = c.Int("cross-base-port")
+	}
+	if c.IsSet("cross-host") {
+		CrossHost = c.String("cross-host")
 	}
 	if c.IsSet("grpc-host") {
 		GrpcHost = c.String("grpc-host")
@@ -233,6 +246,11 @@ func GameAddr() string {
 
 func BattleAddr() string {
 	return fmt.Sprintf("%s:%d", BattleHost, BattleBasePort+NodeId)
+}
+
+// CrossAddr 返回注册到服务发现的跨服节点地址。
+func CrossAddr() string {
+	return fmt.Sprintf("%s:%d", CrossHost, CrossBasePort+NodeId)
 }
 
 func loadPFConfig(c *cli.Command) error {

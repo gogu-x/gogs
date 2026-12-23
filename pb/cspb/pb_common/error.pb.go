@@ -115,6 +115,20 @@ const (
 	ErrCode_TASK_NOT_COMPLETED ErrCode = -7002
 	// 任务奖励已领取
 	ErrCode_TASK_ALREADY_CLAIMED ErrCode = -7003
+	// 跨服服务不可用
+	ErrCode_CROSS_UNAVAILABLE ErrCode = -8001
+	// 跨服请求超时
+	ErrCode_CROSS_TIMEOUT ErrCode = -8002
+	// 跨服房间创建失败
+	ErrCode_CROSS_ROOM_CREATE_FAILED ErrCode = -8003
+	// 跨服房间不存在或已关闭
+	ErrCode_CROSS_ROOM_NOT_FOUND ErrCode = -8004
+	// 跨服房间人数已满
+	ErrCode_CROSS_ROOM_FULL ErrCode = -8005
+	// 跨服房间请求或当前阶段无效
+	ErrCode_INVALID_CROSS_REQUEST ErrCode = -8006
+	// 玩家已在房间内
+	ErrCode_ALREADY_IN_CROSS_ROOM ErrCode = -8007
 )
 
 // Enum value maps for ErrCode.
@@ -165,6 +179,13 @@ var (
 		-7001: "TASK_NOT_FOUND",
 		-7002: "TASK_NOT_COMPLETED",
 		-7003: "TASK_ALREADY_CLAIMED",
+		-8001: "CROSS_UNAVAILABLE",
+		-8002: "CROSS_TIMEOUT",
+		-8003: "CROSS_ROOM_CREATE_FAILED",
+		-8004: "CROSS_ROOM_NOT_FOUND",
+		-8005: "CROSS_ROOM_FULL",
+		-8006: "INVALID_CROSS_REQUEST",
+		-8007: "ALREADY_IN_CROSS_ROOM",
 	}
 	ErrCode_value = map[string]int32{
 		"OK":                          0,
@@ -212,6 +233,13 @@ var (
 		"TASK_NOT_FOUND":              -7001,
 		"TASK_NOT_COMPLETED":          -7002,
 		"TASK_ALREADY_CLAIMED":        -7003,
+		"CROSS_UNAVAILABLE":           -8001,
+		"CROSS_TIMEOUT":               -8002,
+		"CROSS_ROOM_CREATE_FAILED":    -8003,
+		"CROSS_ROOM_NOT_FOUND":        -8004,
+		"CROSS_ROOM_FULL":             -8005,
+		"INVALID_CROSS_REQUEST":       -8006,
+		"ALREADY_IN_CROSS_ROOM":       -8007,
 	}
 )
 
@@ -246,7 +274,7 @@ var File_cspb_common_error_proto protoreflect.FileDescriptor
 
 const file_cspb_common_error_proto_rawDesc = "" +
 	"\n" +
-	"\x17cspb/common/error.proto*\x8c\v\n" +
+	"\x17cspb/common/error.proto*\xf8\f\n" +
 	"\aErrCode\x12\x06\n" +
 	"\x02OK\x10\x00\x12\x14\n" +
 	"\aUNKNOWN\x10\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01\x12\x12\n" +
@@ -292,7 +320,14 @@ const file_cspb_common_error_proto_rawDesc = "" +
 	"\x1bACTV_REWARD_ALREADY_CLAIMED\x10\x89\xd1\xff\xff\xff\xff\xff\xff\xff\x01\x12\x1b\n" +
 	"\x0eTASK_NOT_FOUND\x10\xa7\xc9\xff\xff\xff\xff\xff\xff\xff\x01\x12\x1f\n" +
 	"\x12TASK_NOT_COMPLETED\x10\xa6\xc9\xff\xff\xff\xff\xff\xff\xff\x01\x12!\n" +
-	"\x14TASK_ALREADY_CLAIMED\x10\xa5\xc9\xff\xff\xff\xff\xff\xff\xff\x01B*Z(github.com/gogu-x/gogs/pb/cspb/pb_commonb\x06proto3"
+	"\x14TASK_ALREADY_CLAIMED\x10\xa5\xc9\xff\xff\xff\xff\xff\xff\xff\x01\x12\x1e\n" +
+	"\x11CROSS_UNAVAILABLE\x10\xbf\xc1\xff\xff\xff\xff\xff\xff\xff\x01\x12\x1a\n" +
+	"\rCROSS_TIMEOUT\x10\xbe\xc1\xff\xff\xff\xff\xff\xff\xff\x01\x12%\n" +
+	"\x18CROSS_ROOM_CREATE_FAILED\x10\xbd\xc1\xff\xff\xff\xff\xff\xff\xff\x01\x12!\n" +
+	"\x14CROSS_ROOM_NOT_FOUND\x10\xbc\xc1\xff\xff\xff\xff\xff\xff\xff\x01\x12\x1c\n" +
+	"\x0fCROSS_ROOM_FULL\x10\xbb\xc1\xff\xff\xff\xff\xff\xff\xff\x01\x12\"\n" +
+	"\x15INVALID_CROSS_REQUEST\x10\xba\xc1\xff\xff\xff\xff\xff\xff\xff\x01\x12\"\n" +
+	"\x15ALREADY_IN_CROSS_ROOM\x10\xb9\xc1\xff\xff\xff\xff\xff\xff\xff\x01B*Z(github.com/gogu-x/gogs/pb/cspb/pb_commonb\x06proto3"
 
 var (
 	file_cspb_common_error_proto_rawDescOnce sync.Once

@@ -13,7 +13,7 @@ RUN go mod download
 COPY . .
 COPY --from=gmt-web /web/dist/ ./gmt/web/dist/
 RUN GMT_REQUIRE_WEB=1 CGO_ENABLED=0 go test -mod=readonly ./gmt/web ./conf -run '^Test(EmbeddedConsole|GMTEnvironmentFile|GMTStartupFlags)$'
-RUN mkdir /out && CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/ ./battle ./game ./gate ./gmt
+RUN mkdir /out && CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/ ./battle ./cross ./game ./gate ./gmt
 
 FROM alpine:3.22
 WORKDIR /app

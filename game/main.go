@@ -12,6 +12,7 @@ import (
 	"github.com/gogu-x/gogs/game/actv"
 	"github.com/gogu-x/gogs/game/battle"
 	gamecmd "github.com/gogu-x/gogs/game/cmd"
+	"github.com/gogu-x/gogs/game/cross"
 	gameevent "github.com/gogu-x/gogs/game/event"
 	"github.com/gogu-x/gogs/game/gate"
 	"github.com/gogu-x/gogs/game/guild"
@@ -80,12 +81,13 @@ func main() {
 				natsrpc.NewNats(natsrpc.Game, conf.ServerID, conf.NodeId, conf.NatsURL),
 				platformrpc.NewActor(),
 				battle.New(nil, nil, conf.ServerID, conf.NodeId),
+				cross.New(nil, nil, conf.ServerID, conf.NodeId),
 				guild.NewGuild(),
 				actv.NewActv(),
 				gate.NewGate(),
 				gamecmd.New(),
 			)
-			gameevent.SendToActors(gameevent.NewServerOpened(), []string{def.Guild, def.ActorActv, def.BattleClient, def.GameGate})
+			gameevent.SendToActors(gameevent.NewServerOpened(), []string{def.Guild, def.ActorActv, def.BattleClient, def.CrossClient, def.GameGate})
 
 			quit := make(chan os.Signal, 1)
 			signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
@@ -94,7 +96,7 @@ func main() {
 
 			if err := gameevent.SendToActors(
 				gameevent.NewServerClosing(),
-				[]string{def.GameGate, def.BattleClient, def.Guild, def.ActorActv},
+				[]string{def.GameGate, def.BattleClient, def.CrossClient, def.Guild, def.ActorActv},
 			); err != nil {
 				tlog.Log.Error("[game/main] 关服事件处理失败, err=%v", err)
 			}

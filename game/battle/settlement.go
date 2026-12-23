@@ -29,6 +29,7 @@ type Settlement struct {
 	Participants []Participant
 	// 秘境归属只从 Game 保存的开战快照取得，禁止按结算时打开的地图猜测。
 	RealmOwnerUID uint64
+	RoomID        string
 	RealmID       string
 	RealmPointID  int32
 }

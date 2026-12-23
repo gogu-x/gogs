@@ -145,7 +145,7 @@ func isBossEncounter(request *pb.StartBattleReq) bool {
 	switch request.GetBattleType() {
 	case pb.BattleType_BATTLE_TYPE_BOSS:
 		return true
-	case pb.BattleType_BATTLE_TYPE_REALM:
+	case pb.BattleType_BATTLE_TYPE_REALM, pb.BattleType_BATTLE_TYPE_MULTI_REALM:
 		for _, realm := range glconf.GetAllRealmMapCfg() {
 			if realm.GetRealmID() != request.GetRealmId() {
 				continue
@@ -223,12 +223,13 @@ type modeRegistry map[pb.BattleType]modeRule
 func defaultModeRegistry() modeRegistry {
 	pve := pveRule{}
 	return modeRegistry{
-		pb.BattleType_BATTLE_TYPE_TOWER: pve,
-		pb.BattleType_BATTLE_TYPE_BOSS:  pve,
-		pb.BattleType_BATTLE_TYPE_STORY: pve,
-		pb.BattleType_BATTLE_TYPE_TEST:  pve,
-		pb.BattleType_BATTLE_TYPE_REALM: realmRule{},
-		pb.BattleType_BATTLE_TYPE_PVP:   pvpRule{},
+		pb.BattleType_BATTLE_TYPE_TOWER:       pve,
+		pb.BattleType_BATTLE_TYPE_BOSS:        pve,
+		pb.BattleType_BATTLE_TYPE_STORY:       pve,
+		pb.BattleType_BATTLE_TYPE_TEST:        pve,
+		pb.BattleType_BATTLE_TYPE_REALM:       realmRule{},
+		pb.BattleType_BATTLE_TYPE_MULTI_REALM: multiRealmRule{},
+		pb.BattleType_BATTLE_TYPE_PVP:         pvpRule{},
 	}
 }
 
@@ -240,6 +241,17 @@ func (realmRule) Resolve(request *pb.StartBattleReq) (battleScenario, error) {
 		request.GetMonsterGroupConfigId() <= 0 || len(request.GetAttackerRoles()) != 1 ||
 		request.GetAllowJoin() || request.GetJoinBattleId() != "" || len(request.GetInitialMembers()) != 0 {
 		return battleScenario{}, fmt.Errorf("realm requires one player and a private encounter at a valid map point")
+	}
+	return (pveRule{}).Resolve(request)
+}
+
+type multiRealmRule struct{}
+
+// Resolve 校验多人秘境关联的房间、秘境入口、点位编号与怪物组，允许同房队员中途加入助战。
+func (multiRealmRule) Resolve(request *pb.StartBattleReq) (battleScenario, error) {
+	if request.GetUID() == 0 || request.GetRoomId() == "" || request.GetRealmId() == "" ||
+		request.GetRealmPointId() <= 0 || request.GetMonsterGroupConfigId() <= 0 || len(request.GetAttackerRoles()) != 1 {
+		return battleScenario{}, fmt.Errorf("multi-realm requires room id, realm id, point id, monster group and one initiator role")
 	}
 	return (pveRule{}).Resolve(request)
 }
@@ -273,10 +285,10 @@ func (pvpRule) Resolve(request *pb.StartBattleReq) (battleScenario, error) {
 	return battleScenario{Attackers: request.GetAttackerRoles(), Defenders: request.GetDefenderRoles()}, nil
 }
 
-// supportsGuard 为爬塔、秘境和首领战的玩家开放基础防守动作。
+// supportsGuard 为爬塔、单人/多人秘境和首领战的玩家开放基础防守动作。
 func supportsGuard(battleType pb.BattleType) bool {
 	return battleType == pb.BattleType_BATTLE_TYPE_TOWER || battleType == pb.BattleType_BATTLE_TYPE_BOSS ||
-		battleType == pb.BattleType_BATTLE_TYPE_REALM
+		battleType == pb.BattleType_BATTLE_TYPE_REALM || battleType == pb.BattleType_BATTLE_TYPE_MULTI_REALM
 }
 
 // BuildEncounterRole 编译初始或增援玩家，并按本场玩法授予防守动作。

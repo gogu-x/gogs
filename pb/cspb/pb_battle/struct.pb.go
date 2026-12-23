@@ -40,6 +40,8 @@ const (
 	BattleType_BATTLE_TYPE_TEST BattleType = 5
 	// 秘境探索，胜负按入口和怪物点独立结算。
 	BattleType_BATTLE_TYPE_REALM BattleType = 6
+	// 多人秘境探索（单人直开与组队共斗共用，进度与点位归属当前房间）。
+	BattleType_BATTLE_TYPE_MULTI_REALM BattleType = 7
 )
 
 // Enum value maps for BattleType.
@@ -52,6 +54,7 @@ var (
 		4: "BATTLE_TYPE_STORY",
 		5: "BATTLE_TYPE_TEST",
 		6: "BATTLE_TYPE_REALM",
+		7: "BATTLE_TYPE_MULTI_REALM",
 	}
 	BattleType_value = map[string]int32{
 		"BATTLE_TYPE_UNSPECIFIED": 0,
@@ -61,6 +64,7 @@ var (
 		"BATTLE_TYPE_STORY":       4,
 		"BATTLE_TYPE_TEST":        5,
 		"BATTLE_TYPE_REALM":       6,
+		"BATTLE_TYPE_MULTI_REALM": 7,
 	}
 )
 
@@ -1940,7 +1944,7 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\x11SkillReadyMsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01J\x04\b\x04\x10\x05J\x04\b\x0f\x10\x10R\n" +
-	"ready_tickR\x12skill_wait_actions*\xaf\x01\n" +
+	"ready_tickR\x12skill_wait_actions*\xcc\x01\n" +
 	"\n" +
 	"BattleType\x12\x1b\n" +
 	"\x17BATTLE_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -1949,7 +1953,8 @@ const file_cspb_battle_struct_proto_rawDesc = "" +
 	"\x10BATTLE_TYPE_BOSS\x10\x03\x12\x15\n" +
 	"\x11BATTLE_TYPE_STORY\x10\x04\x12\x14\n" +
 	"\x10BATTLE_TYPE_TEST\x10\x05\x12\x15\n" +
-	"\x11BATTLE_TYPE_REALM\x10\x06*]\n" +
+	"\x11BATTLE_TYPE_REALM\x10\x06\x12\x1b\n" +
+	"\x17BATTLE_TYPE_MULTI_REALM\x10\a*]\n" +
 	"\n" +
 	"BattleTeam\x12\x1b\n" +
 	"\x17BATTLE_TEAM_UNSPECIFIED\x10\x00\x12\x18\n" +

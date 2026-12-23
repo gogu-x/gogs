@@ -10,7 +10,9 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_equipment"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_gm"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_guild"
+	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_multirealm"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_realm"
+	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_room"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_souljade"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_talent"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_task"
@@ -23,6 +25,8 @@ func InitRoutes(actor *core.PlayerActor) {
 	ctl_gm.Register(actor)
 	ctl_battle.Register(actor)
 	ctl_realm.Register(actor)
+	ctl_room.Register(actor)
+	ctl_multirealm.Register(actor)
 	ctl_equipment.Register(actor)
 	ctl_souljade.Register(actor)
 	ctl_talent.Register(actor)

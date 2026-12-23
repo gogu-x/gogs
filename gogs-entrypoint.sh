@@ -24,7 +24,7 @@ while [ "$remaining" -gt 0 ]; do
     esac
 done
 case "$service" in
-    game|battle|gate|gmt) ;;
-    *) echo "Expected --service-type game, battle, gate or gmt." >&2; exit 64 ;;
+    game|battle|cross|gate|gmt) ;;
+    *) echo "Expected --service-type game, battle, cross, gate or gmt." >&2; exit 64 ;;
 esac
 exec "/usr/local/bin/$service" "$@"
