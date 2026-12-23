@@ -56,14 +56,14 @@ func validCoord(x, y int32) bool {
 }
 
 // resolveMapLayout 从已加载的 RealmMapCfg 与 RealmPointCfg 解析指定秘境的布局及点位定义；
-// 若进程尚未加载任何配置表（例如纯消息路由单测），返回 nil 与 OK 以保持无库单测兼容。
+// 若进程未加载到有效秘境配置表，返回 CONFIG_UNAVAILABLE，避免静默创建无怪空地图。
 func resolveMapLayout(realmID string) (*realmLayoutSpec, pb_common.ErrCode) {
 	if realmID == "" {
 		return nil, pb_common.ErrCode_INVALID_CROSS_REQUEST
 	}
 	allMaps := glconf.GetAllRealmMapCfg()
 	if len(allMaps) == 0 {
-		return nil, pb_common.ErrCode_OK
+		return nil, pb_common.ErrCode_CONFIG_UNAVAILABLE
 	}
 	var cfg *glconf.RealmMapCfg
 	for _, row := range allMaps {

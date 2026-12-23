@@ -74,6 +74,7 @@ func testProfile(uid uint64, serverID, nodeID uint32, name string) *sspb.CrossMe
 
 // TestSoloAndTeamShareMultiRealmOnCross 验证单人直开（AutoStart）与多人组队在同一套跨服玩法与底层房间上的一致流程。
 func TestSoloAndTeamShareMultiRealmOnCross(t *testing.T) {
+	installMultiRealmConfigsForTest(t)
 	notifier := &captureNotifier{}
 	mgrPID := tree.SpawnOne(multirealm.NewWithOptions(multirealm.Options{
 		ServerID:    1,
@@ -221,6 +222,7 @@ func TestSoloAndTeamShareMultiRealmOnCross(t *testing.T) {
 
 // TestGameplaySingleServerJoinPolicy 验证玩法通过 ValidateJoin 钩子即可自主限制单服组队，无需改动底层 cross/room。
 func TestGameplaySingleServerJoinPolicy(t *testing.T) {
+	installMultiRealmConfigsForTest(t)
 	mgrPID := tree.SpawnOne(multirealm.NewWithOptions(multirealm.Options{
 		ServerID:         1,
 		NodeID:           1,

@@ -61,6 +61,11 @@ func main() {
 				tlog.Log.Error("load confs error: %v", err)
 				return err
 			}
+			if len(glconf.GetAllRealmMapCfg()) == 0 || len(glconf.GetAllRealmPointCfg()) == 0 {
+				err := fmt.Errorf("cross: 配置库 %s (%s) 中 RealmMapCfg/RealmPointCfg 为空，请确认 --gconf-db 参数与 game/battle 一致（如 gs_conf_g1_dev）", conf.GconfDb, conf.GconfDbUri)
+				tlog.Log.Error("[cross/main] %v", err)
+				return err
+			}
 
 			// 顶层按具体玩法命名并挂载管理 Actor，底层房间能力由各玩法内部通过 cross/room 复用。
 			gameplayActors := []string{
