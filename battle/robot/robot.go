@@ -58,9 +58,18 @@ func (r *RobotActor) AddUnit(control *pb.BattleControl, position int32,
 	heap.Push(&r.queue, unit)
 }
 
-// UnitRemoved 通知调度器清理已死亡单位。
+// UnitRemoved 通知调度器清理已死亡或已交还给真人的单位。
 type UnitRemoved struct {
-	UnitID string // 死亡单位的战斗实例编号。
+	UnitID string // 单位的战斗实例编号。
+}
+
+// UnitAdded 在运行期将单个断线超时单位动态加入托管，并从其最新输入序号续接出招。
+type UnitAdded struct {
+	Control    *pb.BattleControl // 被托管单位当前的权威控制快照（含最新输入序号与技能冷却）。
+	Position   int32             // 单位站位编号，用于同毫秒出招排序。
+	FirstDelay int64             // 托管后首次决策的战斗经过毫秒时刻。
+	Policy     Policy            // 托管出招策略函数，为空时回退默认技能循环策略。
+	Rules      []strategy.Rule   // 可选的条件施法规则列表。
 }
 
 // ConfiguredRotation 为每个机器人保存独立的循环位置。拒绝时尝试普攻，

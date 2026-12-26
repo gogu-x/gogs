@@ -44,8 +44,14 @@ const (
 	// CrossMultiRealm 是独立 Cross 进程内的多人秘境玩法管理 Actor（同时承载单人与组队模式）。
 	CrossMultiRealm = "CROSS_MULTIREALM"
 
+	// CrossLadder 是独立 Cross 进程内的天梯赛玩法管理 Actor（支持 1v1 及未来 3v3/5v5 扩展）。
+	CrossLadder = "CROSS_LADDER"
+
 	// PlayKeyMultiRealm 是多人秘境玩法在底层房间上的归属标识，防止跨玩法串房加入。
 	PlayKeyMultiRealm = "multirealm"
+
+	// PlayKeyLadder 是天梯赛玩法标识（供未来 3v3/5v5 预组队房间复用 cross/room 时隔离）。
+	PlayKeyLadder = "ladder"
 
 	// CrossRoomActorPrefix 是运行期底层每个玩法房间实例 Actor 注册名的前缀。
 	CrossRoomActorPrefix = "CROSS_ROOM_ACTOR_"

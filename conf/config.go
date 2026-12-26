@@ -29,6 +29,9 @@ var (
 
 	CrossHost = "127.0.0.1"
 
+	// LadderSingleServerOnly 控制天梯赛是否仅在本服内匹配和打榜（false 为跨服共享，true 为单服隔离）。
+	LadderSingleServerOnly = false
+
 	// LogLevel 日志级别
 	LogLevel = "debug"
 
@@ -113,6 +116,7 @@ func ConnectionFlags() []cli.Flag {
 		&cli.StringFlag{Name: "battle-host", Usage: "battle service discovery host"},
 		&cli.IntFlag{Name: "cross-base-port", Usage: "cross service discovery base port"},
 		&cli.StringFlag{Name: "cross-host", Usage: "cross service discovery host"},
+		&cli.BoolFlag{Name: "ladder-single-server", Usage: "restrict ladder matchmaking and rankings to same game server"},
 		&cli.StringFlag{Name: "battle-config", Usage: "battle engine JSON config"},
 		&cli.IntFlag{Name: "battle-retry-count", Usage: "battle result delivery attempts"},
 		&cli.IntFlag{Name: "battle-retry-delay-ms", Usage: "battle result retry delay in milliseconds"},
@@ -164,6 +168,9 @@ func LoadAndApply(c *cli.Command) error {
 	}
 	if c.IsSet("cross-host") {
 		CrossHost = c.String("cross-host")
+	}
+	if c.IsSet("ladder-single-server") {
+		LadderSingleServerOnly = c.Bool("ladder-single-server")
 	}
 	if c.IsSet("grpc-host") {
 		GrpcHost = c.String("grpc-host")

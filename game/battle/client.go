@@ -71,10 +71,12 @@ type State struct {
 
 type record struct {
 	State
-	roomRequest   *pb.StartBattleReq // 共享战斗或秘境的权威开战快照，用于重同步及秘境结算。
-	snapshotFloor uint64
-	seen          map[uint64]struct{}
-	playback      *playbackWindow // 服务端维护的演出准入窗口，不依赖客户端完成上报。
+	roomRequest    *pb.StartBattleReq   // 共享战斗、秘境或 PVP 的权威开战/重同步快照。
+	ladderMatchID  string               // 天梯 PVP 对局编号，供终局回调 Cross 幂等结算。
+	pendingCreated *pb.BattleCreatedNtf // Cross 预登记前抢先到达的 PVP 开场快照缓存，消除跨进程乱序竞态。
+	snapshotFloor  uint64
+	seen           map[uint64]struct{}
+	playback       *playbackWindow // 服务端维护的演出准入窗口，不依赖客户端完成上报。
 }
 
 type completionKey struct {

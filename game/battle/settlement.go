@@ -32,6 +32,10 @@ type Settlement struct {
 	RoomID        string
 	RealmID       string
 	RealmPointID  int32
+	// 天梯赛 PVP 对局关联编号及结算统计。
+	LadderMatchID string // 关联的跨服天梯对局编号（非天梯对局为空）。
+	ElapsedMs     int64  // 本场战斗总耗时（毫秒）。
+	TotalActions  uint64 // 本场战斗总行动次数（交锋录展示用）。
 }
 
 // IsParticipant 判断结算记录中的参战玩家是否包含指定玩家。

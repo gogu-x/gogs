@@ -83,8 +83,47 @@ func (c *Compiler) Compile(battleID string, seed uint64, request *pb.StartBattle
 	if battleRule == nil {
 		return Setup{}, fmt.Errorf("battle rule config not found: battle_type=%d", battleType)
 	}
-	units := make([]UnitConfig, 0, len(scenario.Attackers)+len(scenario.Defenders)+4)
+	units := make([]UnitConfig, 0, len(scenario.Attackers)+len(scenario.Defenders)+len(scenario.PVPMembers)+4)
 	attackerPositions := make(map[int32]struct{}, len(scenario.Attackers))
+	opponentPositions := make(map[int32]struct{})
+	if len(scenario.PVPMembers) > 0 {
+		for _, member := range scenario.PVPMembers {
+			team := member.GetTeam()
+			if team == pb.BattleTeam_BATTLE_TEAM_UNSPECIFIED {
+				team = pb.BattleTeam_BATTLE_TEAM_ATTACKER
+			}
+			positions := attackerPositions
+			if team == pb.BattleTeam_BATTLE_TEAM_DEFENDER {
+				positions = opponentPositions
+			}
+			if monsterID := member.GetMonsterConfigId(); monsterID > 0 {
+				pos := nextAvailablePosition(positions, 1)
+				unit, err := c.buildMonsterUnit(monsterID, pos, battleType)
+				if err != nil {
+					return Setup{}, err
+				}
+				if err := configureMonsterAI(monsterID, &unit); err != nil {
+					return Setup{}, err
+				}
+				unit.Team = team
+				unit.OwnerUID = 0
+				unit.InstanceID = fmt.Sprintf("bot-%d-%d-%d", int32(team), pos, monsterID)
+				positions[pos] = struct{}{}
+				units = append(units, unit)
+				continue
+			}
+			unit, err := c.buildRoleUnit(member.GetRole(), team)
+			if err != nil {
+				return Setup{}, err
+			}
+			unit.OwnerUID = member.GetUid()
+			unit.InstanceID = fmt.Sprintf("player-%d-%s", member.GetUid(), unit.InstanceID)
+			unit.GuardEnabled = supportsGuard(battleType)
+			unit.Position = nextAvailablePosition(positions, unit.Position)
+			positions[unit.Position] = struct{}{}
+			units = append(units, unit)
+		}
+	}
 	for _, role := range scenario.Attackers {
 		unit, err := c.BuildEncounterRole(role, battleType)
 		if err != nil {
@@ -97,7 +136,6 @@ func (c *Compiler) Compile(battleID string, seed uint64, request *pb.StartBattle
 		units = append(units, unit)
 	}
 
-	opponentPositions := make(map[int32]struct{})
 	if scenario.MonsterGroupConfigID != 0 {
 		boss := isBossEncounter(request)
 		members, err := glconf.GetBattleMonsterMembers(scenario.MonsterGroupConfigID)
@@ -205,10 +243,26 @@ func CalculateRoleAttributes(role *pb.Role) (RoleAttributes, error) {
 	return defaultCompiler.CalculateRoleAttributes(role)
 }
 
+// nextAvailablePosition 在多人 PVP 中为同阵营角色顺延分配不冲突的站位编号。
+func nextAvailablePosition(positions map[int32]struct{}, desired int32) int32 {
+	pos := desired
+	if pos <= 0 {
+		pos = 1
+	}
+	for {
+		if _, exists := positions[pos]; !exists {
+			return pos
+		}
+		pos++
+	}
+}
+
+// battleScenario 描述校验并归一后的单场战斗参战双方阵容及怪物组输入。
 type battleScenario struct {
-	Attackers            []*pb.Role
-	Defenders            []*pb.Role
-	MonsterGroupConfigID int32
+	Attackers            []*pb.Role                // 进攻方角色快照列表（PVE 或旧单人 PVP）。
+	Defenders            []*pb.Role                // 防守方角色快照列表（旧单人 PVP）。
+	PVPMembers           []*pb.InitialBattleMember // NvN 真人 PVP 的双阵营权威成员列表。
+	MonsterGroupConfigID int32                     // PVE 怪物组配置编号，PVP 为 0。
 }
 
 // modeRule validates the raw create request and reduces it to the participants
@@ -272,15 +326,58 @@ func (pveRule) Resolve(request *pb.StartBattleReq) (battleScenario, error) {
 	return battleScenario{Attackers: request.GetAttackerRoles(), MonsterGroupConfigID: request.GetMonsterGroupConfigId()}, nil
 }
 
+const maxPVPTeamSize = 5
+
 type pvpRule struct{}
 
-// Resolve 校验对战双方的角色并解析玩家对战场景。
+// Resolve 校验玩家对战双方阵容：支持经 InitialMembers 传入的 1v1/3v3/5v5 跨服真人及怪物表补位机器人，也兼容旧的单对单 Roles 用例。
 func (pvpRule) Resolve(request *pb.StartBattleReq) (battleScenario, error) {
-	if len(request.GetAttackerRoles()) != 1 || len(request.GetDefenderRoles()) != 1 {
-		return battleScenario{}, fmt.Errorf("pvp requires exactly one attacker role and one defender role")
-	}
 	if request.GetMonsterGroupConfigId() != 0 {
 		return battleScenario{}, fmt.Errorf("pvp forbids monster group config id")
+	}
+	if members := request.GetInitialMembers(); len(members) > 0 {
+		if len(request.GetAttackerRoles()) != 0 || len(request.GetDefenderRoles()) != 0 {
+			return battleScenario{}, fmt.Errorf("pvp with initial_members forbids attacker_roles and defender_roles")
+		}
+		seenUID := make(map[uint64]bool, len(members))
+		var attackers, defenders, humans int
+		for _, m := range members {
+			if m == nil {
+				return battleScenario{}, fmt.Errorf("pvp initial member is nil")
+			}
+			if m.GetMonsterConfigId() > 0 {
+				if m.GetUid() != 0 || m.GetRole() != nil {
+					return battleScenario{}, fmt.Errorf("pvp bot member must not carry uid or role")
+				}
+			} else {
+				if m.GetUid() == 0 || m.GetRole() == nil || m.GetServerId() == 0 || m.GetNodeId() == 0 {
+					return battleScenario{}, fmt.Errorf("pvp initial member requires uid, role, server_id and node_id")
+				}
+				if seenUID[m.GetUid()] {
+					return battleScenario{}, fmt.Errorf("pvp duplicate member uid=%d", m.GetUid())
+				}
+				seenUID[m.GetUid()] = true
+				humans++
+			}
+			switch m.GetTeam() {
+			case pb.BattleTeam_BATTLE_TEAM_UNSPECIFIED, pb.BattleTeam_BATTLE_TEAM_ATTACKER:
+				attackers++
+			case pb.BattleTeam_BATTLE_TEAM_DEFENDER:
+				defenders++
+			default:
+				return battleScenario{}, fmt.Errorf("pvp invalid member team=%d", m.GetTeam())
+			}
+		}
+		if humans == 0 {
+			return battleScenario{}, fmt.Errorf("pvp requires at least one human player")
+		}
+		if attackers == 0 || defenders == 0 || attackers > maxPVPTeamSize || defenders > maxPVPTeamSize {
+			return battleScenario{}, fmt.Errorf("pvp requires 1..%d members per team, got %d vs %d", maxPVPTeamSize, attackers, defenders)
+		}
+		return battleScenario{PVPMembers: members}, nil
+	}
+	if len(request.GetAttackerRoles()) != 1 || len(request.GetDefenderRoles()) != 1 {
+		return battleScenario{}, fmt.Errorf("pvp requires exactly one attacker role and one defender role")
 	}
 	return battleScenario{Attackers: request.GetAttackerRoles(), Defenders: request.GetDefenderRoles()}, nil
 }

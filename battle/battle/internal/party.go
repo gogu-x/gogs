@@ -11,11 +11,12 @@ import (
 	"github.com/gogu-x/tree/tlog"
 )
 
-// Member 保存玩家的回投节点和可操作单位，战报重投也按此名单分发。
+// Member 保存玩家的回投节点、所属阵营和可操作单位，战报重投也按此名单分发。
 type Member struct {
-	UID     uint64   // 玩家编号。
-	Source  Source   // 归属 Game 节点。
-	UnitIDs []string // 本场可控的单位实例编号。
+	UID     uint64        // 玩家编号。
+	Source  Source        // 归属 Game 节点。
+	Team    pb.BattleTeam // 所属阵营（PVE 为进攻方，PVP 可为进攻或防守方）。
+	UnitIDs []string      // 本场可控的单位实例编号。
 }
 
 // member 按玩家编号查找参战成员。
@@ -28,11 +29,38 @@ func (a *BattleActor) member(uid uint64) *Member {
 	return nil
 }
 
+// isPVPRoster 报告本场是否是以 InitialMembers 传入双阵营真人名单的 NvN PVP 对局。
+func (a *BattleActor) isPVPRoster() bool {
+	return a.p.Request.GetBattleType() == pb.BattleType_BATTLE_TYPE_PVP &&
+		len(a.p.Request.GetInitialMembers()) > 0
+}
+
 // initMembers 根据创建请求登记参战成员和可控制单位。
 func (a *BattleActor) initMembers() {
 	a.offers = make(map[string][]*pb.BattleGrant)
 	a.roles = make(map[string]*pb.Role)
-	member := Member{UID: a.p.UID, Source: a.p.Source}
+	if a.isPVPRoster() {
+		a.members = make([]Member, 0, len(a.p.Request.GetInitialMembers()))
+		for _, m := range a.p.Request.GetInitialMembers() {
+			if m == nil || m.GetMonsterConfigId() > 0 || m.GetUid() == 0 || m.GetRole() == nil {
+				continue
+			}
+			team := m.GetTeam()
+			if team == pb.BattleTeam_BATTLE_TEAM_UNSPECIFIED {
+				team = pb.BattleTeam_BATTLE_TEAM_ATTACKER
+			}
+			unitID := fmt.Sprintf("player-%d-%s", m.GetUid(), m.GetRole().GetRoleId())
+			a.roles[unitID] = proto.Clone(m.GetRole()).(*pb.Role)
+			a.members = append(a.members, Member{
+				UID:     m.GetUid(),
+				Source:  Source{ServerID: int(m.GetServerId()), NodeID: int(m.GetNodeId())},
+				Team:    team,
+				UnitIDs: []string{unitID},
+			})
+		}
+		return
+	}
+	member := Member{UID: a.p.UID, Source: a.p.Source, Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER}
 	for _, role := range a.p.Request.GetAttackerRoles() {
 		a.roles[role.GetRoleId()] = proto.Clone(role).(*pb.Role)
 		member.UnitIDs = append(member.UnitIDs, role.GetRoleId())
@@ -48,10 +76,18 @@ func (a *BattleActor) notifyAdmissionFailure(source Source, uid uint64, code com
 	}
 }
 
-// failCreation 通知全部初始成员释放本次创建状态。
+// failCreation 通知全部初始成员释放本次创建状态（按 UID 去重）。
 func (a *BattleActor) failCreation() {
-	a.notifyAdmissionFailure(a.p.Source, a.p.UID, common.ErrCode_BATTLE_CREATE_FAILED)
+	notified := make(map[uint64]bool)
+	if a.p.UID != 0 {
+		notified[a.p.UID] = true
+		a.notifyAdmissionFailure(a.p.Source, a.p.UID, common.ErrCode_BATTLE_CREATE_FAILED)
+	}
 	for _, m := range a.p.Request.GetInitialMembers() {
+		if m == nil || m.GetUid() == 0 || notified[m.GetUid()] {
+			continue
+		}
+		notified[m.GetUid()] = true
 		a.notifyAdmissionFailure(Source{ServerID: int(m.GetServerId()), NodeID: int(m.GetNodeId())}, m.GetUid(), common.ErrCode_BATTLE_CREATE_FAILED)
 	}
 }
@@ -66,6 +102,18 @@ func (a *BattleActor) join(ctx tree.Context, req *pb.StartBattleReq) {
 		return
 	}
 	original := a.p.Request
+	if original.GetBattleType() == pb.BattleType_BATTLE_TYPE_PVP {
+		// PVP 只允许既有参战成员（来自其归属 Game 节点）请求权威快照重同步，绝不新增参战者。
+		m := a.member(uid)
+		if m == nil || source != m.Source {
+			reject()
+			return
+		}
+		if a.advanceLive(ctx) {
+			a.sendSnapshot(*m, true)
+		}
+		return
+	}
 	if original.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
 		// 私有秘境仅接受原玩家、原节点和原怪物点的快照同步，绝不新增参战成员。
 		if uid != a.p.UID || source != a.p.Source || req.GetBattleType() != original.GetBattleType() ||
@@ -175,6 +223,6 @@ func (a *BattleActor) addMember(m *pb.InitialBattleMember, started bool) error {
 		return err
 	}
 	a.roles[config.InstanceID] = proto.Clone(m.GetRole()).(*pb.Role)
-	a.members = append(a.members, Member{UID: uid, Source: Source{ServerID: int(m.GetServerId()), NodeID: int(m.GetNodeId())}, UnitIDs: []string{config.InstanceID}})
+	a.members = append(a.members, Member{UID: uid, Source: Source{ServerID: int(m.GetServerId()), NodeID: int(m.GetNodeId())}, Team: pb.BattleTeam_BATTLE_TEAM_ATTACKER, UnitIDs: []string{config.InstanceID}})
 	return nil
 }

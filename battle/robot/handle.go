@@ -10,7 +10,39 @@ import (
 func (r *RobotActor) registerMessages() {
 	tree.RegisterFunc(&r.router, (*pb.BattleInputAck)(nil), r.onInputAck)
 	tree.RegisterFunc(&r.router, (*DecisionView)(nil), r.onDecisionView)
+	tree.RegisterFunc(&r.router, (*UnitAdded)(nil), r.onUnitAdded)
 	tree.RegisterFunc(&r.router, (*UnitRemoved)(nil), r.onUnitRemoved)
+}
+
+// onUnitAdded 动态托管一个断线玩家单位，从其当前 LastInputSequence 续接出招。
+func (r *RobotActor) onUnitAdded(_ tree.Context, msg *UnitAdded) {
+	if msg == nil || msg.Control == nil || msg.Control.GetUnitId() == "" {
+		return
+	}
+	id := msg.Control.GetUnitId()
+	if prev := r.units[id]; prev != nil {
+		if prev.index >= 0 {
+			heap.Remove(&r.queue, prev.index)
+		}
+		delete(r.units, id)
+	}
+	policy := msg.Policy
+	if policy == nil {
+		policy = ConfiguredRotation(nil)
+	}
+	due := max(msg.FirstDelay, msg.Control.GetNextReadyMs())
+	unit := &unitAI{
+		rules:    msg.Rules,
+		control:  msg.Control,
+		position: msg.Position,
+		policy:   policy,
+		due:      due,
+		sequence: msg.Control.GetLastInputSequence(),
+		index:    -1,
+	}
+	r.units[id] = unit
+	heap.Push(&r.queue, unit)
+	r.arm()
 }
 
 // onInputAck 只接受当前等待的回执，并将对应单位排入下一次决策。

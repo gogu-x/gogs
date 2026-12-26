@@ -9,6 +9,7 @@ import (
 	"github.com/gogu-x/gogs/game/play/internal/core"
 	"github.com/gogu-x/gogs/game/play/internal/ctl/ctl_assets"
 	"github.com/gogu-x/gogs/game/play/internal/logic/combat"
+	"github.com/gogu-x/gogs/game/play/internal/logic/ladder"
 	"github.com/gogu-x/gogs/game/play/internal/logic/multirealm"
 	"github.com/gogu-x/gogs/game/play/internal/logic/realm"
 	"github.com/gogu-x/gogs/game/play/internal/logic/room"
@@ -27,6 +28,7 @@ func Register(actor *core.PlayerActor) {
 	core.RegisterPlayerMsg(actor, (*pb_battle.StartBattleReq)(nil), OnCreateBattle)
 	core.RegisterPlayerMsg(actor, (*pb_battle.BattleInputReq)(nil), OnBattleInput)
 	core.RegisterPlayerMsg(actor, (*pb_battle.ClaimBattleGrantReq)(nil), OnClaimBattleGrant)
+	core.RegisterPlayerMsg(actor, (*pb_battle.SurrenderBattleReq)(nil), OnSurrenderBattle)
 	core.RegisterPlayerMsg(actor, (*pb_common.GetRoleCombatStatsReq)(nil), OnGetRoleCombatStats)
 	core.RegisterSysMsg(actor, (*battle.Settlement)(nil), OnBattleFinished)
 }
@@ -40,6 +42,10 @@ func RegisterEvent(actor *core.PlayerActor) {
 func OnCreateBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
 	if req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_MULTI_REALM || req.GetRoomId() != "" {
 		onCreateMultiRealmBattle(ctx, req)
+		return
+	}
+	if req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_PVP {
+		onResyncPVPBattle(ctx, req)
 		return
 	}
 	uid := ctx.PlayerID()
@@ -65,6 +71,26 @@ func OnCreateBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
 	})
 	if !ok {
 		tlog.Log.Error("[ctl_battle/OnCreateBattle] 战斗客户端不可用, pid=%v", uid)
+		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_BATTLE_UNAVAILABLE})
+	}
+}
+
+// onResyncPVPBattle 仅允许已由 Cross 预登记的 PVP 参战者按 battle_id 主动拉取最新战斗快照，禁止客户端私自创建 PVP 战斗。
+func onResyncPVPBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
+	uid := ctx.PlayerID()
+	if req == nil || req.GetJoinBattleId() == "" {
+		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_INVALID_BATTLE_REQUEST})
+		return
+	}
+	syncReq := &pb_battle.StartBattleReq{
+		UID:          uid,
+		BattleType:   pb_battle.BattleType_BATTLE_TYPE_PVP,
+		JoinBattleId: req.GetJoinBattleId(),
+	}
+	reply := ipb.SessionReply(uid, ctx.SessionGeneration())
+	if !ctx.CastCall(def.BattleClient, &battle.Begin{Request: syncReq}, func(_ tree.Context, value interface{}, err error) {
+		_ = reply(StartAck(value, err))
+	}) {
 		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_BATTLE_UNAVAILABLE})
 	}
 }
@@ -167,6 +193,16 @@ func OnClaimBattleGrant(ctx *core.Context, req *pb_battle.ClaimBattleGrantReq) {
 	}
 }
 
+// OnSurrenderBattle 以当前登录玩家身份转交主动认输请求至战斗客户端。
+func OnSurrenderBattle(ctx *core.Context, req *pb_battle.SurrenderBattleReq) {
+	uid := ctx.PlayerID()
+	req.UID = uid
+	if !ctx.Cast(def.BattleClient, req) {
+		tlog.Log.Error("[ctl_battle/OnSurrenderBattle] 战斗客户端不可用, pid=%v battle=%v", uid, req.GetBattleId())
+		ctx.CastPlayerMsg(uid, &pb_battle.SurrenderBattleAck{Code: pb_common.ErrCode_BATTLE_UNAVAILABLE, BattleId: req.GetBattleId()})
+	}
+}
+
 // OnGetRoleCombatStats 用战斗配置编译器计算角色最终属性，成功时返回属性，失败时只返回错误码。
 func OnGetRoleCombatStats(ctx *core.Context, req *pb_common.GetRoleCombatStatsReq) {
 	uid := ctx.PlayerID()
@@ -190,6 +226,10 @@ func OnBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
 		uid, settlement.BattleID, settlement.BattleType, settlement.Outcome, len(settlement.Units), settlement.Checksum)
 	if settlement.BattleType == pb_battle.BattleType_BATTLE_TYPE_MULTI_REALM {
 		onMultiRealmBattleFinished(ctx, settlement)
+		return
+	}
+	if settlement.BattleType == pb_battle.BattleType_BATTLE_TYPE_PVP && settlement.LadderMatchID != "" {
+		onLadderBattleFinished(ctx, settlement)
 		return
 	}
 	if settlement.BattleType == pb_battle.BattleType_BATTLE_TYPE_REALM && settlement.Outcome == pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN {
@@ -259,6 +299,21 @@ func onMultiRealmBattleFinished(ctx *core.Context, settlement *battle.Settlement
 			BattleId: settlement.BattleID,
 		})
 	}
+}
+
+// onLadderBattleFinished 将天梯 PVP 终局结果异步回报跨服主节点完成强幂等积分与榜单结算。
+func onLadderBattleFinished(ctx *core.Context, settlement *battle.Settlement) {
+	uid := ctx.PlayerID()
+	call, code := ladder.BuildSettleBattleCall(uid, settlement)
+	if code != pb_common.ErrCode_OK {
+		return
+	}
+	ctx.CastCall(def.CrossClient, call, func(_ tree.Context, _ interface{}, err error) {
+		if err != nil {
+			tlog.Log.Warn("[ctl_battle/onLadderBattleFinished] 上报天梯结算失败, pid=%v match=%v battle=%v err=%v",
+				uid, settlement.LadderMatchID, settlement.BattleID, err)
+		}
+	})
 }
 
 // OnBattleSettled 当前玩家作为进攻方获胜时触发战斗胜利任务，参数为战斗类型；测试战斗不计入。

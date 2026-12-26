@@ -20,6 +20,7 @@ func (a *BattleActor) initTimer() {
 	a.timer.Register(resultRetryTimer, a.onRetryTimer)
 	a.timer.Register(liveStatusTimer, a.onLiveStatus)
 	a.timer.Register(liveWatchdogTimer, a.onLiveWatchdogTimer)
+	a.timer.Register(liveReconnectTimer, a.onLiveReconnectTimer)
 }
 
 // onRetryTimer 将重试交给战斗 Actor 串行处理。
@@ -76,4 +77,26 @@ func (a *BattleActor) onLiveWatchdogTimer(interface{}) {
 // scheduleWatchdog 安排下一次停手检查。
 func (a *BattleActor) scheduleWatchdog() {
 	a.timer.After(liveWatchdogTimer, liveWatchdogInterval, nil)
+}
+
+// liveReconnectTimer 用于检查断线玩家的 30 秒重连宽限是否到期。
+const liveReconnectTimer = timer.TimerType(4)
+
+// reconnectTick 通知 BattleActor 串行检查已超时的断线玩家并接管其单位。
+type reconnectTick struct{}
+
+// onLiveReconnectTimer 将断线宽限检查投递回战斗 Actor 邮箱，邮箱拥塞时自动重试。
+func (a *BattleActor) onLiveReconnectTimer(interface{}) {
+	if !tree.TrySend(a.self, &reconnectTick{}) {
+		a.timer.After(liveReconnectTimer, time.Millisecond, nil)
+	}
+}
+
+// scheduleReconnectCheck 安排下一次断线重连宽限到期检查。
+func (a *BattleActor) scheduleReconnectCheck(delay time.Duration) {
+	if a.timer == nil {
+		return
+	}
+	a.timer.Cancel(liveReconnectTimer)
+	a.timer.After(liveReconnectTimer, max(time.Millisecond, delay), nil)
 }

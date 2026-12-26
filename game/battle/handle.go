@@ -21,7 +21,10 @@ import (
 func (c *Client) registerMessages() {
 	tree.RegisterFunc(&c.router, (*sspb.Event)(nil), c.handleEvent)
 	tree.RegisterFunc(&c.router, (*pb.ClaimBattleGrantReq)(nil), c.forwardClaim)
+	tree.RegisterFunc(&c.router, (*pb.SurrenderBattleReq)(nil), c.forwardSurrender)
 	tree.RegisterFunc(&c.router, (*sspb.ApplyBattleGrantReq)(nil), c.forwardGrant)
+	tree.RegisterFunc(&c.router, (*sspb.CrossLadderBattlePreparedNtf)(nil), c.onLadderBattlePrepared)
+	tree.RegisterFunc(&c.router, (*sspb.BattlePlayerConnectionNtf)(nil), c.forwardPlayerConnection)
 	tree.RegisterFunc(&c.router, (*Begin)(nil), c.begin)
 	tree.RegisterFunc(&c.router, (*Reset)(nil), c.reset)
 	tree.RegisterFunc(&c.router, (*GetState)(nil), c.getState)
@@ -196,12 +199,52 @@ func (c *Client) begin(ctx tree.Context, msg *Begin) {
 	ctx.Response(r.State, nil)
 }
 
+// onLadderBattlePrepared 接收 Cross 发来的天梯 PVP 预登记通知，绑定目标 Battle 节点与对局编号并回放可能抢先到达的快照。
+func (c *Client) onLadderBattlePrepared(ctx tree.Context, msg *sspb.CrossLadderBattlePreparedNtf) {
+	if msg == nil || msg.GetUid() == 0 || msg.GetBattleId() == "" || msg.GetBattleServerId() == 0 || msg.GetBattleNodeId() == 0 {
+		return
+	}
+	uid := msg.GetUid()
+	r := c.state(uid)
+	node := Node{ServerID: int(msg.GetBattleServerId()), NodeID: int(msg.GetBattleNodeId())}
+	req := &pb.StartBattleReq{
+		UID:          uid,
+		ServerID:     uint32(c.gameServerID),
+		SourceNodeId: uint32(c.gameNodeID),
+		BattleType:   pb.BattleType_BATTLE_TYPE_PVP,
+		BusinessId:   msg.GetMatchId(),
+		JoinBattleId: msg.GetBattleId(),
+	}
+	r.roomRequest = req
+	r.ladderMatchID = msg.GetMatchId()
+	if r.Status == Idle || r.Status == Finished || r.BattleID != msg.GetBattleId() {
+		r.State = State{UID: uid, Status: CreateUnknown, BattleID: msg.GetBattleId(), Node: node}
+		r.snapshotFloor = 0
+		r.seen = make(map[uint64]struct{})
+		r.playback = nil
+	} else {
+		r.Node = node
+	}
+	if r.pendingCreated != nil && r.pendingCreated.GetBattleId() == msg.GetBattleId() {
+		pending := r.pendingCreated
+		r.pendingCreated = nil
+		c.created(ctx, pending)
+	}
+}
+
 // created 接收权威快照，更新玩家的战斗编号和事件序号基线，并向客户端推送。
 func (c *Client) created(ctx tree.Context, msg *pb.BattleCreatedNtf) {
 	if msg == nil || msg.Uid == 0 || msg.BattleId == "" {
 		return
 	}
 	r := c.state(msg.Uid)
+	if (r.Status == Idle || r.Status == Finished) && r.BattleID != msg.BattleId {
+		if _, _, ok := def.BattleRoomRoute(msg.BattleId); ok {
+			// 跨服 PVP 场景下 BattleCreatedNtf 可能早于 CrossLadderBattlePreparedNtf 抵达，暂存待预登记到达后立即回放。
+			r.pendingCreated = proto.Clone(msg).(*pb.BattleCreatedNtf)
+		}
+		return
+	}
 	if r.BattleID != "" && r.BattleID != msg.BattleId {
 		return
 	}
@@ -211,6 +254,7 @@ func (c *Client) created(ctx tree.Context, msg *pb.BattleCreatedNtf) {
 	if msg.GetSnapshotSequence() < r.LastSequence {
 		return
 	}
+	r.pendingCreated = nil
 	r.snapshotFloor = msg.GetSnapshotSequence()
 	r.LastSequence = msg.GetSnapshotSequence()
 	firstBind := r.BattleID == "" && r.roomRequest.GetBattleType() == pb.BattleType_BATTLE_TYPE_MULTI_REALM &&
@@ -337,12 +381,14 @@ func (c *Client) finished(ctx tree.Context, msg *pb.BattleFinishedNtf) {
 		return
 	}
 	// Finished 可恢复丢失的 Created；重复 Finished 只确认，不重复推给客户端或重复结算。
-	settlement := c.buildSettlement(msg, r.roomRequest)
+	settlement := c.buildSettlement(msg, r.roomRequest, r.ladderMatchID)
 	if settlement == nil || !c.deliverSettlement(ctx, settlement) {
 		return
 	}
 	c.completed[key] = r.Node
 	r.roomRequest = nil
+	r.ladderMatchID = ""
+	r.pendingCreated = nil
 	r.BattleID = msg.BattleId
 	r.Checksum = msg.Checksum
 	r.Status = Finished
@@ -371,18 +417,26 @@ func (c *Client) deliverSettlement(ctx tree.Context, settlement *Settlement) boo
 }
 
 // buildSettlement 根据当前收件人的战斗结果组装玩家结算消息，每名参战者独立去重和确认。
-func (c *Client) buildSettlement(msg *pb.BattleFinishedNtf, request *pb.StartBattleReq) *Settlement {
+func (c *Client) buildSettlement(msg *pb.BattleFinishedNtf, request *pb.StartBattleReq, ladderMatchID string) *Settlement {
 	settlement := &Settlement{
-		BattleID:   msg.GetBattleId(),
-		BattleType: msg.GetBattleType(),
-		Outcome:    msg.GetOutcome(),
-		Units:      msg.GetUnits(),
-		Checksum:   msg.GetChecksum(),
+		BattleID:     msg.GetBattleId(),
+		BattleType:   msg.GetBattleType(),
+		Outcome:      msg.GetOutcome(),
+		Units:        msg.GetUnits(),
+		Checksum:     msg.GetChecksum(),
+		ElapsedMs:    msg.GetElapsedMs(),
+		TotalActions: msg.GetTotalActions(),
 		Participants: []Participant{{
 			UID:      msg.GetUid(),
 			ServerID: c.gameServerID,
 			NodeID:   c.gameNodeID,
 		}},
+	}
+	if msg.GetBattleType() == pb.BattleType_BATTLE_TYPE_PVP {
+		if ladderMatchID == "" && request != nil {
+			ladderMatchID = request.GetBusinessId()
+		}
+		settlement.LadderMatchID = ladderMatchID
 	}
 	if request.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM || msg.GetBattleType() == pb.BattleType_BATTLE_TYPE_REALM {
 		if request.GetBattleType() != msg.GetBattleType() || request.GetUID() != msg.GetUid() ||
@@ -470,9 +524,65 @@ func (c *Client) admissionFailed(ctx tree.Context, msg *pb.BattleAdmissionFailed
 
 	prevReq := r.roomRequest
 	r.roomRequest = nil
+	r.ladderMatchID = ""
+	r.pendingCreated = nil
 	r.State = State{UID: msg.GetUid(), Status: Idle}
 	c.abortMultiRealmBattle(ctx, prevReq, msg.GetBattleId())
 	c.push(ctx, msg.GetUid(), msg)
+}
+
+// forwardSurrender 将玩家主动认输请求路由至当前进行中的战斗节点，并将结果回推给玩家会话。
+func (c *Client) forwardSurrender(ctx tree.Context, req *pb.SurrenderBattleReq) {
+	uid, battleID := req.GetUID(), req.GetBattleId()
+	failure := &pb.SurrenderBattleAck{BattleId: battleID, Code: pb_common.ErrCode_INVALID_BATTLE_REQUEST}
+	r := c.players[uid]
+	if r != nil && r.Status == Running {
+		if battleID == "" {
+			battleID = r.BattleID
+			req.BattleId = battleID
+			failure.BattleId = battleID
+		}
+		if r.BattleID == battleID {
+			err := natsrpc.CallSync(
+				natsrpc.Game, natsrpc.Battle, def.BattleClient, def.BattleActorName(battleID),
+				r.Node.ServerID, r.Node.NodeID, req, ctx.Self(),
+				func(cb tree.Context, value interface{}, err error) {
+					if ack, ok := value.(*pb.SurrenderBattleAck); ok && err == nil {
+						c.push(cb, uid, ack)
+					} else {
+						c.push(cb, uid, failure)
+					}
+				},
+			)
+			if err == nil {
+				return
+			}
+		}
+	}
+	c.push(ctx, uid, failure)
+}
+
+// forwardPlayerConnection 同步玩家掉线/重连状态到正在运行中的 PVP 战斗；重连时同时触发一次权威快照重同步。
+func (c *Client) forwardPlayerConnection(_ tree.Context, msg *sspb.BattlePlayerConnectionNtf) {
+	if msg == nil || msg.GetUid() == 0 {
+		return
+	}
+	r := c.players[msg.GetUid()]
+	if r == nil || r.Status != Running || r.BattleID == "" {
+		return
+	}
+	if r.roomRequest == nil || r.roomRequest.GetBattleType() != pb.BattleType_BATTLE_TYPE_PVP {
+		return
+	}
+	ntf := &sspb.BattlePlayerConnectionNtf{
+		BattleId: r.BattleID,
+		Uid:      msg.GetUid(),
+		Online:   msg.GetOnline(),
+	}
+	_ = natsrpc.Cast(natsrpc.Battle, def.BattleActorName(r.BattleID), r.Node.ServerID, r.Node.NodeID, ntf)
+	if msg.GetOnline() {
+		_ = c.resync(r)
+	}
 }
 
 // forwardGrant 将玩法确认的增益送往参战节点，把 Battle 实际处理结果交回调用方。

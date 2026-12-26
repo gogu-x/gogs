@@ -69,6 +69,51 @@ func (f *fakeSessionAgent) HandleMessage(_ tree.Context, msg interface{}) {
 	}
 }
 
+// multiNodeTransport 是支持返回多 Cross 节点列表的测试传输替身，用于验证主节点确定性路由。
+type multiNodeTransport struct {
+	stubTransport        // 复用基础单节点测试传输桩。
+	nodes         []Node // 模拟服务发现返回的全部存活 Cross 节点列表。
+}
+
+// All 返回预设的全部存活 Cross 节点列表副本。
+func (m *multiNodeTransport) All() ([]Node, error) {
+	return append([]Node(nil), m.nodes...), nil
+}
+
+// TestCrossClientPrimaryRouting 验证 CallPrimaryService 总是确定性选中 (ServerID, NodeID) 最小的 Cross 主节点。
+func TestCrossClientPrimaryRouting(t *testing.T) {
+	stub := &multiNodeTransport{
+		stubTransport: stubTransport{
+			pickedNode: Node{ServerID: 9, NodeID: 9},
+			replyValue: &sspb.CrossGetLadderInfoAck{Code: pb_common.ErrCode_OK},
+		},
+		nodes: []Node{
+			{ServerID: 2, NodeID: 2},
+			{ServerID: 1, NodeID: 3},
+			{ServerID: 1, NodeID: 1},
+		},
+	}
+	client := New(stub, stub, 1, 1)
+	pid := tree.SpawnOne(client)
+	t.Cleanup(func() { tree.Stop(pid) })
+	if _, err := tree.Request(pid, gameevent.NewServerOpened()).AwaitTimeout(time.Second); err != nil {
+		t.Fatalf("开服事件失败: %v", err)
+	}
+	val, err := tree.Request(pid, &CallPrimaryService{
+		ServiceName: def.CrossLadder,
+		Message:     &sspb.CrossGetLadderInfoReq{},
+	}).AwaitTimeout(time.Second)
+	if err != nil {
+		t.Fatalf("CallPrimaryService 失败: %v", err)
+	}
+	if stub.lastNode != (Node{ServerID: 1, NodeID: 1}) || stub.lastTarget != def.CrossLadder {
+		t.Fatalf("主节点路由错误: node=%+v target=%s", stub.lastNode, stub.lastTarget)
+	}
+	if val.(*sspb.CrossGetLadderInfoAck).GetCode() != pb_common.ErrCode_OK {
+		t.Fatalf("响应错误: %+v", val)
+	}
+}
+
 // TestCrossClientRoutingAndBatchPush 验证 Game 侧 CrossClient 的生命周期门禁、玩法服务选点、底层房间直连与批量推送分发。
 func TestCrossClientRoutingAndBatchPush(t *testing.T) {
 	stub := &stubTransport{

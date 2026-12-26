@@ -90,6 +90,35 @@ func SetBattleConfigsForTest(
 	return nil
 }
 
+// SetLadderConfigsForTest 安装天梯赛四张配置表，供不连接 MongoDB 的单元测试使用。
+func SetLadderConfigsForTest(
+	rules []*LadderRuleCfg,
+	tiers []*LadderTierCfg,
+	brackets []*LadderBracketCfg,
+	rankRewards []*LadderRankRewardCfg,
+) error {
+	installers := []func() error{
+		func() error {
+			return installRecordsForTest(&LadderRuleCfg{}, interfacesOf(rules), func(table *CsvConf) { csvLadderRuleCfg.Store(table) })
+		},
+		func() error {
+			return installRecordsForTest(&LadderTierCfg{}, interfacesOf(tiers), func(table *CsvConf) { csvLadderTierCfg.Store(table) })
+		},
+		func() error {
+			return installRecordsForTest(&LadderBracketCfg{}, interfacesOf(brackets), func(table *CsvConf) { csvLadderBracketCfg.Store(table) })
+		},
+		func() error {
+			return installRecordsForTest(&LadderRankRewardCfg{}, interfacesOf(rankRewards), func(table *CsvConf) { csvLadderRankRewardCfg.Store(table) })
+		},
+	}
+	for _, install := range installers {
+		if err := install(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SetBattleStatusConfigsForTest 安装状态配置。
 func SetBattleStatusConfigsForTest(statuses []*BattleStatusCfg) error {
 	return installRecordsForTest(&BattleStatusCfg{}, interfacesOf(statuses), func(table *CsvConf) {

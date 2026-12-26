@@ -203,7 +203,7 @@ func (a *ActionExecutor) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) 
 	}
 	actor.last = ack
 	basic := req.GetSkillId() == actor.Config.Skills.Basic().ID
-	if team == pb.BattleTeam_BATTLE_TEAM_ATTACKER && req.GetSkillId() != guardSkillID {
+	if actor.Config.OwnerUID != 0 && req.GetSkillId() != guardSkillID {
 		if basic {
 			actor.lastBasic = ack
 		} else {
@@ -217,8 +217,8 @@ func (a *ActionExecutor) ApplyInput(req *pb.BattleInputReq, team pb.BattleTeam) 
 		a.startGuard(actor, req, ack)
 		return ack
 	}
-	// 防守方由机器人按回执逐招调度。玩家主动技只检查自身冷却，不占用普攻。
-	usesAttackInterval := basic || team == pb.BattleTeam_BATTLE_TEAM_DEFENDER
+	// AI 单位按回执逐招调度；玩家控制单位（含 PVP 双方）的主动技只检查自身冷却，不占用普攻间隔。
+	usesAttackInterval := basic || actor.Config.OwnerUID == 0
 	if actor.windup != nil || (usesAttackInterval && a.battle.elapsedMS < actor.ready) {
 		return ack
 	}

@@ -151,8 +151,8 @@ func (sys *SkillSystem) canCastActive(actor *unit, id string) bool {
 		return false
 	}
 	restrictions := sys.battle.restrictions(actor)
-	// 眩晕期间由普攻按原节奏结算跳过，不能反复提交无消耗的主动技来清除回合状态。
-	return !restrictions.BlockActiveSkill && (actor.Config.Team != pb.BattleTeam_BATTLE_TEAM_ATTACKER || !restrictions.SkipAction)
+	// 眩晕期间玩家单位由普攻按原节奏结算跳过，不能反复提交无消耗的主动技来清除回合状态。
+	return !restrictions.BlockActiveSkill && (actor.Config.OwnerUID == 0 || !restrictions.SkipAction)
 }
 
 // command 只查找允许通过操作指令释放的技能，事件技能始终不能手动释放。
@@ -221,7 +221,7 @@ func (sys *SkillSystem) startCooldown(action *battleAction) int64 {
 		return 0
 	}
 	cooldown := action.Skill.CooldownMS
-	if cooldown == 0 && action.Actor.Config.Team == pb.BattleTeam_BATTLE_TEAM_ATTACKER {
+	if cooldown == 0 && action.Actor.Config.OwnerUID != 0 {
 		cooldown = sys.battle.attackInterval(action.Actor)
 	}
 	if cooldown == 0 {

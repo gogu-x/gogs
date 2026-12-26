@@ -117,13 +117,14 @@ type Setup struct {
 
 // Result 是确定性战斗的运行结果。
 type Result struct {
-	BattleID   string                 `json:"battle_id"`
-	BattleType pb.BattleType          `json:"battle_type"`
-	Outcome    pb.BattleOutcome       `json:"outcome"`
-	ElapsedMs  int64                  `json:"elapsed_ms"`
-	Units      []*pb.BattleUnitResult `json:"units"`
-	Events     []*pb.BattleEvent      `json:"events"`
-	Checksum   string                 `json:"checksum"`
+	BattleID     string                 `json:"battle_id"`               // 战斗唯一编号。
+	BattleType   pb.BattleType          `json:"battle_type"`             // 战斗业务类型。
+	Outcome      pb.BattleOutcome       `json:"outcome"`                 // 最终胜负结果。
+	ElapsedMs    int64                  `json:"elapsed_ms"`              // 战斗总耗时（毫秒）。
+	TotalActions uint64                 `json:"total_actions,omitempty"` // 本场累计总行动次数。
+	Units        []*pb.BattleUnitResult `json:"units"`                   // 终局时全部单位状态快照。
+	Events       []*pb.BattleEvent      `json:"events"`                  // 完整有序战斗事件列表。
+	Checksum     string                 `json:"checksum"`                // 战报校验摘要。
 }
 
 // validate 校验战斗初始化参数。

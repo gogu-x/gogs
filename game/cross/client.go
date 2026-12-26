@@ -44,6 +44,14 @@ type CallService struct {
 	Timeout     time.Duration
 }
 
+// CallPrimaryService 请求 CrossClient 确定性选取全局主 Cross 节点（按 ServerID/NodeID 最小序），
+// 用于天梯赛等需要全局一致匹配池与排行榜的有状态跨服玩法。
+type CallPrimaryService struct {
+	ServiceName string        // 目标 Cross 进程内的玩法管理 Actor 注册名。
+	Message     proto.Message // 发送给目标跨服玩法服务的内部协议请求体。
+	Timeout     time.Duration // 本次跨服 RPC 超时时长，<=0 时采用默认超时。
+}
+
 // CallAllServices 请求 CrossClient 向当前全部存活 Cross 节点并发调用指定玩法管理服务 Actor 并汇总响应。
 type CallAllServices struct {
 	ServiceName string

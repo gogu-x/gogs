@@ -94,6 +94,23 @@ func (b *Battle) outcome() (pb.BattleOutcome, bool) {
 // InputDone 表示输入驱动战斗已决出结果或达到时长上限。
 func (b *Battle) InputDone() bool { return b.done }
 
+// Surrender 由指定阵营主动认输并立即标记对局结束；若已结束则返回 false。
+func (b *Battle) Surrender(losingTeam pb.BattleTeam) bool {
+	if b.done {
+		return false
+	}
+	switch losingTeam {
+	case pb.BattleTeam_BATTLE_TEAM_ATTACKER:
+		b.finalOutcome = pb.BattleOutcome_BATTLE_OUTCOME_DEFENDER_WIN
+	case pb.BattleTeam_BATTLE_TEAM_DEFENDER:
+		b.finalOutcome = pb.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN
+	default:
+		return false
+	}
+	b.done = true
+	return true
+}
+
 // checkInputEnd 检查即时战斗是否已满足结束条件。
 func (b *Battle) checkInputEnd() {
 	if outcome, done := b.outcome(); done {

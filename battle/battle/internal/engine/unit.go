@@ -115,7 +115,34 @@ func (m *UnitManager) RobotSequence(unitID string) []string {
 
 // UnitPosition 返回配置站位，用于同一时刻机器人决策排序。
 func (m *UnitManager) UnitPosition(unitID string) int32 {
-	return m.byID[unitID].Config.Position
+	if actor := m.byID[unitID]; actor != nil {
+		return actor.Config.Position
+	}
+	return 0
+}
+
+// UnitTeam 返回指定单位所属阵营，不存在时返回未指定。
+func (m *UnitManager) UnitTeam(unitID string) pb.BattleTeam {
+	if actor := m.byID[unitID]; actor != nil {
+		return actor.Config.Team
+	}
+	return pb.BattleTeam_BATTLE_TEAM_UNSPECIFIED
+}
+
+// UnitAlive 返回指定单位当前是否存活。
+func (m *UnitManager) UnitAlive(unitID string) bool {
+	if actor := m.byID[unitID]; actor != nil {
+		return actor.alive()
+	}
+	return false
+}
+
+// ControlByUnit 返回指定单位当前的控制快照，不存在时返回 nil。
+func (m *UnitManager) ControlByUnit(unitID string) *pb.BattleControl {
+	if actor := m.byID[unitID]; actor != nil {
+		return m.battle.control(actor)
+	}
+	return nil
 }
 
 // RobotFirstDelay 返回机器人策略配置的开场等待毫秒数。

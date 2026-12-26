@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/gogu-x/gogs/conf"
+	"github.com/gogu-x/gogs/cross/ladder"
 	"github.com/gogu-x/gogs/cross/multirealm"
 	"github.com/gogu-x/gogs/def"
 	gameevent "github.com/gogu-x/gogs/game/event"
@@ -64,11 +65,13 @@ func main() {
 			// 顶层按具体玩法命名并挂载管理 Actor，底层房间能力由各玩法内部通过 cross/room 复用。
 			gameplayActors := []string{
 				def.CrossMultiRealm,
+				def.CrossLadder,
 			}
 			tree.Spawn(
 				mongorpc.NewActor(def.Mongo, db, mongorpc.WithWorkers(16)),
 				natsrpc.NewNats(natsrpc.Cross, conf.ServerID, conf.NodeId, conf.NatsURL),
 				multirealm.New(conf.ServerID, conf.NodeId, nil),
+				ladder.New(conf.ServerID, conf.NodeId, conf.LadderSingleServerOnly, nil),
 			)
 			gameevent.SendToActors(gameevent.NewServerOpened(), gameplayActors)
 			tlog.Log.Info("[cross/main] 跨服服务启动, server=%v node=%v addr=%v", conf.ServerID, conf.NodeId, conf.CrossAddr())

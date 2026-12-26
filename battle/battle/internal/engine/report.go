@@ -84,12 +84,13 @@ func (r *BattleReport) Finalize() (Result, error) {
 			b.finalOutcome = value
 		}
 	}
+	totalActions := b.action
 	b.action = 0
 	r.emit(pb.BattleEventType_BATTLE_EVENT_TYPE_BATTLE_ENDED, "", "", "", "", 0, 0, 0,
 		eventInfo{Outcome: b.finalOutcome}, nil)
 	result := Result{
 		BattleID: b.setup.BattleID, BattleType: b.setup.BattleType,
-		Outcome: b.finalOutcome, ElapsedMs: b.elapsedMS,
+		Outcome: b.finalOutcome, ElapsedMs: b.elapsedMS, TotalActions: totalActions,
 		Units: b.UnitResults(), Events: slices.Clone(r.events),
 	}
 	checksum, err := resultChecksum(result)

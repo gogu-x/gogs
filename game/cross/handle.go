@@ -2,6 +2,7 @@ package cross
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/gogu-x/gogs/def"
 	gameevent "github.com/gogu-x/gogs/game/event"
@@ -17,6 +18,7 @@ import (
 func (c *Client) registerMessages() {
 	tree.RegisterFunc(&c.router, (*sspb.Event)(nil), c.handleEvent)
 	tree.RegisterFunc(&c.router, (*CallService)(nil), c.callService)
+	tree.RegisterFunc(&c.router, (*CallPrimaryService)(nil), c.callPrimaryService)
 	tree.RegisterFunc(&c.router, (*CallAllServices)(nil), c.callAllServices)
 	tree.RegisterFunc(&c.router, (*CallRoom)(nil), c.callRoom)
 	tree.RegisterFunc(&c.router, (*sspb.CrossPushBatchNtf)(nil), c.pushBatch)
@@ -67,6 +69,51 @@ func (c *Client) callService(ctx tree.Context, req *CallService) {
 		return
 	}
 	node, err := c.selector.Pick()
+	if err != nil {
+		reply.Respond(nil, ErrUnavailable)
+		return
+	}
+	timeout := req.Timeout
+	if timeout <= 0 {
+		timeout = defaultCallTimeout
+	}
+	if err := c.caller.Call(node, req.ServiceName, req.Message, timeout, ctx.Self(), func(_ tree.Context, value interface{}, err error) {
+		reply.Respond(value, err)
+	}); err != nil {
+		reply.Respond(nil, err)
+	}
+}
+
+// primaryNode 从全部存活 Cross 节点中按 (ServerID, NodeID) 升序确定性选取主控节点。
+func (c *Client) primaryNode() (Node, error) {
+	nodes, err := c.allNodes()
+	if err != nil || len(nodes) == 0 {
+		return Node{}, ErrUnavailable
+	}
+	sort.Slice(nodes, func(i, j int) bool {
+		if nodes[i].ServerID != nodes[j].ServerID {
+			return nodes[i].ServerID < nodes[j].ServerID
+		}
+		return nodes[i].NodeID < nodes[j].NodeID
+	})
+	return nodes[0], nil
+}
+
+// callPrimaryService 将请求确定性发往主 Cross 节点的指定玩法管理 Actor。
+func (c *Client) callPrimaryService(ctx tree.Context, req *CallPrimaryService) {
+	if !c.serverOpened || c.serverClosing {
+		ctx.Response(nil, ErrUnavailable)
+		return
+	}
+	if req == nil || req.ServiceName == "" || req.Message == nil {
+		ctx.Response(nil, ErrInvalidRequest)
+		return
+	}
+	reply := ctx.RequestEnvelope()
+	if reply == nil {
+		return
+	}
+	node, err := c.primaryNode()
 	if err != nil {
 		reply.Respond(nil, ErrUnavailable)
 		return

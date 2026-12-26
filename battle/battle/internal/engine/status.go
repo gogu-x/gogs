@@ -293,9 +293,9 @@ func (s *StatusSystem) StatusSnapshot() []*pb.BattleStatusView {
 	return result
 }
 
-// syncStatusSpeed 同步玩家状态变动导致的行动时间变化，供客户端重排行动。
+// syncStatusSpeed 同步玩家控制单位（含 PVP 双方）状态变动导致的行动时间变化，供客户端重排行动。
 func (s *StatusSystem) syncStatusSpeed(actor *unit, old int64, report *pb.BattleEvent) {
-	if s.battle.byID[actor.Config.InstanceID] != actor || actor.Config.Team != pb.BattleTeam_BATTLE_TEAM_ATTACKER || old == s.battle.attackInterval(actor) {
+	if s.battle.byID[actor.Config.InstanceID] != actor || actor.Config.OwnerUID == 0 || old == s.battle.attackInterval(actor) {
 		return
 	}
 	s.battle.adjustReady(actor, old)

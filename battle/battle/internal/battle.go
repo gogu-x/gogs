@@ -89,11 +89,13 @@ func (a *BattleActor) begin(ctx tree.Context) {
 	}
 	if a.p.Mode == ModeRun {
 		a.initMembers()
-		for _, member := range a.p.Request.GetInitialMembers() {
-			if err := a.addMember(member, false); err != nil {
-				a.failCreation()
-				a.finish(ctx)
-				return
+		if !a.isPVPRoster() {
+			for _, member := range a.p.Request.GetInitialMembers() {
+				if err := a.addMember(member, false); err != nil {
+					a.failCreation()
+					a.finish(ctx)
+					return
+				}
 			}
 		}
 		a.beginLive(ctx)
@@ -201,7 +203,16 @@ func (a *BattleActor) pushFinished() {
 		if a.confirmed[m.UID] {
 			continue
 		}
-		ntf := &pb.BattleFinishedNtf{BattleId: a.report.BattleID, Uid: m.UID, BattleType: result.BattleType, Outcome: result.Outcome, Units: result.Units, Checksum: result.Checksum}
+		ntf := &pb.BattleFinishedNtf{
+			BattleId:     a.report.BattleID,
+			Uid:          m.UID,
+			BattleType:   result.BattleType,
+			Outcome:      result.Outcome,
+			Units:        result.Units,
+			Checksum:     result.Checksum,
+			ElapsedMs:    result.ElapsedMs,
+			TotalActions: result.TotalActions,
+		}
 		if err := a.p.Notifier.Notify(m.Source, ntf); err != nil {
 			tlog.Log.Warn("[战斗/pushFinished] 结束通知失败, pid=%v err=%v", m.UID, err)
 		}

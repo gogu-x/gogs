@@ -14,7 +14,10 @@ import (
 // registerMessages 注册本场战斗的输入、定时唤醒及生命周期消息。
 func (a *BattleActor) registerMessages() {
 	tree.RegisterFunc(&a.router, (*pb.ClaimBattleGrantReq)(nil), a.onClaim)
+	tree.RegisterFunc(&a.router, (*pb.SurrenderBattleReq)(nil), a.onSurrender)
 	tree.RegisterFunc(&a.router, (*sspb.ApplyBattleGrantReq)(nil), a.onGrant)
+	tree.RegisterFunc(&a.router, (*sspb.BattlePlayerConnectionNtf)(nil), a.onPlayerConnection)
+	tree.RegisterFunc(&a.router, (*reconnectTick)(nil), a.onReconnectTick)
 	tree.RegisterFunc(&a.router, (*robot.Observe)(nil), a.onObserve)
 	tree.RegisterFunc(&a.router, (*robot.Command)(nil), a.onRobotCommand)
 	tree.RegisterFunc(&a.router, (*pb.BattleInputReq)(nil), a.onPlayerInput)
@@ -54,8 +57,14 @@ func (a *BattleActor) onWatchdog(ctx tree.Context, _ *watchdogTick) {
 	if !a.advanceLive(ctx) {
 		return
 	}
+	a.checkOfflineTakeover(ctx)
 	a.checkLiveIdle()
 	a.scheduleWatchdog()
+}
+
+// onReconnectTick 响应断线宽限到期唤醒，检查并接管超时未归的单位。
+func (a *BattleActor) onReconnectTick(ctx tree.Context, _ *reconnectTick) {
+	a.checkOfflineTakeover(ctx)
 }
 
 // onJoin 处理发往已有战斗实例的加入请求。

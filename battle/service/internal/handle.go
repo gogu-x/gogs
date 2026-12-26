@@ -28,7 +28,26 @@ func (s *Server) initRouter() {
 
 // OnCreateBattle 只校验请求包络、生成 BattleID/Seed 并创建 BattleActor。
 func (s *Server) OnCreateBattle(ctx tree.Context, req *pb_battle.StartBattleReq) {
-	if req == nil || req.GetUID() == 0 || req.GetServerID() == 0 || req.GetSourceNodeId() == 0 {
+	if req == nil {
+		ctx.Response(nil, fmt.Errorf("battle service: request is required"))
+		return
+	}
+	uid := req.GetUID()
+	serverID := int(req.GetServerID())
+	nodeID := int(req.GetSourceNodeId())
+	if (uid == 0 || serverID == 0 || nodeID == 0) &&
+		req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_PVP &&
+		len(req.GetInitialMembers()) > 0 {
+		for _, member := range req.GetInitialMembers() {
+			if member != nil && member.GetMonsterConfigId() == 0 && member.GetUid() != 0 {
+				uid = member.GetUid()
+				serverID = int(member.GetServerId())
+				nodeID = int(member.GetNodeId())
+				break
+			}
+		}
+	}
+	if uid == 0 || serverID == 0 || nodeID == 0 {
 		ctx.Response(nil, fmt.Errorf("battle service: uid, source server and source node are required"))
 		return
 	}
@@ -47,7 +66,7 @@ func (s *Server) OnCreateBattle(ctx tree.Context, req *pb_battle.StartBattleReq)
 		return
 	}
 	battleID := uuid.NewString()
-	if req.GetAllowJoin() {
+	if req.GetAllowJoin() || req.GetBattleType() == pb_battle.BattleType_BATTLE_TYPE_PVP {
 		battleID = def.BattleRoomID(conf.ServerID, conf.NodeId, battleID)
 	}
 	seed, err := newSeed()
@@ -59,8 +78,8 @@ func (s *Server) OnCreateBattle(ctx tree.Context, req *pb_battle.StartBattleReq)
 		BattleID:      battleID,
 		Seed:          seed,
 		Request:       req,
-		UID:           req.GetUID(),
-		Source:        battle.Source{ServerID: int(req.GetServerID()), NodeID: int(req.GetSourceNodeId())},
+		UID:           uid,
+		Source:        battle.Source{ServerID: serverID, NodeID: nodeID},
 		ManagerPID:    s.self,
 		Reports:       s.reports,
 		Notifier:      s.notifier,
