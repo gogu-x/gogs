@@ -2792,6 +2792,119 @@ func (x *CrossCancelLadderMatchAck) GetMode() pb_ladder.LadderMode {
 	return pb_ladder.LadderMode(0)
 }
 
+// 客户端完成战斗加载页后上报 Cross；待本局所有真人全部加载完成（或兜底超时）后再正式创建 PVP 战斗
+type CrossLadderBattleReadyReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MatchId       string                 `protobuf:"bytes,1,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
+	Operator      *CrossPlayerEndpoint   `protobuf:"bytes,2,opt,name=operator,proto3" json:"operator,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CrossLadderBattleReadyReq) Reset() {
+	*x = CrossLadderBattleReadyReq{}
+	mi := &file_sspb_cross_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CrossLadderBattleReadyReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CrossLadderBattleReadyReq) ProtoMessage() {}
+
+func (x *CrossLadderBattleReadyReq) ProtoReflect() protoreflect.Message {
+	mi := &file_sspb_cross_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CrossLadderBattleReadyReq.ProtoReflect.Descriptor instead.
+func (*CrossLadderBattleReadyReq) Descriptor() ([]byte, []int) {
+	return file_sspb_cross_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *CrossLadderBattleReadyReq) GetMatchId() string {
+	if x != nil {
+		return x.MatchId
+	}
+	return ""
+}
+
+func (x *CrossLadderBattleReadyReq) GetOperator() *CrossPlayerEndpoint {
+	if x != nil {
+		return x.Operator
+	}
+	return nil
+}
+
+type CrossLadderBattleReadyAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          pb_common.ErrCode      `protobuf:"varint,1,opt,name=code,proto3,enum=ErrCode" json:"code,omitempty"`
+	MatchId       string                 `protobuf:"bytes,2,opt,name=match_id,json=matchId,proto3" json:"match_id,omitempty"`
+	BattleId      string                 `protobuf:"bytes,3,opt,name=battle_id,json=battleId,proto3" json:"battle_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CrossLadderBattleReadyAck) Reset() {
+	*x = CrossLadderBattleReadyAck{}
+	mi := &file_sspb_cross_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CrossLadderBattleReadyAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CrossLadderBattleReadyAck) ProtoMessage() {}
+
+func (x *CrossLadderBattleReadyAck) ProtoReflect() protoreflect.Message {
+	mi := &file_sspb_cross_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CrossLadderBattleReadyAck.ProtoReflect.Descriptor instead.
+func (*CrossLadderBattleReadyAck) Descriptor() ([]byte, []int) {
+	return file_sspb_cross_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *CrossLadderBattleReadyAck) GetCode() pb_common.ErrCode {
+	if x != nil {
+		return x.Code
+	}
+	return pb_common.ErrCode(0)
+}
+
+func (x *CrossLadderBattleReadyAck) GetMatchId() string {
+	if x != nil {
+		return x.MatchId
+	}
+	return ""
+}
+
+func (x *CrossLadderBattleReadyAck) GetBattleId() string {
+	if x != nil {
+		return x.BattleId
+	}
+	return ""
+}
+
 // Cross 在选定 Battle 节点并创建 PVP 战斗前/后通知双方 Game BATTLE_CLIENT 完成本地预登记
 type CrossLadderBattlePreparedNtf struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -2810,7 +2923,7 @@ type CrossLadderBattlePreparedNtf struct {
 
 func (x *CrossLadderBattlePreparedNtf) Reset() {
 	*x = CrossLadderBattlePreparedNtf{}
-	mi := &file_sspb_cross_proto_msgTypes[46]
+	mi := &file_sspb_cross_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2822,7 +2935,7 @@ func (x *CrossLadderBattlePreparedNtf) String() string {
 func (*CrossLadderBattlePreparedNtf) ProtoMessage() {}
 
 func (x *CrossLadderBattlePreparedNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_sspb_cross_proto_msgTypes[46]
+	mi := &file_sspb_cross_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2835,7 +2948,7 @@ func (x *CrossLadderBattlePreparedNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CrossLadderBattlePreparedNtf.ProtoReflect.Descriptor instead.
 func (*CrossLadderBattlePreparedNtf) Descriptor() ([]byte, []int) {
-	return file_sspb_cross_proto_rawDescGZIP(), []int{46}
+	return file_sspb_cross_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *CrossLadderBattlePreparedNtf) GetUid() uint64 {
@@ -2916,7 +3029,7 @@ type CrossSettleLadderMatchReq struct {
 
 func (x *CrossSettleLadderMatchReq) Reset() {
 	*x = CrossSettleLadderMatchReq{}
-	mi := &file_sspb_cross_proto_msgTypes[47]
+	mi := &file_sspb_cross_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2928,7 +3041,7 @@ func (x *CrossSettleLadderMatchReq) String() string {
 func (*CrossSettleLadderMatchReq) ProtoMessage() {}
 
 func (x *CrossSettleLadderMatchReq) ProtoReflect() protoreflect.Message {
-	mi := &file_sspb_cross_proto_msgTypes[47]
+	mi := &file_sspb_cross_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2941,7 +3054,7 @@ func (x *CrossSettleLadderMatchReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CrossSettleLadderMatchReq.ProtoReflect.Descriptor instead.
 func (*CrossSettleLadderMatchReq) Descriptor() ([]byte, []int) {
-	return file_sspb_cross_proto_rawDescGZIP(), []int{47}
+	return file_sspb_cross_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CrossSettleLadderMatchReq) GetMatchId() string {
@@ -2997,7 +3110,7 @@ type CrossSettleLadderMatchAck struct {
 
 func (x *CrossSettleLadderMatchAck) Reset() {
 	*x = CrossSettleLadderMatchAck{}
-	mi := &file_sspb_cross_proto_msgTypes[48]
+	mi := &file_sspb_cross_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3009,7 +3122,7 @@ func (x *CrossSettleLadderMatchAck) String() string {
 func (*CrossSettleLadderMatchAck) ProtoMessage() {}
 
 func (x *CrossSettleLadderMatchAck) ProtoReflect() protoreflect.Message {
-	mi := &file_sspb_cross_proto_msgTypes[48]
+	mi := &file_sspb_cross_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3022,7 +3135,7 @@ func (x *CrossSettleLadderMatchAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CrossSettleLadderMatchAck.ProtoReflect.Descriptor instead.
 func (*CrossSettleLadderMatchAck) Descriptor() ([]byte, []int) {
-	return file_sspb_cross_proto_rawDescGZIP(), []int{48}
+	return file_sspb_cross_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CrossSettleLadderMatchAck) GetCode() pb_common.ErrCode {
@@ -3059,7 +3172,7 @@ type CrossSyncLadderRealmReq struct {
 
 func (x *CrossSyncLadderRealmReq) Reset() {
 	*x = CrossSyncLadderRealmReq{}
-	mi := &file_sspb_cross_proto_msgTypes[49]
+	mi := &file_sspb_cross_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3071,7 +3184,7 @@ func (x *CrossSyncLadderRealmReq) String() string {
 func (*CrossSyncLadderRealmReq) ProtoMessage() {}
 
 func (x *CrossSyncLadderRealmReq) ProtoReflect() protoreflect.Message {
-	mi := &file_sspb_cross_proto_msgTypes[49]
+	mi := &file_sspb_cross_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3084,7 +3197,7 @@ func (x *CrossSyncLadderRealmReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CrossSyncLadderRealmReq.ProtoReflect.Descriptor instead.
 func (*CrossSyncLadderRealmReq) Descriptor() ([]byte, []int) {
-	return file_sspb_cross_proto_rawDescGZIP(), []int{49}
+	return file_sspb_cross_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *CrossSyncLadderRealmReq) GetOperator() *CrossPlayerEndpoint {
@@ -3127,7 +3240,7 @@ type CrossSyncLadderRealmAck struct {
 
 func (x *CrossSyncLadderRealmAck) Reset() {
 	*x = CrossSyncLadderRealmAck{}
-	mi := &file_sspb_cross_proto_msgTypes[50]
+	mi := &file_sspb_cross_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3139,7 +3252,7 @@ func (x *CrossSyncLadderRealmAck) String() string {
 func (*CrossSyncLadderRealmAck) ProtoMessage() {}
 
 func (x *CrossSyncLadderRealmAck) ProtoReflect() protoreflect.Message {
-	mi := &file_sspb_cross_proto_msgTypes[50]
+	mi := &file_sspb_cross_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3152,7 +3265,7 @@ func (x *CrossSyncLadderRealmAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CrossSyncLadderRealmAck.ProtoReflect.Descriptor instead.
 func (*CrossSyncLadderRealmAck) Descriptor() ([]byte, []int) {
-	return file_sspb_cross_proto_rawDescGZIP(), []int{50}
+	return file_sspb_cross_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *CrossSyncLadderRealmAck) GetCode() pb_common.ErrCode {
@@ -3195,7 +3308,7 @@ type BattlePlayerConnectionNtf struct {
 
 func (x *BattlePlayerConnectionNtf) Reset() {
 	*x = BattlePlayerConnectionNtf{}
-	mi := &file_sspb_cross_proto_msgTypes[51]
+	mi := &file_sspb_cross_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3207,7 +3320,7 @@ func (x *BattlePlayerConnectionNtf) String() string {
 func (*BattlePlayerConnectionNtf) ProtoMessage() {}
 
 func (x *BattlePlayerConnectionNtf) ProtoReflect() protoreflect.Message {
-	mi := &file_sspb_cross_proto_msgTypes[51]
+	mi := &file_sspb_cross_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3220,7 +3333,7 @@ func (x *BattlePlayerConnectionNtf) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BattlePlayerConnectionNtf.ProtoReflect.Descriptor instead.
 func (*BattlePlayerConnectionNtf) Descriptor() ([]byte, []int) {
-	return file_sspb_cross_proto_rawDescGZIP(), []int{51}
+	return file_sspb_cross_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *BattlePlayerConnectionNtf) GetBattleId() string {
@@ -3431,7 +3544,14 @@ const file_sspb_cross_proto_rawDesc = "" +
 	"\x06reason\x18\x03 \x01(\x0e2\x13.LadderCancelReasonR\x06reason\"Z\n" +
 	"\x19CrossCancelLadderMatchAck\x12\x1c\n" +
 	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\x12\x1f\n" +
-	"\x04mode\x18\x02 \x01(\x0e2\v.LadderModeR\x04mode\"\xc3\x02\n" +
+	"\x04mode\x18\x02 \x01(\x0e2\v.LadderModeR\x04mode\"h\n" +
+	"\x19CrossLadderBattleReadyReq\x12\x19\n" +
+	"\bmatch_id\x18\x01 \x01(\tR\amatchId\x120\n" +
+	"\boperator\x18\x02 \x01(\v2\x14.CrossPlayerEndpointR\boperator\"q\n" +
+	"\x19CrossLadderBattleReadyAck\x12\x1c\n" +
+	"\x04code\x18\x01 \x01(\x0e2\b.ErrCodeR\x04code\x12\x19\n" +
+	"\bmatch_id\x18\x02 \x01(\tR\amatchId\x12\x1b\n" +
+	"\tbattle_id\x18\x03 \x01(\tR\bbattleId\"\xc3\x02\n" +
 	"\x1cCrossLadderBattlePreparedNtf\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x04R\x03uid\x12\x19\n" +
 	"\bmatch_id\x18\x02 \x01(\tR\amatchId\x12\x1b\n" +
@@ -3489,7 +3609,7 @@ func file_sspb_cross_proto_rawDescGZIP() []byte {
 }
 
 var file_sspb_cross_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_sspb_cross_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_sspb_cross_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
 var file_sspb_cross_proto_goTypes = []any{
 	(CrossMultiRealmBattleAction)(0),         // 0: CrossMultiRealmBattleAction
 	(*CrossPlayerEndpoint)(nil),              // 1: CrossPlayerEndpoint
@@ -3538,118 +3658,122 @@ var file_sspb_cross_proto_goTypes = []any{
 	(*CrossJoinLadderMatchAck)(nil),          // 44: CrossJoinLadderMatchAck
 	(*CrossCancelLadderMatchReq)(nil),        // 45: CrossCancelLadderMatchReq
 	(*CrossCancelLadderMatchAck)(nil),        // 46: CrossCancelLadderMatchAck
-	(*CrossLadderBattlePreparedNtf)(nil),     // 47: CrossLadderBattlePreparedNtf
-	(*CrossSettleLadderMatchReq)(nil),        // 48: CrossSettleLadderMatchReq
-	(*CrossSettleLadderMatchAck)(nil),        // 49: CrossSettleLadderMatchAck
-	(*CrossSyncLadderRealmReq)(nil),          // 50: CrossSyncLadderRealmReq
-	(*CrossSyncLadderRealmAck)(nil),          // 51: CrossSyncLadderRealmAck
-	(*BattlePlayerConnectionNtf)(nil),        // 52: BattlePlayerConnectionNtf
-	(*pb_battle.Role)(nil),                   // 53: Role
-	(pb_common.ErrCode)(0),                   // 54: ErrCode
-	(*pb_room.RoomSnapshot)(nil),             // 55: RoomSnapshot
-	(pb_room.RoomMode)(0),                    // 56: RoomMode
-	(*pb_multirealm.MultiRealmState)(nil),    // 57: MultiRealmState
-	(pb_battle.BattleOutcome)(0),             // 58: BattleOutcome
-	(pb_ladder.LadderMode)(0),                // 59: LadderMode
-	(*pb_ladder.LadderPlayerSummary)(nil),    // 60: LadderPlayerSummary
-	(*pb_ladder.LadderRankEntry)(nil),        // 61: LadderRankEntry
-	(*pb_ladder.LadderMatchRecord)(nil),      // 62: LadderMatchRecord
-	(pb_ladder.LadderCancelReason)(0),        // 63: LadderCancelReason
-	(pb_battle.BattleType)(0),                // 64: BattleType
-	(pb_battle.BattleTeam)(0),                // 65: BattleTeam
-	(*pb_ladder.LadderSettlementDetail)(nil), // 66: LadderSettlementDetail
+	(*CrossLadderBattleReadyReq)(nil),        // 47: CrossLadderBattleReadyReq
+	(*CrossLadderBattleReadyAck)(nil),        // 48: CrossLadderBattleReadyAck
+	(*CrossLadderBattlePreparedNtf)(nil),     // 49: CrossLadderBattlePreparedNtf
+	(*CrossSettleLadderMatchReq)(nil),        // 50: CrossSettleLadderMatchReq
+	(*CrossSettleLadderMatchAck)(nil),        // 51: CrossSettleLadderMatchAck
+	(*CrossSyncLadderRealmReq)(nil),          // 52: CrossSyncLadderRealmReq
+	(*CrossSyncLadderRealmAck)(nil),          // 53: CrossSyncLadderRealmAck
+	(*BattlePlayerConnectionNtf)(nil),        // 54: BattlePlayerConnectionNtf
+	(*pb_battle.Role)(nil),                   // 55: Role
+	(pb_common.ErrCode)(0),                   // 56: ErrCode
+	(*pb_room.RoomSnapshot)(nil),             // 57: RoomSnapshot
+	(pb_room.RoomMode)(0),                    // 58: RoomMode
+	(*pb_multirealm.MultiRealmState)(nil),    // 59: MultiRealmState
+	(pb_battle.BattleOutcome)(0),             // 60: BattleOutcome
+	(pb_ladder.LadderMode)(0),                // 61: LadderMode
+	(*pb_ladder.LadderPlayerSummary)(nil),    // 62: LadderPlayerSummary
+	(*pb_ladder.LadderRankEntry)(nil),        // 63: LadderRankEntry
+	(*pb_ladder.LadderMatchRecord)(nil),      // 64: LadderMatchRecord
+	(pb_ladder.LadderCancelReason)(0),        // 65: LadderCancelReason
+	(pb_battle.BattleType)(0),                // 66: BattleType
+	(pb_battle.BattleTeam)(0),                // 67: BattleTeam
+	(*pb_ladder.LadderSettlementDetail)(nil), // 68: LadderSettlementDetail
 }
 var file_sspb_cross_proto_depIdxs = []int32{
 	1,  // 0: CrossMemberProfile.endpoint:type_name -> CrossPlayerEndpoint
-	53, // 1: CrossMemberProfile.role:type_name -> Role
+	55, // 1: CrossMemberProfile.role:type_name -> Role
 	3,  // 2: CrossJoinRoomReq.member:type_name -> CrossMemberProfile
-	54, // 3: CrossJoinRoomAck.code:type_name -> ErrCode
-	55, // 4: CrossJoinRoomAck.room:type_name -> RoomSnapshot
+	56, // 3: CrossJoinRoomAck.code:type_name -> ErrCode
+	57, // 4: CrossJoinRoomAck.room:type_name -> RoomSnapshot
 	1,  // 5: CrossLeaveRoomReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 6: CrossLeaveRoomAck.code:type_name -> ErrCode
+	56, // 6: CrossLeaveRoomAck.code:type_name -> ErrCode
 	1,  // 7: CrossSetRoomReadyReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 8: CrossSetRoomReadyAck.code:type_name -> ErrCode
-	55, // 9: CrossSetRoomReadyAck.room:type_name -> RoomSnapshot
+	56, // 8: CrossSetRoomReadyAck.code:type_name -> ErrCode
+	57, // 9: CrossSetRoomReadyAck.room:type_name -> RoomSnapshot
 	1,  // 10: CrossSetRoomRecruitReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 11: CrossSetRoomRecruitAck.code:type_name -> ErrCode
-	55, // 12: CrossSetRoomRecruitAck.room:type_name -> RoomSnapshot
+	56, // 11: CrossSetRoomRecruitAck.code:type_name -> ErrCode
+	57, // 12: CrossSetRoomRecruitAck.room:type_name -> RoomSnapshot
 	1,  // 13: CrossStartRoomReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 14: CrossStartRoomAck.code:type_name -> ErrCode
-	55, // 15: CrossStartRoomAck.room:type_name -> RoomSnapshot
+	56, // 14: CrossStartRoomAck.code:type_name -> ErrCode
+	57, // 15: CrossStartRoomAck.room:type_name -> RoomSnapshot
 	1,  // 16: CrossGetRoomReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 17: CrossGetRoomAck.code:type_name -> ErrCode
-	55, // 18: CrossGetRoomAck.room:type_name -> RoomSnapshot
+	56, // 17: CrossGetRoomAck.code:type_name -> ErrCode
+	57, // 18: CrossGetRoomAck.room:type_name -> RoomSnapshot
 	3,  // 19: CrossEnterMultiRealmReq.creator:type_name -> CrossMemberProfile
-	56, // 20: CrossEnterMultiRealmReq.mode:type_name -> RoomMode
-	54, // 21: CrossEnterMultiRealmAck.code:type_name -> ErrCode
-	55, // 22: CrossEnterMultiRealmAck.room:type_name -> RoomSnapshot
+	58, // 20: CrossEnterMultiRealmReq.mode:type_name -> RoomMode
+	56, // 21: CrossEnterMultiRealmAck.code:type_name -> ErrCode
+	57, // 22: CrossEnterMultiRealmAck.room:type_name -> RoomSnapshot
 	3,  // 23: CrossJoinMultiRealmByCodeReq.member:type_name -> CrossMemberProfile
-	54, // 24: CrossJoinMultiRealmByCodeAck.code:type_name -> ErrCode
-	55, // 25: CrossJoinMultiRealmByCodeAck.room:type_name -> RoomSnapshot
-	54, // 26: CrossListMultiRealmRoomsAck.code:type_name -> ErrCode
-	55, // 27: CrossListMultiRealmRoomsAck.rooms:type_name -> RoomSnapshot
+	56, // 24: CrossJoinMultiRealmByCodeAck.code:type_name -> ErrCode
+	57, // 25: CrossJoinMultiRealmByCodeAck.room:type_name -> RoomSnapshot
+	56, // 26: CrossListMultiRealmRoomsAck.code:type_name -> ErrCode
+	57, // 27: CrossListMultiRealmRoomsAck.rooms:type_name -> RoomSnapshot
 	1,  // 28: CrossGetMultiRealmStateReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 29: CrossGetMultiRealmStateAck.code:type_name -> ErrCode
-	57, // 30: CrossGetMultiRealmStateAck.state:type_name -> MultiRealmState
+	56, // 29: CrossGetMultiRealmStateAck.code:type_name -> ErrCode
+	59, // 30: CrossGetMultiRealmStateAck.state:type_name -> MultiRealmState
 	1,  // 31: CrossEngageMultiRealmPointReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 32: CrossEngageMultiRealmPointAck.code:type_name -> ErrCode
+	56, // 32: CrossEngageMultiRealmPointAck.code:type_name -> ErrCode
 	0,  // 33: CrossEngageMultiRealmPointAck.action:type_name -> CrossMultiRealmBattleAction
 	1,  // 34: CrossBindMultiRealmBattleReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 35: CrossBindMultiRealmBattleAck.code:type_name -> ErrCode
-	57, // 36: CrossBindMultiRealmBattleAck.state:type_name -> MultiRealmState
+	56, // 35: CrossBindMultiRealmBattleAck.code:type_name -> ErrCode
+	59, // 36: CrossBindMultiRealmBattleAck.state:type_name -> MultiRealmState
 	1,  // 37: CrossAbortMultiRealmBattleReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 38: CrossAbortMultiRealmBattleAck.code:type_name -> ErrCode
-	58, // 39: CrossSettleMultiRealmBattleReq.outcome:type_name -> BattleOutcome
+	56, // 38: CrossAbortMultiRealmBattleAck.code:type_name -> ErrCode
+	60, // 39: CrossSettleMultiRealmBattleReq.outcome:type_name -> BattleOutcome
 	1,  // 40: CrossSettleMultiRealmBattleReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 41: CrossSettleMultiRealmBattleAck.code:type_name -> ErrCode
-	57, // 42: CrossSettleMultiRealmBattleAck.state:type_name -> MultiRealmState
+	56, // 41: CrossSettleMultiRealmBattleAck.code:type_name -> ErrCode
+	59, // 42: CrossSettleMultiRealmBattleAck.state:type_name -> MultiRealmState
 	1,  // 43: CrossClaimMultiRealmChestReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 44: CrossClaimMultiRealmChestAck.code:type_name -> ErrCode
-	57, // 45: CrossClaimMultiRealmChestAck.state:type_name -> MultiRealmState
+	56, // 44: CrossClaimMultiRealmChestAck.code:type_name -> ErrCode
+	59, // 45: CrossClaimMultiRealmChestAck.state:type_name -> MultiRealmState
 	1,  // 46: CrossLadderProfile.endpoint:type_name -> CrossPlayerEndpoint
-	53, // 47: CrossLadderProfile.role:type_name -> Role
-	59, // 48: CrossGetLadderInfoReq.mode:type_name -> LadderMode
+	55, // 47: CrossLadderProfile.role:type_name -> Role
+	61, // 48: CrossGetLadderInfoReq.mode:type_name -> LadderMode
 	34, // 49: CrossGetLadderInfoReq.profile:type_name -> CrossLadderProfile
-	54, // 50: CrossGetLadderInfoAck.code:type_name -> ErrCode
-	60, // 51: CrossGetLadderInfoAck.summary:type_name -> LadderPlayerSummary
-	59, // 52: CrossGetLadderRankReq.mode:type_name -> LadderMode
-	54, // 53: CrossGetLadderRankAck.code:type_name -> ErrCode
-	59, // 54: CrossGetLadderRankAck.mode:type_name -> LadderMode
-	61, // 55: CrossGetLadderRankAck.entries:type_name -> LadderRankEntry
-	61, // 56: CrossGetLadderRankAck.self_entry:type_name -> LadderRankEntry
-	59, // 57: CrossGetLadderHistoryReq.mode:type_name -> LadderMode
-	54, // 58: CrossGetLadderHistoryAck.code:type_name -> ErrCode
-	59, // 59: CrossGetLadderHistoryAck.mode:type_name -> LadderMode
-	62, // 60: CrossGetLadderHistoryAck.records:type_name -> LadderMatchRecord
-	59, // 61: CrossClaimLadderTierReq.mode:type_name -> LadderMode
+	56, // 50: CrossGetLadderInfoAck.code:type_name -> ErrCode
+	62, // 51: CrossGetLadderInfoAck.summary:type_name -> LadderPlayerSummary
+	61, // 52: CrossGetLadderRankReq.mode:type_name -> LadderMode
+	56, // 53: CrossGetLadderRankAck.code:type_name -> ErrCode
+	61, // 54: CrossGetLadderRankAck.mode:type_name -> LadderMode
+	63, // 55: CrossGetLadderRankAck.entries:type_name -> LadderRankEntry
+	63, // 56: CrossGetLadderRankAck.self_entry:type_name -> LadderRankEntry
+	61, // 57: CrossGetLadderHistoryReq.mode:type_name -> LadderMode
+	56, // 58: CrossGetLadderHistoryAck.code:type_name -> ErrCode
+	61, // 59: CrossGetLadderHistoryAck.mode:type_name -> LadderMode
+	64, // 60: CrossGetLadderHistoryAck.records:type_name -> LadderMatchRecord
+	61, // 61: CrossClaimLadderTierReq.mode:type_name -> LadderMode
 	1,  // 62: CrossClaimLadderTierReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 63: CrossClaimLadderTierAck.code:type_name -> ErrCode
-	59, // 64: CrossClaimLadderTierAck.mode:type_name -> LadderMode
-	59, // 65: CrossJoinLadderMatchReq.mode:type_name -> LadderMode
+	56, // 63: CrossClaimLadderTierAck.code:type_name -> ErrCode
+	61, // 64: CrossClaimLadderTierAck.mode:type_name -> LadderMode
+	61, // 65: CrossJoinLadderMatchReq.mode:type_name -> LadderMode
 	34, // 66: CrossJoinLadderMatchReq.members:type_name -> CrossLadderProfile
-	54, // 67: CrossJoinLadderMatchAck.code:type_name -> ErrCode
-	59, // 68: CrossJoinLadderMatchAck.mode:type_name -> LadderMode
-	59, // 69: CrossCancelLadderMatchReq.mode:type_name -> LadderMode
+	56, // 67: CrossJoinLadderMatchAck.code:type_name -> ErrCode
+	61, // 68: CrossJoinLadderMatchAck.mode:type_name -> LadderMode
+	61, // 69: CrossCancelLadderMatchReq.mode:type_name -> LadderMode
 	1,  // 70: CrossCancelLadderMatchReq.operator:type_name -> CrossPlayerEndpoint
-	63, // 71: CrossCancelLadderMatchReq.reason:type_name -> LadderCancelReason
-	54, // 72: CrossCancelLadderMatchAck.code:type_name -> ErrCode
-	59, // 73: CrossCancelLadderMatchAck.mode:type_name -> LadderMode
-	64, // 74: CrossLadderBattlePreparedNtf.battle_type:type_name -> BattleType
-	65, // 75: CrossLadderBattlePreparedNtf.team:type_name -> BattleTeam
-	59, // 76: CrossLadderBattlePreparedNtf.mode:type_name -> LadderMode
-	53, // 77: CrossLadderBattlePreparedNtf.role:type_name -> Role
-	58, // 78: CrossSettleLadderMatchReq.outcome:type_name -> BattleOutcome
-	1,  // 79: CrossSettleLadderMatchReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 80: CrossSettleLadderMatchAck.code:type_name -> ErrCode
-	66, // 81: CrossSettleLadderMatchAck.settlement:type_name -> LadderSettlementDetail
-	60, // 82: CrossSettleLadderMatchAck.summary:type_name -> LadderPlayerSummary
-	1,  // 83: CrossSyncLadderRealmReq.operator:type_name -> CrossPlayerEndpoint
-	54, // 84: CrossSyncLadderRealmAck.code:type_name -> ErrCode
-	85, // [85:85] is the sub-list for method output_type
-	85, // [85:85] is the sub-list for method input_type
-	85, // [85:85] is the sub-list for extension type_name
-	85, // [85:85] is the sub-list for extension extendee
-	0,  // [0:85] is the sub-list for field type_name
+	65, // 71: CrossCancelLadderMatchReq.reason:type_name -> LadderCancelReason
+	56, // 72: CrossCancelLadderMatchAck.code:type_name -> ErrCode
+	61, // 73: CrossCancelLadderMatchAck.mode:type_name -> LadderMode
+	1,  // 74: CrossLadderBattleReadyReq.operator:type_name -> CrossPlayerEndpoint
+	56, // 75: CrossLadderBattleReadyAck.code:type_name -> ErrCode
+	66, // 76: CrossLadderBattlePreparedNtf.battle_type:type_name -> BattleType
+	67, // 77: CrossLadderBattlePreparedNtf.team:type_name -> BattleTeam
+	61, // 78: CrossLadderBattlePreparedNtf.mode:type_name -> LadderMode
+	55, // 79: CrossLadderBattlePreparedNtf.role:type_name -> Role
+	60, // 80: CrossSettleLadderMatchReq.outcome:type_name -> BattleOutcome
+	1,  // 81: CrossSettleLadderMatchReq.operator:type_name -> CrossPlayerEndpoint
+	56, // 82: CrossSettleLadderMatchAck.code:type_name -> ErrCode
+	68, // 83: CrossSettleLadderMatchAck.settlement:type_name -> LadderSettlementDetail
+	62, // 84: CrossSettleLadderMatchAck.summary:type_name -> LadderPlayerSummary
+	1,  // 85: CrossSyncLadderRealmReq.operator:type_name -> CrossPlayerEndpoint
+	56, // 86: CrossSyncLadderRealmAck.code:type_name -> ErrCode
+	87, // [87:87] is the sub-list for method output_type
+	87, // [87:87] is the sub-list for method input_type
+	87, // [87:87] is the sub-list for extension type_name
+	87, // [87:87] is the sub-list for extension extendee
+	0,  // [0:87] is the sub-list for field type_name
 }
 
 func init() { file_sspb_cross_proto_init() }
@@ -3663,7 +3787,7 @@ func file_sspb_cross_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sspb_cross_proto_rawDesc), len(file_sspb_cross_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   52,
+			NumMessages:   54,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

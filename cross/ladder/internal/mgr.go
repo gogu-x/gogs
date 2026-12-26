@@ -27,6 +27,8 @@ const (
 	defaultMatchInterval = time.Second
 	// defaultVSCountdown 是匹配成功 VS 过场默认倒计时秒数。
 	defaultVSCountdown = 3
+	// defaultReadyWaitTimeout 是等待双方客户端加载完成上报的最长兜底时长（含 3s VS 过场与加载时间）。
+	defaultReadyWaitTimeout = 15 * time.Second
 	// maxSettledCacheSize 是内存中保留的已结算幂等凭证最大条数。
 	maxSettledCacheSize = 2048
 	// activeMatchTTL 是进行中对局未收到结算时的最长存活保护时间。
@@ -45,23 +47,53 @@ type Options struct {
 	DisablePersistence bool             // 是否禁用 MongoDB 持久化（用于纯内存单元测试）。
 }
 
-// poolKey 标识一个独立的匹配队列分桶（按对战模式与大境界赛区隔离）。
+// poolKey 标识一个独立的匹配队列分桶（按对战模式隔离，池内按当前段位逐步扩圈撮合，不区分境界）。
 type poolKey struct {
-	Mode      pb_ladder.LadderMode // 对战模式（1v1 / 3v3 / 5v5）。
-	BracketID int32                // 大境界赛区编号。
+	Mode pb_ladder.LadderMode // 对战模式（1v1 / 3v3 / 5v5）。
 }
 
-// activeMatch 记录一场已撮合成功、等待开战或正在进行中的天梯对局上下文。
+// activeMatch 记录一场已撮合成功、等待全员加载完成或正在进行中的天梯对局上下文。
 type activeMatch struct {
-	MatchID    string                      // 全局唯一天梯对局编号。
-	BattleID   string                      // 关联的 Battle 服务战斗编号。
-	BattleNode BattleNode                  // 承载本场战斗的 Battle 节点地址。
-	Mode       pb_ladder.LadderMode        // 对战模式。
-	BracketID  int32                       // 所属大境界赛区编号。
-	Attackers  []*LadderCandidate          // 进攻方参战成员列表。
-	Defenders  []*LadderCandidate          // 防守方参战成员列表。
-	CreatedAt  time.Time                   // 撮合创建时间戳。
-	Phase      pb_ladder.LadderPlayerPhase // 当前对局所处阶段（VS 过场或战斗中）。
+	MatchID        string                      // 全局唯一天梯对局编号。
+	BattleID       string                      // 关联的 Battle 服务战斗编号（全员加载完成后创建填充）。
+	BattleNode     BattleNode                  // 承载本场战斗的 Battle 节点地址。
+	Mode           pb_ladder.LadderMode        // 对战模式。
+	BracketID      int32                       // 所属大境界赛区编号。
+	Rule           RuleSpec                    // 本场开局使用的天梯规则快照。
+	Attackers      []*LadderCandidate          // 进攻方参战成员列表。
+	Defenders      []*LadderCandidate          // 防守方参战成员列表。
+	ReadyUIDs      map[uint64]bool             // 已完成客户端加载并上报就绪的真人玩家 UID 集合。
+	BattleCreating bool                        // 是否已向 Battle 服务发起建战请求（防重复创建）。
+	ReadyDeadline  time.Time                   // 等待全员加载就绪的兜底截止时间。
+	CreatedAt      time.Time                   // 撮合创建时间戳。
+	Phase          pb_ladder.LadderPlayerPhase // 当前对局所处阶段（VS/加载等待 或 战斗中）。
+}
+
+// allHumansReady 判断本场对局中的所有真人参战者是否均已上报客户端加载完成（机器人默认就绪）。
+func (am *activeMatch) allHumansReady() bool {
+	if am == nil {
+		return false
+	}
+	humans := 0
+	for _, c := range am.Attackers {
+		if c == nil || c.IsBot {
+			continue
+		}
+		humans++
+		if !am.ReadyUIDs[c.Endpoint.UID] {
+			return false
+		}
+	}
+	for _, c := range am.Defenders {
+		if c == nil || c.IsBot {
+			continue
+		}
+		humans++
+		if !am.ReadyUIDs[c.Endpoint.UID] {
+			return false
+		}
+	}
+	return humans > 0
 }
 
 // settledReceipt 缓存已完成结算的对局结果，用于双方回报时的强幂等去重。
@@ -309,21 +341,25 @@ func (m *Manager) serverScope(originServerID uint32) uint32 {
 	return 0
 }
 
-// invalidateBucket 清除指定赛区排行榜缓存，供下次查询时按最新积分重建。
-func (m *Manager) invalidateBucket(mode pb_ladder.LadderMode, originServerID uint32, bracketID int32) {
-	delete(m.rankings, rankBucketKey{
-		Mode:        mode,
-		ServerScope: m.serverScope(originServerID),
-		BracketID:   bracketID,
-	})
+// invalidateRankings 清除指定模式与区服作用域下的全部段位榜及总榜缓存，供下次查询时按最新积分重建。
+func (m *Manager) invalidateRankings(mode pb_ladder.LadderMode, originServerID uint32) {
+	scope := m.serverScope(originServerID)
+	for k := range m.rankings {
+		if k.Mode == mode && k.ServerScope == scope {
+			delete(m.rankings, k)
+		}
+	}
 }
 
-// getRankTable 获取或按需重建指定模式与大境界赛区的排行榜视图（仅收录已参战或有积分的真人玩家）。
-func (m *Manager) getRankTable(mode pb_ladder.LadderMode, originServerID uint32, bracketID int32) *rankTable {
+// getRankTable 获取或按需重建指定模式与大段位的排行榜视图（majorTier=0 为全段位总榜，>0 为对应大段位榜，不区分境界，仅收录已参战或有积分的真人玩家）。
+func (m *Manager) getRankTable(mode pb_ladder.LadderMode, originServerID uint32, majorTier int32) *rankTable {
+	if majorTier < 0 {
+		majorTier = 0
+	}
 	key := rankBucketKey{
 		Mode:        mode,
 		ServerScope: m.serverScope(originServerID),
-		BracketID:   bracketID,
+		MajorTier:   majorTier,
 	}
 	if rt, ok := m.rankings[key]; ok {
 		return rt
@@ -331,7 +367,7 @@ func (m *Manager) getRankTable(mode pb_ladder.LadderMode, originServerID uint32,
 	rule := loadRuleSpec(mode)
 	docs := make([]*PlayerDoc, 0)
 	for _, doc := range m.players {
-		if doc == nil || pb_ladder.LadderMode(doc.Mode) != mode || doc.BracketID != bracketID {
+		if doc == nil || pb_ladder.LadderMode(doc.Mode) != mode {
 			continue
 		}
 		if doc.Wins+doc.Losses == 0 && doc.Score <= rule.InitialScore {
@@ -340,6 +376,12 @@ func (m *Manager) getRankTable(mode pb_ladder.LadderMode, originServerID uint32,
 		if m.opts.SingleServerOnly && doc.OriginServerID != originServerID {
 			continue
 		}
+		if majorTier > 0 {
+			_, docMajor := resolveMajorTier(doc.Score)
+			if docMajor != majorTier {
+				continue
+			}
+		}
 		docs = append(docs, doc)
 	}
 	rt := rebuildRankTable(docs)
@@ -347,7 +389,7 @@ func (m *Manager) getRankTable(mode pb_ladder.LadderMode, originServerID uint32,
 	return rt
 }
 
-// ensurePlayerDoc 获取或创建玩家在指定模式下的天梯档案，并同步最新昵称/外观/境界（若跨大境界则执行积分继承迁区）。
+// ensurePlayerDoc 获取或创建玩家在指定模式下的天梯档案，并同步最新昵称、外观与展示境界（按段位匹配打榜，不因境界突破扣分或迁区）。
 func (m *Manager) ensurePlayerDoc(
 	mode pb_ladder.LadderMode,
 	uid uint64,
@@ -381,22 +423,21 @@ func (m *Manager) ensurePlayerDoc(
 		}
 		doc.MarkDirty(now)
 		m.players[key] = doc
-		m.invalidateBucket(mode, originServerID, bracketID)
+		m.invalidateRankings(mode, originServerID)
 		return doc, false
 	}
 
 	if doc.SeasonID != m.season.SeasonID {
 		m.softResetPlayerForSeason(doc, rule, now)
-		m.invalidateBucket(mode, doc.OriginServerID, doc.BracketID)
+		m.invalidateRankings(mode, doc.OriginServerID)
 	}
 
 	changed := false
-	migrated := false
 	if originServerID > 0 && doc.OriginServerID != originServerID {
 		oldScope := doc.OriginServerID
 		doc.OriginServerID = originServerID
-		m.invalidateBucket(mode, oldScope, doc.BracketID)
-		m.invalidateBucket(mode, originServerID, doc.BracketID)
+		m.invalidateRankings(mode, oldScope)
+		m.invalidateRankings(mode, originServerID)
 		changed = true
 	}
 	if name != "" && doc.Name != name {
@@ -408,28 +449,14 @@ func (m *Manager) ensurePlayerDoc(
 		changed = true
 	}
 	if realmID > 0 && doc.RealmID != realmID {
-		oldBracket := doc.BracketID
 		doc.RealmID = realmID
-		if bracketID != oldBracket {
-			migrated = true
-			doc.BracketID = bracketID
-			inherited := int32(math.Round(float64(doc.Score) * float64(rule.BreakthroughInheritPct) / 100.0))
-			if inherited < rule.InitialScore {
-				inherited = rule.InitialScore
-			}
-			doc.Score = inherited
-			if doc.Score > doc.PeakScore {
-				doc.PeakScore = doc.Score
-			}
-			m.invalidateBucket(mode, doc.OriginServerID, oldBracket)
-			m.invalidateBucket(mode, doc.OriginServerID, bracketID)
-		}
+		doc.BracketID = bracketID
 		changed = true
 	}
 	if changed {
 		doc.MarkDirty(now)
 	}
-	return doc, migrated
+	return doc, false
 }
 
 // buildPlayerSummary 组装下发给客户端的天梯主界面个人档案与当前匹配/对局恢复信息。
@@ -439,19 +466,16 @@ func (m *Manager) buildPlayerSummary(doc *PlayerDoc) *pb_ladder.LadderPlayerSumm
 	}
 	mode := pb_ladder.LadderMode(doc.Mode)
 	rule := loadRuleSpec(mode)
-	rt := m.getRankTable(mode, doc.OriginServerID, doc.BracketID)
+	tierID, majorTier := resolveMajorTier(doc.Score)
+	rt := m.getRankTable(mode, doc.OriginServerID, majorTier)
 	rank := rt.rankOf(doc.UID)
 	hasScore := doc.Wins+doc.Losses > 0 || doc.Score > rule.InitialScore
-	tierID := int32(1)
-	if tier := resolveTier(doc.Score); tier != nil {
-		tierID = tier.CfgID
-	}
 	summary := &pb_ladder.LadderPlayerSummary{
 		SeasonId:         m.season.SeasonID,
 		SeasonName:       m.season.SeasonName,
 		SeasonEndUnix:    m.season.EndUnix,
 		Mode:             mode,
-		BracketId:        doc.BracketID,
+		BracketId:        majorTier,
 		RealmId:          doc.RealmID,
 		Score:            doc.Score,
 		PeakScore:        doc.PeakScore,
@@ -530,7 +554,7 @@ func (m *Manager) removePlayerFromQueue(uid uint64, reason pb_ladder.LadderCance
 	if ticket == nil {
 		return false
 	}
-	key := poolKey{Mode: ticket.Mode, BracketID: ticket.BracketID}
+	key := poolKey{Mode: ticket.Mode}
 	pool := m.pools[key]
 	nextPool := pool[:0]
 	for _, t := range pool {

@@ -31,12 +31,14 @@ type MatchTicket struct {
 	TicketID       string               // 匹配票据唯一编号。
 	Mode           pb_ladder.LadderMode // 对战模式（1v1 / 3v3 / 5v5）。
 	TeamSize       int                  // 目标单方阵营人数（1 / 3 / 5）。
-	BracketID      int32                // 所属大境界赛区编号。
+	BracketID      int32                // 锚点境界赛区编号（仅用于补位机器人挑怪回退，不参与真人匹配隔离）。
+	TierID         int32                // 票据当前对应的小段位编号。
+	MajorTier      int32                // 票据当前对应的大段位编号。
 	OriginServerID uint32               // 票据来源游戏服区服 ID（单服模式下用于隔离）。
 	RoomID         string               // 预组队关联的跨服房间编号，单排为空。
 	Members        []*LadderCandidate   // 票据内包含的全部参战成员（撮合时保持同队不拆散）。
 	AvgScore       int32                // 票据成员平均天梯积分。
-	AvgRealmID     int32                // 票据成员平均修炼小境界编号。
+	AvgRealmID     int32                // 票据成员平均修炼小境界编号（仅用于展示与机器人选怪）。
 	EnqueuedAt     time.Time            // 票据进入匹配队列的时间戳。
 	LastOpponents  map[uint64]struct{}  // 票据成员最近交手过的对手 UID 集合（用于降低连续撞车概率）。
 }
@@ -113,7 +115,7 @@ func TryMatchTickets(
 	return matched, timedOut, remaining
 }
 
-// matchStage 返回两张票据在当前等待时长下允许的匹配阶段（0=同小境精准，1=同大境扩圈，2=同大境全池）。
+// matchStage 返回两张票据在当前等待时长下允许的匹配阶段（0=同小段位精准，1=同大段位/相邻段位扩圈，2=全段位兜底）。
 func matchStage(a, b *MatchTicket, rule RuleSpec, now time.Time) int {
 	waitA := now.Sub(a.EnqueuedAt).Seconds()
 	waitB := now.Sub(b.EnqueuedAt).Seconds()
@@ -127,32 +129,36 @@ func matchStage(a, b *MatchTicket, rule RuleSpec, now time.Time) int {
 	return 2
 }
 
-// ticketsCompatible 检查两张票据在当前阶段是否满足境界与分差条件，并返回匹配优先级代价。
+// ticketsCompatible 按当前段位与积分差检查两张票据是否满足当前匹配阶段条件（不区分境界），并返回匹配优先级代价。
 func ticketsCompatible(a, b *MatchTicket, rule RuleSpec, now time.Time) (bool, int32) {
-	if a.BracketID != b.BracketID {
-		return false, 0
-	}
 	diff := a.AvgScore - b.AvgScore
 	if diff < 0 {
 		diff = -diff
 	}
+	tierDiff := a.TierID - b.TierID
+	if tierDiff < 0 {
+		tierDiff = -tierDiff
+	}
+	majorDiff := a.MajorTier - b.MajorTier
+	if majorDiff < 0 {
+		majorDiff = -majorDiff
+	}
 	stage := matchStage(a, b, rule, now)
 	switch stage {
 	case 0:
-		if a.AvgRealmID != b.AvgRealmID || diff > rule.ExactScoreGap {
+		// 精准匹配阶段：要求同小段位且分差在阈值内。
+		if a.TierID != b.TierID || diff > rule.ExactScoreGap {
 			return false, 0
 		}
 	case 1:
-		if diff > rule.ExpandScoreGap {
+		// 扩圈匹配阶段：允许同大段位或相邻大段位且分差在扩圈阈值内。
+		if majorDiff > 1 || diff > rule.ExpandScoreGap {
 			return false, 0
 		}
 	default:
-		// 同大境界全池寻道：不限制分差，但仍优先分差最小者。
+		// 全段位寻道阶段：不限制段位与分差，优先匹配段位和积分最接近者。
 	}
-	penalty := diff
-	if a.AvgRealmID != b.AvgRealmID {
-		penalty += 100
-	}
+	penalty := tierDiff*100 + diff
 	// 精准匹配阶段尽量避免连续撞车同一对手。
 	if stage == 0 && ticketsRecentlyFought(a, b) {
 		penalty += 500

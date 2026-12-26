@@ -29,6 +29,7 @@ func (m *Manager) initRouter() {
 	tree.RegisterFunc(&m.router, (*sspb.CrossClaimLadderTierReq)(nil), m.OnClaimTier)
 	tree.RegisterFunc(&m.router, (*sspb.CrossJoinLadderMatchReq)(nil), m.OnJoinMatch)
 	tree.RegisterFunc(&m.router, (*sspb.CrossCancelLadderMatchReq)(nil), m.OnCancelMatch)
+	tree.RegisterFunc(&m.router, (*sspb.CrossLadderBattleReadyReq)(nil), m.OnBattleReady)
 	tree.RegisterFunc(&m.router, (*sspb.CrossSettleLadderMatchReq)(nil), m.OnSettleMatch)
 	tree.RegisterFunc(&m.router, (*sspb.CrossSyncLadderRealmReq)(nil), m.OnSyncRealm)
 
@@ -99,7 +100,7 @@ func (m *Manager) OnGetInfo(ctx tree.Context, req *sspb.CrossGetLadderInfoReq) {
 	}, nil)
 }
 
-// OnGetRank 返回指定模式与大境界赛区的前 N 名排行榜单及查询者本人排名条目。
+// OnGetRank 返回指定模式与大段位的前 N 名排行榜单及查询者本人排名条目（bracket_id=0 表示全段位总榜，>0 表示对应大段位榜，不区分境界）。
 func (m *Manager) OnGetRank(ctx tree.Context, req *sspb.CrossGetLadderRankReq) {
 	if req == nil {
 		ctx.Response(&sspb.CrossGetLadderRankAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST}, nil)
@@ -112,27 +113,29 @@ func (m *Manager) OnGetRank(ctx tree.Context, req *sspb.CrossGetLadderRankReq) {
 	}
 	m.checkSeasonRollover(m.now())
 	rule := loadRuleSpec(mode)
-	bracketID := req.GetBracketId()
-	selfDoc := m.players[playerDocKey(mode, req.GetUid())]
-	if bracketID <= 0 {
-		if selfDoc != nil {
-			bracketID = selfDoc.BracketID
-		} else {
-			bracketID = 1
-		}
+	majorTier := req.GetBracketId()
+	if majorTier < 0 {
+		majorTier = 0
 	}
+	selfDoc := m.players[playerDocKey(mode, req.GetUid())]
 	originServer := req.GetOriginServerId()
 	if originServer == 0 && selfDoc != nil {
 		originServer = selfDoc.OriginServerID
 	}
-	rt := m.getRankTable(mode, originServer, bracketID)
+	rt := m.getRankTable(mode, originServer, majorTier)
 	entries := rt.topEntries(rule.RankTopLimit)
 
 	var selfEntry *pb_ladder.LadderRankEntry
 	if selfDoc != nil {
-		selfRT := m.getRankTable(mode, selfDoc.OriginServerID, selfDoc.BracketID)
+		selfRank := rt.rankOf(selfDoc.UID)
+		if selfRank == 0 && majorTier > 0 {
+			_, selfMajor := resolveMajorTier(selfDoc.Score)
+			if selfMajor != majorTier {
+				selfRank = m.getRankTable(mode, selfDoc.OriginServerID, selfMajor).rankOf(selfDoc.UID)
+			}
+		}
 		selfEntry = &pb_ladder.LadderRankEntry{
-			Rank:           selfRT.rankOf(selfDoc.UID),
+			Rank:           selfRank,
 			Uid:            selfDoc.UID,
 			OriginServerId: selfDoc.OriginServerID,
 			Name:           selfDoc.Name,
@@ -145,7 +148,7 @@ func (m *Manager) OnGetRank(ctx tree.Context, req *sspb.CrossGetLadderRankReq) {
 	ctx.Response(&sspb.CrossGetLadderRankAck{
 		Code:      pb_common.ErrCode_OK,
 		Mode:      mode,
-		BracketId: bracketID,
+		BracketId: majorTier,
 		Entries:   entries,
 		SelfEntry: selfEntry,
 	}, nil)
@@ -237,7 +240,7 @@ func (m *Manager) OnClaimTier(ctx tree.Context, req *sspb.CrossClaimLadderTierRe
 	}, nil)
 }
 
-// OnJoinMatch 校验成员资格与同大境界/单服约束，将单排或预组队票据投入匹配池并立即尝试一次撮合。
+// OnJoinMatch 校验成员资格与单服约束，按当前段位将单排或预组队票据投入匹配池（不区分境界）并立即尝试一次撮合。
 func (m *Manager) OnJoinMatch(ctx tree.Context, req *sspb.CrossJoinLadderMatchReq) {
 	if !m.drain.CanAcceptNew() {
 		ctx.Response(&sspb.CrossJoinLadderMatchAck{Code: pb_common.ErrCode_CROSS_UNAVAILABLE}, nil)
@@ -286,23 +289,17 @@ func (m *Manager) OnJoinMatch(ctx tree.Context, req *sspb.CrossJoinLadderMatchRe
 			ctx.Response(&sspb.CrossJoinLadderMatchAck{Code: pb_common.ErrCode_LADDER_IN_BATTLE, Mode: mode}, nil)
 			return
 		}
-		memberBracket := resolveBracketID(prof.GetRealmId())
-		if bracketID == 0 {
-			bracketID = memberBracket
+		if originServer == 0 {
+			bracketID = resolveBracketID(prof.GetRealmId())
 			originServer = uint32(ep.Source.ServerID)
-		} else {
-			if memberBracket != bracketID {
-				ctx.Response(&sspb.CrossJoinLadderMatchAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST, Mode: mode}, nil)
-				return
-			}
-			if m.opts.SingleServerOnly && uint32(ep.Source.ServerID) != originServer {
-				ctx.Response(&sspb.CrossJoinLadderMatchAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST, Mode: mode}, nil)
-				return
-			}
+		} else if m.opts.SingleServerOnly && uint32(ep.Source.ServerID) != originServer {
+			ctx.Response(&sspb.CrossJoinLadderMatchAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST, Mode: mode}, nil)
+			return
 		}
 
 		doc, _ := m.ensurePlayerDoc(mode, ep.UID, uint32(ep.Source.ServerID), prof.GetName(), prof.GetAppearanceId(), prof.GetRealmId())
-		rt := m.getRankTable(mode, doc.OriginServerID, doc.BracketID)
+		_, docMajor := resolveMajorTier(doc.Score)
+		rt := m.getRankTable(mode, doc.OriginServerID, docMajor)
 		rank := rt.rankOf(doc.UID)
 		candidates = append(candidates, &LadderCandidate{
 			Endpoint:     ep,
@@ -323,20 +320,24 @@ func (m *Manager) OnJoinMatch(ctx tree.Context, req *sspb.CrossJoinLadderMatchRe
 		}
 	}
 
+	avgScore := int32(math.Round(float64(scoreSum) / float64(len(candidates))))
+	tierID, majorTier := resolveMajorTier(avgScore)
 	ticket := &MatchTicket{
 		TicketID:       uuid.NewString(),
 		Mode:           mode,
 		TeamSize:       teamSize,
 		BracketID:      bracketID,
+		TierID:         tierID,
+		MajorTier:      majorTier,
 		OriginServerID: originServer,
 		RoomID:         req.GetRoomId(),
 		Members:        candidates,
-		AvgScore:       int32(math.Round(float64(scoreSum) / float64(len(candidates)))),
+		AvgScore:       avgScore,
 		AvgRealmID:     int32(math.Round(float64(realmSum) / float64(len(candidates)))),
 		EnqueuedAt:     now,
 		LastOpponents:  recentOpps,
 	}
-	key := poolKey{Mode: mode, BracketID: bracketID}
+	key := poolKey{Mode: mode}
 	m.pools[key] = append(m.pools[key], ticket)
 	for _, c := range candidates {
 		m.playerTicket[c.Endpoint.UID] = ticket
@@ -381,7 +382,7 @@ func (m *Manager) OnCancelMatch(ctx tree.Context, req *sspb.CrossCancelLadderMat
 	ctx.Response(&sspb.CrossCancelLadderMatchAck{Code: pb_common.ErrCode_OK, Mode: mode}, nil)
 }
 
-// OnSyncRealm 在玩家本服突破大境界后同步至跨服档案，触发赛区迁移、积分继承与自动退队。
+// OnSyncRealm 在玩家本服突破境界后同步最新展示境界至跨服档案（按段位匹配打榜，不扣分、不迁区、不打断匹配）。
 func (m *Manager) OnSyncRealm(ctx tree.Context, req *sspb.CrossSyncLadderRealmReq) {
 	if req == nil || req.GetRealmId() <= 0 {
 		ctx.Response(&sspb.CrossSyncLadderRealmAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST}, nil)
@@ -394,10 +395,8 @@ func (m *Manager) OnSyncRealm(ctx tree.Context, req *sspb.CrossSyncLadderRealmRe
 	}
 	m.checkSeasonRollover(m.now())
 
-	var migratedAny bool
-	var latestBracket int32
+	var latestMajorTier int32 = 1
 	var latestScore int32
-	// 同步玩家已存在档案的全部模式（默认至少确保 1v1 档案被迁移）。
 	modes := []pb_ladder.LadderMode{
 		pb_ladder.LadderMode_LADDER_MODE_1V1,
 		pb_ladder.LadderMode_LADDER_MODE_3V3,
@@ -408,22 +407,16 @@ func (m *Manager) OnSyncRealm(ctx tree.Context, req *sspb.CrossSyncLadderRealmRe
 		if m.players[key] == nil && mode != pb_ladder.LadderMode_LADDER_MODE_1V1 {
 			continue
 		}
-		doc, migrated := m.ensurePlayerDoc(mode, ep.UID, uint32(ep.Source.ServerID), req.GetName(), req.GetAppearanceId(), req.GetRealmId())
-		if migrated {
-			migratedAny = true
-		}
+		doc, _ := m.ensurePlayerDoc(mode, ep.UID, uint32(ep.Source.ServerID), req.GetName(), req.GetAppearanceId(), req.GetRealmId())
 		if mode == pb_ladder.LadderMode_LADDER_MODE_1V1 {
-			latestBracket = doc.BracketID
+			_, latestMajorTier = resolveMajorTier(doc.Score)
 			latestScore = doc.Score
 		}
 	}
-	if migratedAny {
-		m.removePlayerFromQueue(ep.UID, pb_ladder.LadderCancelReason_LADDER_CANCEL_REASON_BREAKTHROUGH, true)
-	}
 	ctx.Response(&sspb.CrossSyncLadderRealmAck{
 		Code:         pb_common.ErrCode_OK,
-		Migrated:     migratedAny,
-		NewBracketId: latestBracket,
+		Migrated:     false,
+		NewBracketId: latestMajorTier,
 		NewScore:     latestScore,
 	}, nil)
 }
@@ -436,6 +429,7 @@ func (m *Manager) OnMatchTick(_ tree.Context, _ *matchTickMsg) {
 	}
 	now := m.now()
 	m.checkSeasonRollover(now)
+	m.checkReadyTimeouts(now)
 	m.expireStaleMatches(now)
 
 	keys := make([]poolKey, 0, len(m.pools))
@@ -507,17 +501,106 @@ func (m *Manager) runMatchPool(key poolKey, now time.Time) {
 	}
 }
 
-// launchMatchedPair 为撮合成功的双阵营名单登记活跃对局并异步向 Battle 服务创建 NvN PVP（支持混排怪物表机器人）战斗。
+// checkReadyTimeouts 检查等待全员加载超时的天梯对局：若已有部分真人就绪则兜底建战开打，若无人就绪则取消释放对局。
+func (m *Manager) checkReadyTimeouts(now time.Time) {
+	for id, am := range m.activeMatches {
+		if am == nil || am.BattleID != "" || am.BattleCreating || am.ReadyDeadline.IsZero() {
+			continue
+		}
+		if now.Before(am.ReadyDeadline) {
+			continue
+		}
+		if len(am.ReadyUIDs) > 0 {
+			if tlog.Log != nil {
+				tlog.Log.Warn("[cross/ladder] 等待全员加载超时，按已就绪成员兜底创建战斗, matchID=%s ready=%d", id, len(am.ReadyUIDs))
+			}
+			m.createPVPBattleForMatch(am)
+			continue
+		}
+		if tlog.Log != nil {
+			tlog.Log.Warn("[cross/ladder] 等待全员加载超时且无真人上报就绪，取消对局, matchID=%s", id)
+		}
+		endpoints := collectHumanEndpoints(am)
+		m.cleanupActiveMatch(id)
+		_ = kit.Broadcast(m.notifier, endpoints, &pb_ladder.LadderMatchCancelledNtf{
+			Mode:   am.Mode,
+			Reason: pb_ladder.LadderCancelReason_LADDER_CANCEL_REASON_BATTLE_FAILED,
+		})
+	}
+}
+
+// collectHumanEndpoints 收集指定活跃对局中全部真人参战者的跨服回投端点列表。
+func collectHumanEndpoints(am *activeMatch) []kit.Endpoint {
+	if am == nil {
+		return nil
+	}
+	endpoints := make([]kit.Endpoint, 0, len(am.Attackers)+len(am.Defenders))
+	for _, c := range am.Attackers {
+		if c != nil && !c.IsBot {
+			endpoints = append(endpoints, c.Endpoint)
+		}
+	}
+	for _, c := range am.Defenders {
+		if c != nil && !c.IsBot {
+			endpoints = append(endpoints, c.Endpoint)
+		}
+	}
+	return endpoints
+}
+
+// OnBattleReady 接收客户端完成战斗加载页后的就绪通知；所有真人均通知就绪后才正式向 Battle 服务创建 PVP 战斗。
+func (m *Manager) OnBattleReady(ctx tree.Context, req *sspb.CrossLadderBattleReadyReq) {
+	if req == nil || req.GetMatchId() == "" {
+		ctx.Response(&sspb.CrossLadderBattleReadyAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST}, nil)
+		return
+	}
+	ep, epOK := kit.EndpointFromProto(req.GetOperator())
+	if !epOK {
+		ctx.Response(&sspb.CrossLadderBattleReadyAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST, MatchId: req.GetMatchId()}, nil)
+		return
+	}
+	am := m.activeMatches[req.GetMatchId()]
+	if am == nil || findCandidateTeam(am, ep.UID) == pb_battle.BattleTeam_BATTLE_TEAM_UNSPECIFIED {
+		ctx.Response(&sspb.CrossLadderBattleReadyAck{Code: pb_common.ErrCode_INVALID_LADDER_REQUEST, MatchId: req.GetMatchId()}, nil)
+		return
+	}
+	// 若战斗已经建好（如最后一人重复上报、兜底建战刚完成或重连补报），直接回传 battleID 供 Game 触发快照重同步。
+	if am.BattleID != "" {
+		ctx.Response(&sspb.CrossLadderBattleReadyAck{
+			Code:     pb_common.ErrCode_OK,
+			MatchId:  am.MatchID,
+			BattleId: am.BattleID,
+		}, nil)
+		return
+	}
+	if am.ReadyUIDs == nil {
+		am.ReadyUIDs = make(map[uint64]bool)
+	}
+	am.ReadyUIDs[ep.UID] = true
+	if !am.BattleCreating && am.allHumansReady() {
+		m.createPVPBattleForMatch(am)
+	}
+	ctx.Response(&sspb.CrossLadderBattleReadyAck{
+		Code:    pb_common.ErrCode_OK,
+		MatchId: am.MatchID,
+	}, nil)
+}
+
+// launchMatchedPair 为撮合成功的双阵营名单登记活跃对局并先下发 VS 过场通知；
+// 此时暂不创建战斗，等待全部真人客户端完成加载页并通知就绪后再统一创建 Battle 同步开战。
 func (m *Manager) launchMatchedPair(pair MatchedPair, rule RuleSpec, now time.Time) {
 	matchID := uuid.NewString()
 	am := &activeMatch{
-		MatchID:   matchID,
-		Mode:      pair.Mode,
-		BracketID: pair.BracketID,
-		Attackers: pair.Attackers,
-		Defenders: pair.Defenders,
-		CreatedAt: now,
-		Phase:     pb_ladder.LadderPlayerPhase_LADDER_PLAYER_PHASE_MATCHED_VS,
+		MatchID:       matchID,
+		Mode:          pair.Mode,
+		BracketID:     pair.BracketID,
+		Rule:          rule,
+		Attackers:     pair.Attackers,
+		Defenders:     pair.Defenders,
+		ReadyUIDs:     make(map[uint64]bool),
+		ReadyDeadline: now.Add(defaultReadyWaitTimeout),
+		CreatedAt:     now,
+		Phase:         pb_ladder.LadderPlayerPhase_LADDER_PLAYER_PHASE_MATCHED_VS,
 	}
 	m.activeMatches[matchID] = am
 	for _, c := range am.Attackers {
@@ -531,6 +614,46 @@ func (m *Manager) launchMatchedPair(pair MatchedPair, rule RuleSpec, now time.Ti
 		}
 	}
 
+	// 向进攻方与防守方真人分别推送各自视角的匹配成功 VS 过场通知（此时尚未建战，battleID 为空）。
+	atkFighters := candidatesToFighterProtos(am.Attackers, pb_battle.BattleTeam_BATTLE_TEAM_ATTACKER)
+	defFighters := candidatesToFighterProtos(am.Defenders, pb_battle.BattleTeam_BATTLE_TEAM_DEFENDER)
+	atkEndpoints := make([]kit.Endpoint, 0, len(am.Attackers))
+	for _, c := range am.Attackers {
+		if !c.IsBot {
+			atkEndpoints = append(atkEndpoints, c.Endpoint)
+		}
+	}
+	defEndpoints := make([]kit.Endpoint, 0, len(am.Defenders))
+	for _, c := range am.Defenders {
+		if !c.IsBot {
+			defEndpoints = append(defEndpoints, c.Endpoint)
+		}
+	}
+	_ = kit.Broadcast(m.notifier, atkEndpoints, &pb_ladder.LadderMatchedNtf{
+		MatchId:        matchID,
+		Mode:           am.Mode,
+		VsCountdownSec: defaultVSCountdown,
+		SelfTeam:       pb_battle.BattleTeam_BATTLE_TEAM_ATTACKER,
+		Attackers:      atkFighters,
+		Defenders:      defFighters,
+	})
+	_ = kit.Broadcast(m.notifier, defEndpoints, &pb_ladder.LadderMatchedNtf{
+		MatchId:        matchID,
+		Mode:           am.Mode,
+		VsCountdownSec: defaultVSCountdown,
+		SelfTeam:       pb_battle.BattleTeam_BATTLE_TEAM_DEFENDER,
+		Attackers:      atkFighters,
+		Defenders:      defFighters,
+	})
+}
+
+// createPVPBattleForMatch 在所有真人加载完成后向 Battle 服务发起 NvN PVP（支持混排怪物表机器人）战斗创建。
+func (m *Manager) createPVPBattleForMatch(am *activeMatch) {
+	if am == nil || am.BattleCreating || am.BattleID != "" {
+		return
+	}
+	am.BattleCreating = true
+	matchID := am.MatchID
 	members := make([]*pb_battle.InitialBattleMember, 0, len(am.Attackers)+len(am.Defenders))
 	var firstHuman *pb_battle.InitialBattleMember
 	appendSide := func(list []*LadderCandidate, team pb_battle.BattleTeam) {
@@ -567,7 +690,7 @@ func (m *Manager) launchMatchedPair(pair MatchedPair, rule RuleSpec, now time.Ti
 		SourceNodeId:   firstHuman.GetNodeId(),
 		BattleType:     pb_battle.BattleType_BATTLE_TYPE_PVP,
 		BusinessId:     matchID,
-		ReconnectSec:   rule.ReconnectSec,
+		ReconnectSec:   am.Rule.ReconnectSec,
 		InitialMembers: members,
 	}
 
@@ -578,7 +701,7 @@ func (m *Manager) launchMatchedPair(pair MatchedPair, rule RuleSpec, now time.Ti
 	}
 }
 
-// onPVPBattleCreated 处理 PVP 建战回执：成功时向真人所属 Game 下发预登记并推送 VS 过场，失败时回滚对局并取消提示。
+// onPVPBattleCreated 处理全员就绪后的 PVP 建战回执：成功时向真人所属 Game 下发预登记以放行开战快照，失败时回滚对局并取消提示。
 func (m *Manager) onPVPBattleCreated(matchID, battleID string, node BattleNode, err error) {
 	am := m.activeMatches[matchID]
 	if am == nil {
@@ -588,17 +711,7 @@ func (m *Manager) onPVPBattleCreated(matchID, battleID string, node BattleNode, 
 		if tlog.Log != nil {
 			tlog.Log.Error("[cross/ladder] 创建 PVP 战斗失败, matchID=%s err=%v", matchID, err)
 		}
-		endpoints := make([]kit.Endpoint, 0, len(am.Attackers)+len(am.Defenders))
-		for _, c := range am.Attackers {
-			if !c.IsBot {
-				endpoints = append(endpoints, c.Endpoint)
-			}
-		}
-		for _, c := range am.Defenders {
-			if !c.IsBot {
-				endpoints = append(endpoints, c.Endpoint)
-			}
-		}
+		endpoints := collectHumanEndpoints(am)
 		m.cleanupActiveMatch(matchID)
 		_ = kit.Broadcast(m.notifier, endpoints, &pb_ladder.LadderMatchCancelledNtf{
 			Mode:   am.Mode,
@@ -611,7 +724,8 @@ func (m *Manager) onPVPBattleCreated(matchID, battleID string, node BattleNode, 
 	am.BattleNode = node
 	am.Phase = pb_ladder.LadderPlayerPhase_LADDER_PLAYER_PHASE_IN_BATTLE
 
-	// 1. 通知所有真人参战玩家归属 Game 的 BATTLE_CLIENT 预登记本场 PVP 战斗路由与 matchID。
+	// 通知所有真人参战玩家归属 Game 的 BATTLE_CLIENT 预登记本场 PVP 战斗路由与 matchID，
+	// BattleActor 随之推送的 BattleCreatedNtf(CurrentMs=0) 将同步交付给正在加载页等待的双方客户端。
 	notifySide := func(list []*LadderCandidate, team pb_battle.BattleTeam) {
 		for _, c := range list {
 			if c.IsBot {
@@ -632,41 +746,6 @@ func (m *Manager) onPVPBattleCreated(matchID, battleID string, node BattleNode, 
 	}
 	notifySide(am.Attackers, pb_battle.BattleTeam_BATTLE_TEAM_ATTACKER)
 	notifySide(am.Defenders, pb_battle.BattleTeam_BATTLE_TEAM_DEFENDER)
-
-	// 2. 向进攻方与防守方真人分别推送各自视角的匹配成功 VS 过场通知。
-	atkFighters := candidatesToFighterProtos(am.Attackers, pb_battle.BattleTeam_BATTLE_TEAM_ATTACKER)
-	defFighters := candidatesToFighterProtos(am.Defenders, pb_battle.BattleTeam_BATTLE_TEAM_DEFENDER)
-
-	atkEndpoints := make([]kit.Endpoint, 0, len(am.Attackers))
-	for _, c := range am.Attackers {
-		if !c.IsBot {
-			atkEndpoints = append(atkEndpoints, c.Endpoint)
-		}
-	}
-	defEndpoints := make([]kit.Endpoint, 0, len(am.Defenders))
-	for _, c := range am.Defenders {
-		if !c.IsBot {
-			defEndpoints = append(defEndpoints, c.Endpoint)
-		}
-	}
-	_ = kit.Broadcast(m.notifier, atkEndpoints, &pb_ladder.LadderMatchedNtf{
-		MatchId:        matchID,
-		BattleId:       battleID,
-		Mode:           am.Mode,
-		VsCountdownSec: defaultVSCountdown,
-		SelfTeam:       pb_battle.BattleTeam_BATTLE_TEAM_ATTACKER,
-		Attackers:      atkFighters,
-		Defenders:      defFighters,
-	})
-	_ = kit.Broadcast(m.notifier, defEndpoints, &pb_ladder.LadderMatchedNtf{
-		MatchId:        matchID,
-		BattleId:       battleID,
-		Mode:           am.Mode,
-		VsCountdownSec: defaultVSCountdown,
-		SelfTeam:       pb_battle.BattleTeam_BATTLE_TEAM_DEFENDER,
-		Attackers:      atkFighters,
-		Defenders:      defFighters,
-	})
 }
 
 // OnSettleMatch 按 matchID 强幂等结算：首个到达的参战者回报触发双方一次性 ELO/榜单/交锋录结算并推送给全体参战者。
@@ -759,14 +838,14 @@ func (m *Manager) OnSettleMatch(ctx tree.Context, req *sspb.CrossSettleLadderMat
 	recordLastOpps(am.Attackers, am.Defenders)
 	recordLastOpps(am.Defenders, am.Attackers)
 
-	// 失效受影响赛区排行榜缓存，并回填最新名次。
+	// 失效受影响的段位榜与总榜缓存，并按最新段位回填名次。
 	allCandidates := append(append([]*LadderCandidate(nil), am.Attackers...), am.Defenders...)
 	for _, c := range allCandidates {
 		if c.IsBot {
 			continue
 		}
 		if doc := m.players[playerDocKey(am.Mode, c.Endpoint.UID)]; doc != nil {
-			m.invalidateBucket(am.Mode, doc.OriginServerID, doc.BracketID)
+			m.invalidateRankings(am.Mode, doc.OriginServerID)
 		}
 	}
 	m.cleanupActiveMatch(matchID)
@@ -786,7 +865,8 @@ func (m *Manager) OnSettleMatch(ctx tree.Context, req *sspb.CrossSettleLadderMat
 		if out == nil || doc == nil {
 			continue
 		}
-		rt := m.getRankTable(am.Mode, doc.OriginServerID, doc.BracketID)
+		_, docMajor := resolveMajorTier(doc.Score)
+		rt := m.getRankTable(am.Mode, doc.OriginServerID, docMajor)
 		out.Detail.BracketRank = rt.rankOf(doc.UID)
 		receipt.Results[doc.UID] = out.Detail
 		summary := m.buildPlayerSummary(doc)

@@ -131,6 +131,20 @@ func BuildGetRankCall(uid uint64, req *pb_ladder.GetLadderRankReq) (*cross.CallP
 	}, pb_common.ErrCode_OK
 }
 
+// BuildBattleReadyCall 构造客户端完成战斗加载页后上报跨服天梯已就绪的请求。
+func BuildBattleReadyCall(uid uint64, matchID string) (*cross.CallPrimaryService, pb_common.ErrCode) {
+	if uid == 0 || matchID == "" {
+		return nil, pb_common.ErrCode_INVALID_BATTLE_REQUEST
+	}
+	return &cross.CallPrimaryService{
+		ServiceName: def.CrossLadder,
+		Message: &sspb.CrossLadderBattleReadyReq{
+			MatchId:  matchID,
+			Operator: room.BuildEndpoint(uid),
+		},
+	}, pb_common.ErrCode_OK
+}
+
 // BuildGetHistoryCall 构造查询近期交锋录的跨服主节点请求。
 func BuildGetHistoryCall(uid uint64, req *pb_ladder.GetLadderHistoryReq) (*cross.CallPrimaryService, pb_common.ErrCode) {
 	if uid == 0 {

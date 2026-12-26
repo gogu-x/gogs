@@ -128,6 +128,35 @@ func (l *mockLauncher) preparedCount() int {
 	return len(l.prepared)
 }
 
+// battleIDForMatch 返回指定 matchID 建战后分配的 battleID（未建战返回空字符串）。
+func (l *mockLauncher) battleIDForMatch(matchID string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, p := range l.prepared {
+		if p.GetMatchId() == matchID {
+			return p.GetBattleId()
+		}
+	}
+	return ""
+}
+
+// reportReady 模拟一名真人玩家在客户端加载完成后向 Cross 上报就绪。
+func reportReady(t *testing.T, pid tree.PID, matchID string, uid uint64, serverID, nodeID uint32) *sspb.CrossLadderBattleReadyAck {
+	t.Helper()
+	val, err := tree.Request(pid, &sspb.CrossLadderBattleReadyReq{
+		MatchId:  matchID,
+		Operator: &sspb.CrossPlayerEndpoint{Uid: uid, ServerId: serverID, NodeId: nodeID},
+	}).AwaitTimeout(time.Second)
+	if err != nil {
+		t.Fatalf("上报就绪失败(uid=%d): %v", uid, err)
+	}
+	ack := val.(*sspb.CrossLadderBattleReadyAck)
+	if ack.GetCode() != pb_common.ErrCode_OK {
+		t.Fatalf("上报就绪返回非 OK(uid=%d): %+v", uid, ack)
+	}
+	return ack
+}
+
 // installTestLadderConfigs 装载天梯单测所需的规则、段位、大境界赛区及怪物表内存配置。
 func installTestLadderConfigs(t *testing.T) {
 	t.Helper()
@@ -244,8 +273,8 @@ func TestLadder1v1FullFlowAndIdempotentSettlement(t *testing.T) {
 		t.Fatalf("未参战前不应提前领取初始段位奖励: %+v", claimBeforePlay)
 	}
 
-	// 玩家 1001（服1，炼气1层）与 2002（服2，炼气2层）同大境界不同小境界：
-	// 在 t=0 精准阶段不应立即匹配，推进 16s 扩圈后应自动撮合并触发 PVP 建战。
+	// 玩家 1001（服1，炼气1层）与 2002（服2，筑基5层）虽然境界不同，但均处于初始段位「凡阶·一段」（0分）：
+	// 按段位匹配规则（不区分境界），t=0 即可立即撮合成功并触发 PVP 建战。
 	j1, err := tree.Request(pid, &sspb.CrossJoinLadderMatchReq{
 		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
 		Members: []*sspb.CrossLadderProfile{makeProfile(1001, 1, 1, "青云", 1)},
@@ -255,35 +284,40 @@ func TestLadder1v1FullFlowAndIdempotentSettlement(t *testing.T) {
 	}
 	j2, err := tree.Request(pid, &sspb.CrossJoinLadderMatchReq{
 		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
-		Members: []*sspb.CrossLadderProfile{makeProfile(2002, 2, 1, "紫霄", 2)},
+		Members: []*sspb.CrossLadderProfile{makeProfile(2002, 2, 1, "紫霄", 5)},
 	}).AwaitTimeout(time.Second)
 	if err != nil || j2.(*sspb.CrossJoinLadderMatchAck).GetCode() != pb_common.ErrCode_OK {
 		t.Fatalf("玩家 2002 入队失败: val=%+v err=%v", j2, err)
 	}
 
-	time.Sleep(50 * time.Millisecond)
-	if len(notifier.matchedFor(1001)) != 0 {
-		t.Fatalf("精准匹配期内不同小境界不应提前匹配")
-	}
-
-	// 推进 16 秒进入同大境扩圈匹配阶段。
-	fakeNow.Store(base.Add(16 * time.Second).UnixNano())
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) && len(notifier.matchedFor(1001)) == 0 {
 		time.Sleep(15 * time.Millisecond)
 	}
 	if len(notifier.matchedFor(1001)) != 1 || len(notifier.matchedFor(2002)) != 1 {
-		t.Fatalf("扩圈后双方均应收到 LadderMatchedNtf")
+		t.Fatalf("同段位不同境界玩家应立即匹配并收到 LadderMatchedNtf")
 	}
-	if launcher.preparedCount() != 2 {
-		t.Fatalf("应当向双方 Game 分别发送 BattlePreparedNtf, got=%d", launcher.preparedCount())
-	}
-
 	m1 := notifier.matchedFor(1001)[0]
 	matchID := m1.GetMatchId()
-	battleID := m1.GetBattleId()
+	if m1.GetBattleId() != "" || launcher.preparedCount() != 0 {
+		t.Fatalf("匹配成功瞬间尚未等双方加载完成，不应提前创建战斗, battleID=%s prepared=%d", m1.GetBattleId(), launcher.preparedCount())
+	}
 
-	// 进攻方 1001（炼气1层）越阶战胜防守方 2002（炼气2层）；双方均回报，验证严格幂等。
+	// 仅玩家 1001 上报加载完成时仍不创建战斗；玩家 2002 也上报加载完成后才正式创建战斗并下发预登记。
+	reportReady(t, pid, matchID, 1001, 1, 1)
+	if launcher.preparedCount() != 0 {
+		t.Fatalf("仅一方加载完成时不应提前创建战斗, prepared=%d", launcher.preparedCount())
+	}
+	reportReady(t, pid, matchID, 2002, 2, 1)
+	if launcher.preparedCount() != 2 {
+		t.Fatalf("双方均加载完成后应创建战斗并向双方 Game 发送 BattlePreparedNtf, got=%d", launcher.preparedCount())
+	}
+	battleID := launcher.battleIDForMatch(matchID)
+	if battleID == "" {
+		t.Fatalf("双方就绪后应生成有效 battleID")
+	}
+
+	// 进攻方 1001（炼气1层）战胜防守方 2002（筑基5层）；双方均回报，验证严格幂等。
 	s1Val, err := tree.Request(pid, &sspb.CrossSettleLadderMatchReq{
 		MatchId:      matchID,
 		BattleId:     battleID,
@@ -298,7 +332,7 @@ func TestLadder1v1FullFlowAndIdempotentSettlement(t *testing.T) {
 	if s1.GetCode() != pb_common.ErrCode_OK || !s1.GetSettlement().GetVictory() {
 		t.Fatalf("1001 结算结果异常: %+v", s1)
 	}
-	// 同分 0 vs 0: base=+12, 越阶(1 < 2)=+5 -> scoreAfter = 17。
+	// 同分 0 vs 0: base=+12, 越阶(1 < 5)=+5 -> scoreAfter = 17（仍属凡阶·一段 MajorTier=1）。
 	if s1.GetSettlement().GetCrossRealmBonus() != 5 || s1.GetSettlement().GetScoreAfter() != 17 {
 		t.Fatalf("越阶或积分计算错误: %+v", s1.GetSettlement())
 	}
@@ -322,18 +356,34 @@ func TestLadder1v1FullFlowAndIdempotentSettlement(t *testing.T) {
 		t.Fatalf("双方应各自只收到一次 LadderSettledNtf")
 	}
 
-	// 验证排行榜顺序与交锋录。
+	// 验证段位排行榜（MajorTier=1 凡阶榜与 0 总榜均收录 1001[炼气] 与 2002[筑基]，不按境界拆分；MajorTier=2 黄阶榜为空）。
 	rankVal, err := tree.Request(pid, &sspb.CrossGetLadderRankReq{
 		Mode:      pb_ladder.LadderMode_LADDER_MODE_1V1,
 		BracketId: 1,
 		Uid:       1001,
 	}).AwaitTimeout(time.Second)
 	if err != nil {
-		t.Fatalf("查询榜单失败: %v", err)
+		t.Fatalf("查询段位榜失败: %v", err)
 	}
 	rankAck := rankVal.(*sspb.CrossGetLadderRankAck)
 	if len(rankAck.GetEntries()) != 2 || rankAck.GetEntries()[0].GetUid() != 1001 || rankAck.GetEntries()[0].GetRank() != 1 {
-		t.Fatalf("排行榜排序异常: %+v", rankAck.GetEntries())
+		t.Fatalf("凡阶段位榜应收录不同境界同段位玩家: %+v", rankAck.GetEntries())
+	}
+	rankAllVal, _ := tree.Request(pid, &sspb.CrossGetLadderRankReq{
+		Mode:      pb_ladder.LadderMode_LADDER_MODE_1V1,
+		BracketId: 0,
+		Uid:       1001,
+	}).AwaitTimeout(time.Second)
+	if len(rankAllVal.(*sspb.CrossGetLadderRankAck).GetEntries()) != 2 {
+		t.Fatalf("全段位总榜人数异常: %+v", rankAllVal)
+	}
+	rankTier2Val, _ := tree.Request(pid, &sspb.CrossGetLadderRankReq{
+		Mode:      pb_ladder.LadderMode_LADDER_MODE_1V1,
+		BracketId: 2,
+		Uid:       1001,
+	}).AwaitTimeout(time.Second)
+	if len(rankTier2Val.(*sspb.CrossGetLadderRankAck).GetEntries()) != 0 {
+		t.Fatalf("黄阶榜此时应为空: %+v", rankTier2Val)
 	}
 
 	histVal, err := tree.Request(pid, &sspb.CrossGetLadderHistoryReq{
@@ -362,7 +412,70 @@ func TestLadder1v1FullFlowAndIdempotentSettlement(t *testing.T) {
 		t.Fatalf("重复领取应返回 ALREADY_CLAIMED: %+v", claimDup)
 	}
 
-	// 验证突破大境界（炼气1 -> 筑基5）迁区与 85% 继承（17*0.85=14），保留已领段位礼。
+	// 验证再胜一局晋升至黄阶（MajorTier=2，MinScore=20）后：
+	// 1) 1001 进入黄阶榜，凡阶榜仅剩 2002；
+	// 2) 不同段位（1001 黄阶 vs 3003 凡阶）在 t=0 精准期不立即匹配，推进 16s 扩圈后相邻大段位自动匹配。
+	_, _ = tree.Request(pid, &sspb.CrossJoinLadderMatchReq{
+		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
+		Members: []*sspb.CrossLadderProfile{makeProfile(1001, 1, 1, "青云", 1)},
+	}).AwaitTimeout(time.Second)
+	_, _ = tree.Request(pid, &sspb.CrossJoinLadderMatchReq{
+		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
+		Members: []*sspb.CrossLadderProfile{makeProfile(2002, 2, 1, "紫霄", 5)},
+	}).AwaitTimeout(time.Second)
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && len(notifier.matchedFor(1001)) < 2 {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if len(notifier.matchedFor(1001)) < 2 {
+		t.Fatalf("第二局同段位应匹配成功")
+	}
+	m2 := notifier.matchedFor(1001)[1]
+	reportReady(t, pid, m2.GetMatchId(), 1001, 1, 1)
+	reportReady(t, pid, m2.GetMatchId(), 2002, 2, 1)
+	battleID2 := launcher.battleIDForMatch(m2.GetMatchId())
+	_, _ = tree.Request(pid, &sspb.CrossSettleLadderMatchReq{
+		MatchId:      m2.GetMatchId(),
+		BattleId:     battleID2,
+		Outcome:      pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN,
+		TotalActions: 5,
+		Operator:     &sspb.CrossPlayerEndpoint{Uid: 1001, ServerId: 1, NodeId: 1},
+	}).AwaitTimeout(time.Second)
+
+	rankTier1After, _ := tree.Request(pid, &sspb.CrossGetLadderRankReq{Mode: pb_ladder.LadderMode_LADDER_MODE_1V1, BracketId: 1, Uid: 2002}).AwaitTimeout(time.Second)
+	rankTier2After, _ := tree.Request(pid, &sspb.CrossGetLadderRankReq{Mode: pb_ladder.LadderMode_LADDER_MODE_1V1, BracketId: 2, Uid: 1001}).AwaitTimeout(time.Second)
+	if len(rankTier1After.(*sspb.CrossGetLadderRankAck).GetEntries()) != 1 || len(rankTier2After.(*sspb.CrossGetLadderRankAck).GetEntries()) != 1 {
+		t.Fatalf("晋升黄阶后段位榜应自动分流: tier1=%d tier2=%d",
+			len(rankTier1After.(*sspb.CrossGetLadderRankAck).GetEntries()),
+			len(rankTier2After.(*sspb.CrossGetLadderRankAck).GetEntries()))
+	}
+
+	// 验证跨段位扩圈：1001（黄阶·一段，TierID=2）与 3003（凡阶·一段，TierID=1）在精准期不立即匹配，推进 16s 扩圈后匹配。
+	tExpand := base.Add(60 * time.Second)
+	fakeNow.Store(tExpand.UnixNano())
+	_, _ = tree.Request(pid, &sspb.CrossJoinLadderMatchReq{
+		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
+		Members: []*sspb.CrossLadderProfile{makeProfile(1001, 1, 1, "青云", 1)},
+	}).AwaitTimeout(time.Second)
+	_, _ = tree.Request(pid, &sspb.CrossJoinLadderMatchReq{
+		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
+		Members: []*sspb.CrossLadderProfile{makeProfile(3003, 1, 1, "新秀", 1)},
+	}).AwaitTimeout(time.Second)
+	time.Sleep(50 * time.Millisecond)
+	if len(notifier.matchedFor(3003)) != 0 {
+		t.Fatalf("精准匹配期内不同段位不应提前匹配")
+	}
+	fakeNow.Store(tExpand.Add(16 * time.Second).UnixNano())
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && len(notifier.matchedFor(3003)) == 0 {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if len(notifier.matchedFor(3003)) != 1 {
+		t.Fatalf("推进 16s 扩圈后相邻段位应匹配成功")
+	}
+
+	// 验证境界突破同步仅更新展示境界，不再折算扣积分或迁区。
+	scoreBeforeSync := rankTier2After.(*sspb.CrossGetLadderRankAck).GetEntries()[0].GetScore()
 	syncVal, err := tree.Request(pid, &sspb.CrossSyncLadderRealmReq{
 		Operator: &sspb.CrossPlayerEndpoint{Uid: 1001, ServerId: 1, NodeId: 1},
 		Name:     "青云",
@@ -372,15 +485,15 @@ func TestLadder1v1FullFlowAndIdempotentSettlement(t *testing.T) {
 		t.Fatalf("同步突破境界失败: %v", err)
 	}
 	syncAck := syncVal.(*sspb.CrossSyncLadderRealmAck)
-	if !syncAck.GetMigrated() || syncAck.GetNewBracketId() != 2 || syncAck.GetNewScore() != 14 {
-		t.Fatalf("突破迁区结果异常: %+v", syncAck)
+	if syncAck.GetMigrated() || syncAck.GetNewScore() != scoreBeforeSync {
+		t.Fatalf("按段位打榜模式下境界突破不应扣分或迁区: %+v", syncAck)
 	}
 	infoVal, _ := tree.Request(pid, &sspb.CrossGetLadderInfoReq{
 		Mode:    pb_ladder.LadderMode_LADDER_MODE_1V1,
 		Profile: makeProfile(1001, 1, 1, "青云", 5),
 	}).AwaitTimeout(time.Second)
 	if !slices.Contains(infoVal.(*sspb.CrossGetLadderInfoAck).GetSummary().GetClaimedTierIds(), int32(1)) {
-		t.Fatalf("突破大境界后已领段位礼不应丢失")
+		t.Fatalf("境界突破后已领段位礼不应丢失")
 	}
 
 	// 验证赛季到期软重置（推进 29 天）。
@@ -440,11 +553,13 @@ func TestLadderSingleServerOnlyIsolation(t *testing.T) {
 		t.Fatalf("SingleServerOnly 同服应成功匹配且不影响异服队列")
 	}
 
-	// 结算后 1001/1002 有战绩才上榜；2001 尚未开打不占榜单。
+	// 双方加载就绪创建战斗并结算后 1001/1002 有战绩才上榜；2001 尚未开打不占榜单。
 	m1001 := notifier.matchedFor(1001)[0]
+	reportReady(t, pid, m1001.GetMatchId(), 1001, 1, 1)
+	reportReady(t, pid, m1001.GetMatchId(), 1002, 1, 1)
 	_, _ = tree.Request(pid, &sspb.CrossSettleLadderMatchReq{
 		MatchId:      m1001.GetMatchId(),
-		BattleId:     m1001.GetBattleId(),
+		BattleId:     launcher.battleIDForMatch(m1001.GetMatchId()),
 		Outcome:      pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN,
 		TotalActions: 3,
 		Operator:     &sspb.CrossPlayerEndpoint{Uid: 1001, ServerId: 1, NodeId: 1},
@@ -513,10 +628,25 @@ func TestLadder3v3TeamTicketMatchingAndSettlement(t *testing.T) {
 		t.Fatalf("3v3 双方人数必须为 3v3, got %d vs %d", len(m301.GetAttackers()), len(m301.GetDefenders()))
 	}
 
+	// 6 名真人全部上报加载完成后再创建战斗，随后结算 3v3 对局。
+	for _, uid := range []uint64{301, 302} {
+		reportReady(t, pid, m301.GetMatchId(), uid, 1, 1)
+	}
+	for _, uid := range []uint64{303, 304, 305} {
+		reportReady(t, pid, m301.GetMatchId(), uid, 2, 1)
+	}
+	if launcher.preparedCount() != 0 {
+		t.Fatalf("3v3 尚缺第 6 名真人就绪时不应提前建战, prepared=%d", launcher.preparedCount())
+	}
+	reportReady(t, pid, m301.GetMatchId(), 306, 2, 1)
+	if launcher.preparedCount() != 6 {
+		t.Fatalf("3v3 全员 6 名真人就绪后应建战并下发 6 份预登记, got=%d", launcher.preparedCount())
+	}
+
 	// 结算 3v3 对局，验证 6 人均收到结算通知且交锋录含 2 队友 + 3 对手。
 	settleVal, err := tree.Request(pid, &sspb.CrossSettleLadderMatchReq{
 		MatchId:      m301.GetMatchId(),
-		BattleId:     m301.GetBattleId(),
+		BattleId:     launcher.battleIDForMatch(m301.GetMatchId()),
 		Outcome:      pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN,
 		TotalActions: 12,
 		Operator:     &sspb.CrossPlayerEndpoint{Uid: 301, ServerId: 1, NodeId: 1},
@@ -582,11 +712,18 @@ func TestLadderBotBackfill1v1And3v3(t *testing.T) {
 	if len(m1.GetDefenders()) != 1 || !m1.GetDefenders()[0].GetIsBot() || m1.GetDefenders()[0].GetMonsterConfigId() != 6 {
 		t.Fatalf("1v1 机器人应从 BattleMonsterCfg 选中同小境界主怪(6): %+v", m1.GetDefenders())
 	}
+	if launcher.preparedCount() != 0 {
+		t.Fatalf("打机器人同样应等待真人加载完成后再创建战斗")
+	}
+	reportReady(t, pid, m1.GetMatchId(), 7001, 1, 1)
+	if launcher.battleIDForMatch(m1.GetMatchId()) == "" {
+		t.Fatalf("打机器人时唯一真人上报就绪后应立即建战")
+	}
 
 	// 战胜机器人后正常获得积分并上榜，榜单中仅含真人（不含机器人）。
 	settleAck, err := tree.Request(pid, &sspb.CrossSettleLadderMatchReq{
 		MatchId:      m1.GetMatchId(),
-		BattleId:     m1.GetBattleId(),
+		BattleId:     launcher.battleIDForMatch(m1.GetMatchId()),
 		Outcome:      pb_battle.BattleOutcome_BATTLE_OUTCOME_ATTACKER_WIN,
 		TotalActions: 4,
 		Operator:     &sspb.CrossPlayerEndpoint{Uid: 7001, ServerId: 1, NodeId: 1},

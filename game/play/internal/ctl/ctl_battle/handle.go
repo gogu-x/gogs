@@ -75,10 +75,59 @@ func OnCreateBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
 	}
 }
 
-// onResyncPVPBattle 仅允许已由 Cross 预登记的 PVP 参战者按 battle_id 主动拉取最新战斗快照，禁止客户端私自创建 PVP 战斗。
+// onResyncPVPBattle 处理天梯 PVP 的两种入场请求：
+// 1) 未带 join_battle_id 但带 business_id(match_id)：客户端战斗加载页已完成，向 Cross 上报就绪，待全员就绪后由 Cross 统一创建战斗并下发快照；
+// 2) 带 join_battle_id：断线重连或战斗已创建后主动拉取最新战斗快照。
 func onResyncPVPBattle(ctx *core.Context, req *pb_battle.StartBattleReq) {
 	uid := ctx.PlayerID()
-	if req == nil || req.GetJoinBattleId() == "" {
+	if req == nil {
+		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_INVALID_BATTLE_REQUEST})
+		return
+	}
+	if req.GetJoinBattleId() == "" && req.GetBusinessId() != "" {
+		readyCall, code := ladder.BuildBattleReadyCall(uid, req.GetBusinessId())
+		if code != pb_common.ErrCode_OK {
+			ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: code})
+			return
+		}
+		actor := ctx.Actor
+		reply := ipb.SessionReply(uid, ctx.SessionGeneration())
+		if !ctx.CastCall(def.CrossClient, readyCall, func(cbTree tree.Context, value interface{}, err error) {
+			if err != nil {
+				_ = reply(&pb_battle.StartBattleAck{Code: room.MapCallError(err)})
+				return
+			}
+			ack, ok := value.(*sspb.CrossLadderBattleReadyAck)
+			if !ok || ack == nil {
+				_ = reply(&pb_battle.StartBattleAck{Code: pb_common.ErrCode_CROSS_UNAVAILABLE})
+				return
+			}
+			if ack.GetCode() != pb_common.ErrCode_OK {
+				_ = reply(&pb_battle.StartBattleAck{Code: ack.GetCode()})
+				return
+			}
+			// 若战斗已创建完成（如重连补报或兜底建战刚触发），顺带向 BattleClient 拉取最新快照。
+			if ack.GetBattleId() != "" {
+				cbCtx := &core.Context{Actor: actor, TreeCtx: cbTree}
+				syncReq := &pb_battle.StartBattleReq{
+					UID:          uid,
+					BattleType:   pb_battle.BattleType_BATTLE_TYPE_PVP,
+					JoinBattleId: ack.GetBattleId(),
+				}
+				if !cbCtx.CastCall(def.BattleClient, &battle.Begin{Request: syncReq}, func(_ tree.Context, bVal interface{}, bErr error) {
+					_ = reply(StartAck(bVal, bErr))
+				}) {
+					_ = reply(&pb_battle.StartBattleAck{Code: pb_common.ErrCode_BATTLE_UNAVAILABLE})
+				}
+				return
+			}
+			_ = reply(&pb_battle.StartBattleAck{Code: pb_common.ErrCode_OK})
+		}) {
+			ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_CROSS_UNAVAILABLE})
+		}
+		return
+	}
+	if req.GetJoinBattleId() == "" {
 		ctx.CastPlayerMsg(uid, &pb_battle.StartBattleAck{Code: pb_common.ErrCode_INVALID_BATTLE_REQUEST})
 		return
 	}

@@ -202,6 +202,8 @@ func init() {
 		&sspb.CrossJoinLadderMatchAck{},
 		&sspb.CrossCancelLadderMatchReq{},
 		&sspb.CrossCancelLadderMatchAck{},
+		&sspb.CrossLadderBattleReadyReq{},
+		&sspb.CrossLadderBattleReadyAck{},
 		&sspb.CrossLadderBattlePreparedNtf{},
 		&sspb.CrossSettleLadderMatchReq{},
 		&sspb.CrossSettleLadderMatchAck{},

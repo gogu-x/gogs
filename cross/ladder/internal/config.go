@@ -275,3 +275,15 @@ func resolveTier(score int32) *glconf.LadderTierCfg {
 	}
 	return best
 }
+
+// resolveMajorTier 按当前积分解析对应的小段位编号与大段位编号，缺表时默认返回 (1, 1)。
+func resolveMajorTier(score int32) (tierID int32, majorTier int32) {
+	if tier := resolveTier(score); tier != nil {
+		mt := tier.MajorTier
+		if mt <= 0 {
+			mt = 1
+		}
+		return tier.CfgID, mt
+	}
+	return 1, 1
+}

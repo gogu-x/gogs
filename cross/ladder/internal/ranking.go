@@ -9,11 +9,11 @@ import (
 	"github.com/gogu-x/gogs/pb/cspb/pb_ladder"
 )
 
-// rankBucketKey 标识一个独立排行榜分桶（跨服模式下 ServerScope=0，单服模式下为区服 ID）。
+// rankBucketKey 标识一个独立排行榜分桶（跨服模式下 ServerScope=0，单服模式下为区服 ID；MajorTier=0 表示总榜，>0 表示对应大段位榜）。
 type rankBucketKey struct {
 	Mode        pb_ladder.LadderMode // 对战模式。
 	ServerScope uint32               // 榜单隔离区服 ID（0 表示跨服共享）。
-	BracketID   int32                // 大境界赛区编号。
+	MajorTier   int32                // 大段位筛选编号（0 表示全段位总榜，1..6 表示对应大段位榜）。
 }
 
 // rankTable 维护指定分桶下的有序排行榜和 O(1) 排名索引。
